@@ -1660,6 +1660,26 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   }));
   check('Data nạp theo version (data/<version>/rogue.js), build lưu dataVersion', dv.loaded && dv.loaded === dv.def && dv.loaded === dv.meta && dv.build === dv.loaded && dv.script, JSON.stringify(dv));
 
+  // ---- Data Barbarian: có trong versions.js, chưa nạp vào trang (class chưa bật), số khớp công thức maxroll ----
+  const bb = await page.evaluate(async () => {
+    const v = window.D4VERSIONS.list.find((x) => x.id === window.D4DATA_VERSION);
+    const src = await (await fetch('data/' + v.id + '/barbarian.js')).text();
+    const w = {}; new Function('window', src)(w);
+    const D = w.D4DATA.barbarian, t = (id) => D.skills[id].desc.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '');
+    const sl = (k, ty) => [...new Set(Object.values(D[k]).filter((x) => x.itemType === ty).map((x) => x.slots.join('/')))].join();
+    const all = JSON.stringify(D.affixes) + JSON.stringify(D.aspects) + JSON.stringify(D.uniques);
+    return {
+      listed: v.classes.includes('barbarian'), loaded: !!window.D4DATA.barbarian, menu: P.CLASSES.some((c) => c.id === 'barbarian'),
+      active: Object.values(D.skills).filter((x) => !x.isPassive).length, boards: Object.keys(D.paragon.boards).length, ver: D.meta.gameVersion === v.id,
+      mace: sl('uniques', 'Mace2H'), pole: sl('uniques', 'Polearm'), sword: sl('uniques', 'Sword'), foreign: /"(Ranged|Offhand)"/.test(all),
+      bash: /Generate Fury: 15 .*dealing 90% damage\..*Every 5th Bash/.test(t('Barbarian_Bash')), rend: /inflicting 135% Bleeding damage over 5 seconds/.test(t('Barbarian_Rend')),
+      shout: /20% Damage Reduction for 8 seconds/.test(t('Barbarian_ChallengingShout')), iron: /Cooldown: 30 seconds/.test(t('Barbarian_IronMaelstrom')), grasp: /Charges: 2 ?Charge Cooldown: 11 seconds/.test(t('Barbarian_SteelGrasp')),
+    };
+  });
+  check('Data Barbarian: đủ skill / board, ô Bludgeoning / Slashing / 2 vũ khí 1H, số skill khớp maxroll; chưa nạp vào trang',
+    bb.listed && !bb.loaded && !bb.menu && bb.active === 24 && bb.boards === 10 && bb.ver && bb.mace === 'Bludgeoning' && bb.pole === 'Slashing' && bb.sword === 'Weapon1/Weapon2' && !bb.foreign &&
+    bb.bash && bb.rend && bb.shout && bb.iron && bb.grasp, JSON.stringify(bb));
+
   // ---- Gộp nguồn trùng (22 node "Start: Dexterity", 3 node "Damage to Elites"…) thành 1 dòng ×N ----
   await page.evaluate(() => {
     const v = P.variant(), b = v.paragon.boards[0], bd = P.data().paragon.boards[b.id];

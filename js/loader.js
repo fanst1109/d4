@@ -13,7 +13,9 @@
   const ver = [q, saved, V.default].find(has) || (V.list[0] && V.list[0].id) || null;
   window.D4DATA_VERSION = ver;
   window.D4DATA_KEY = KEY;
+  // Class đã có data nhưng chưa bật trong giao diện (ready: false ở js/classes) → chưa nạp cho nhẹ trang
+  const PENDING = ['barbarian'];
   const info = V.list.find((x) => x.id === ver);
   const bust = ((document.currentScript && document.currentScript.src.match(/\?v=[^&#]+/)) || [''])[0];
-  (info ? info.classes.concat(info.mercenaries ? ['mercenaries'] : []) : []).forEach((c) => document.write('<script src="data/' + ver + '/' + c + '.js' + bust + '"><\/script>'));
+  (info ? info.classes.filter((c) => !PENDING.includes(c)).concat(info.mercenaries ? ['mercenaries'] : []) : []).forEach((c) => document.write('<script src="data/' + ver + '/' + c + '.js' + bust + '"><\/script>'));
 })();

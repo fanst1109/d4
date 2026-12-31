@@ -205,6 +205,86 @@ func slotsByItemType(labels []int, every bool) []string {
 
 var slotOrder = []string{"Helm", "Chest", "Gloves", "Pants", "Boots", "Amulet", "Ring1", "Ring2", "Weapon1", "Weapon2", "Ranged", "Offhand"}
 
+// Ô vũ khí riêng của class; class không có ở đây dùng bảng mặc định (Rogue).
+type weaponCfg struct {
+	slots      []string            // thứ tự ô vũ khí
+	labelSlots map[int][]string    // nhãn vũ khí → ô
+	types      []string            // loại vũ khí dùng được
+	typeLabels map[string][]int    // arItemLabels của ItemType
+	typeSlots  map[string][]string // loại → ô
+}
+
+// Barbarian: 2H Bludgeoning, 2H Slashing, hai vũ khí 1H (bodySlots 8 / 9 / 11 / 12 của game)
+var classWeapons = map[string]weaponCfg{
+	"barbarian": {
+		slots: []string{"Bludgeoning", "Slashing", "Weapon1", "Weapon2"},
+		labelSlots: map[int][]string{
+			0: {"Bludgeoning", "Slashing", "Weapon1", "Weapon2"},
+			1: {"Slashing", "Weapon1", "Weapon2"},    // Axe
+			2: {"Slashing", "Weapon1", "Weapon2"},    // Sword
+			3: {"Bludgeoning", "Weapon1", "Weapon2"}, // Mace
+			4: {"Slashing"},
+			5: {"Slashing", "Weapon1", "Weapon2"},
+			7: {"Slashing"}, // Polearm
+			8: {"Weapon1", "Weapon2"},
+			9: {"Bludgeoning", "Slashing"},
+		},
+		types: []string{"Mace2H", "Sword2H", "Axe2H", "Polearm", "Sword", "Axe", "Mace"},
+		typeLabels: map[string][]int{
+			"Mace2H": {3, 9, 0, 54}, "Sword2H": {2, 9, 0, 54, 5}, "Axe2H": {1, 9, 0, 54, 5}, "Polearm": {7, 9, 4, 0, 54, 5},
+			"Sword": {2, 8, 0, 54, 5}, "Axe": {1, 8, 0, 54, 5}, "Mace": {3, 8, 0, 54},
+		},
+		typeSlots: map[string][]string{
+			"Mace2H": {"Bludgeoning"}, "Sword2H": {"Slashing"}, "Axe2H": {"Slashing"}, "Polearm": {"Slashing"},
+			"Sword": {"Weapon1", "Weapon2"}, "Axe": {"Weapon1", "Weapon2"}, "Mace": {"Weapon1", "Weapon2"},
+		},
+	},
+}
+
+var weaponSlots = []string{"Weapon1", "Weapon2", "Ranged", "Offhand"}
+
+// useClassWeapons: thay các bảng ô / nhãn vũ khí mặc định bằng bảng của class
+func useClassWeapons(cls string) {
+	c, ok := classWeapons[cls]
+	if !ok {
+		return
+	}
+	isWeapon := map[string]bool{}
+	for _, s := range weaponSlots {
+		isWeapon[s] = true
+		delete(slotItemLabels, s)
+	}
+	for l, slots := range labelSlots {
+		if isWeapon[slots[0]] {
+			delete(labelSlots, l)
+		}
+	}
+	for l, slots := range c.labelSlots {
+		labelSlots[l] = slots
+	}
+	var order []string
+	for _, s := range slotOrder {
+		if !isWeapon[s] {
+			order = append(order, s)
+		}
+	}
+	slotOrder = append(order, c.slots...)
+	for t, slots := range itemTypeSlots {
+		if isWeapon[slots[0]] {
+			delete(itemTypeSlots, t)
+		}
+	}
+	for _, t := range c.types {
+		itemTypeSlots[t] = c.typeSlots[t]
+		for _, s := range c.typeSlots[t] {
+			slotItemLabels[s] = append(slotItemLabels[s], c.typeLabels[t])
+		}
+	}
+	weaponSlots, weaponTypeOrder, weaponTypeLabels = c.slots, c.types, c.typeLabels
+	horadricLabelSlots[14] = []string{"Helm", "Chest", "Gloves", "Pants", "Boots"}
+	horadricLabelSlots[0], horadricLabelSlots[8] = c.slots, c.labelSlots[8]
+}
+
 // ItemType → (itemType hiển thị, slots)
 var itemTypeSlots = map[string][]string{
 	"Helm":          {"Helm"},
@@ -539,26 +619,31 @@ func b2f(b bool) float64 {
 	return 0
 }
 
-func (p *parser) ternary() float64 {
-	c := p.or()
-	if p.isOp("?") {
+func (p *parser) ternary() float64 { return p.or() }
+
+// cond: "a ? b : c" gắn CHẶT hơn mọi phép hai ngôi, đúng như công thức đã biên dịch của game
+// ("5 - Mod.Upgrade2 ? SF_30 : 0" = 5 − (Mod ? SF_30 : 0); "Mod ? 7 : 3 * SF_21" = (Mod ? 7 : 3) × SF_21).
+func (p *parser) cond() float64 {
+	c := p.unary()
+	for p.isOp("?") {
 		p.next()
 		a := p.ternary()
 		if !p.isOp(":") {
 			panic("expected :")
 		}
 		p.next()
-		b := p.ternary()
-		if math.IsNaN(c) {
-			if a == b {
-				return a
+		b := p.unary()
+		switch {
+		case math.IsNaN(c):
+			if a != b {
+				a = math.NaN()
 			}
-			return math.NaN()
+			c = a
+		case c != 0:
+			c = a
+		default:
+			c = b
 		}
-		if c != 0 {
-			return a
-		}
-		return b
 	}
 	return c
 }
@@ -631,10 +716,10 @@ func (p *parser) add() float64 {
 	return v
 }
 func (p *parser) mul() float64 {
-	v := p.unary()
+	v := p.cond()
 	for p.isOp("*") || p.isOp("/") || p.isOp("%") {
 		op := p.next().s
-		w := p.unary()
+		w := p.cond()
 		switch op {
 		case "*":
 			// 0 * NaN = 0 (vd Mod.UpgradeA * SF_13 khi mod tắt)
@@ -809,6 +894,10 @@ func (p *parser) call(name string, a []float64, raw []string) float64 {
 		return last() // MAX
 	case "SharedRandomFloat":
 		return 1
+	case "GetCollectiblePowerEquippedSlotIndex": // không gắn = -1 (như maxroll)
+		return -1
+	case "ParagonNodeIsPurchased", "GetBonusMaxChargesForPower": // chưa có paragon / đồ
+		return 0
 	case "ParagonGetGlyphLevel":
 		return glyphMaxLevel
 	case "Table":
@@ -868,7 +957,8 @@ func (s *Stats) eval(expr string, env Env) (v float64) {
 	}()
 	p := &parser{t: toks, env: env, st: s}
 	v = p.ternary()
-	if p.peek().k != "eof" {
+	// ":" thừa ở cuối là typo trong data game (Cooldown Iron Maelstrom "A ? 0 : B : C ? 0 : B") → bỏ phần sau
+	if p.peek().k != "eof" && !p.isOp(":") {
 		s.perr(expr)
 		return math.NaN()
 	}
@@ -1052,9 +1142,10 @@ func (s *Stats) render(tpl string, env Env) string {
 					emit("→ ")
 				}
 			case strings.HasPrefix(tag, "payload:") || strings.HasPrefix(tag, "buffduration:") ||
-				strings.HasPrefix(tag, "dot:") || strings.HasPrefix(tag, "fortified:"):
+				strings.HasPrefix(tag, "buffDuration:") || strings.HasPrefix(tag, "dot:") || strings.HasPrefix(tag, "fortified:"):
 				if on() {
 					kv := strings.SplitN(tag, ":", 2)
+					kv[0] = strings.ToLower(kv[0])
 					if out, ok := env.Special(kv[0], kv[1]); ok {
 						b.WriteString(out)
 					} else {
@@ -1092,6 +1183,10 @@ func (s *Stats) render(tpl string, env Env) string {
 				continue
 			}
 			inner := tpl[i+1 : i+j]
+			if strings.Contains(inner, "{c_") { // "[" thừa trong text game (Bash "[{c_number}[{SF_2}]th")
+				i++
+				continue
+			}
 			i += j + 1
 			if !on() {
 				continue
@@ -1203,7 +1298,7 @@ func (e *PowerEnv) sf(i int) float64 {
 	return v
 }
 
-var reSF = regexp.MustCompile(`^SF_(\d+)$`)
+var reSF = regexp.MustCompile(`^(?:SF_|Script Formula )(\d+)$`)
 var rePowerTag = regexp.MustCompile(`^PowerTag\.([A-Za-z0-9_]+)\."Script Formula (\d+)"$`)
 var reAffixStatic = regexp.MustCompile(`^Affix\.(?:([A-Za-z0-9_]+)\.)?"Static[ _]Value[ _](\d+)"$`)
 
@@ -1252,8 +1347,13 @@ func (e *PowerEnv) Var(name string) (float64, bool) {
 	if e.next != nil {
 		return e.next.Var(name)
 	}
+	if reOtherAffix.MatchString(name) { // skill cộng thêm theo unique / aspect khác: không mặc → 0
+		return 0, true
+	}
 	return 0, false
 }
+
+var reOtherAffix = regexp.MustCompile(`^Affix_Value_\d+#`)
 
 func (e *PowerEnv) Fn(name string, a []float64) (float64, bool) {
 	if e.next != nil {
@@ -1278,6 +1378,16 @@ func (e *PowerEnv) Special(kind, arg string) (string, bool) {
 			if uint32(num(o["dwID"])) == h {
 				v := e.b.st.eval(formula(obj(o[field])["tHitpointScalar"]), e)
 				return e.b.st.formatVal(v*100, "%"), true
+			}
+		}
+		if kind != "dot" {
+			break
+		}
+		for _, bf := range arr(e.p["arBuffs"]) { // DoT của buff: sát thương mỗi giây × thời gian (như maxroll)
+			o := obj(bf)
+			if uint32(num(o["dwID"])) == h && num(o["bDealsDOT"]) != 0 {
+				dps := e.b.st.eval(formula(obj(obj(o["tDOT"])["tDamage"])["tHitpointScalar"]), e)
+				return e.b.st.formatVal(dps*e.b.st.eval(formula(o["tDuration"]), e)*100, "%"), true
 			}
 		}
 	case "buffduration":
@@ -1585,6 +1695,8 @@ var ccVerb = map[int]string{5: "Weaken", 0: "Slow", 1: "Immobilize", 2: "Stun", 
 var paramOverride = map[string]string{
 	"Per_Weapon_Requirement#955621":     "Dual-Wielded Weapons",
 	"Per_Weapon_Requirement#955629":     "Ranged Weapons",
+	"Per_Weapon_Requirement#955625":     "Two-Handed Slashing Weapons",
+	"Per_Weapon_Requirement#955626":     "Two-Handed Bludgeoning Weapons",
 	"MaxStacks#1843183":                 "Resolve",
 	"Cooldown_Reduction_Percent#337031": "Evade",
 }
@@ -1727,6 +1839,13 @@ func newBuilder(L *Loader, cls classCfg) *Builder {
 	for _, n := range L.List("base/meta/Power", cls.powerPrefix, ".pow.json") {
 		if p := L.Load("base/meta/Power/" + n + ".pow.json"); p != nil {
 			b.powerBySno[int(num(p["__snoID__"]))] = n
+		}
+	}
+	for _, x := range []string{"X1_", "X2_"} { // skill thêm ở bản mở rộng (vd X1_Barbarian_WeaponThrow)
+		for _, n := range L.TreeList("base/meta/Power", x+cls.powerPrefix, ".pow.json") {
+			if p := L.Load("base/meta/Power/" + n + ".pow.json"); p != nil {
+				b.powerBySno[int(num(p["__snoID__"]))] = n
+			}
 		}
 	}
 	return b
@@ -3048,7 +3167,7 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 		if strings.Contains(id, "Evade") {
 			slots = []string{"Boots"}
 		} else {
-			slots = []string{"Weapon1", "Weapon2", "Ranged", "Offhand"}
+			slots = weaponSlots
 		}
 	}
 	if old, ok := byText[key]; ok {
@@ -3614,6 +3733,7 @@ func main() {
 	if !ok {
 		die("class không hỗ trợ: " + *clsID)
 	}
+	useClassWeapons(cls.id)
 	ensureSource(*src, cls)
 	L := &Loader{src: *src, autoFetch: !*noFetch, cache: map[string]M{}, missing: map[string]bool{}}
 	b := newBuilder(L, cls)

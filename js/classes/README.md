@@ -16,6 +16,6 @@
 
 ## Thêm class
 
-1. Sinh data: `go run tools/build-data.go -class <class>`.
-2. Điền `tags`, `slots`, `pickWeapons` trong `js/classes/<class>.js`, rồi đặt `ready: true`.
+1. Sinh data: `go run tools/build-data.go -class <class>`, rồi `go run tools/fetch-icons.go -class <class>`. Class dùng ô vũ khí khác Rogue thì khai báo trong `classWeapons` của `build-data.go` trước (vd Barbarian: `Bludgeoning`, `Slashing`, `Weapon1`, `Weapon2`).
+2. Điền `tags`, `slots`, `pickWeapons` trong `js/classes/<class>.js`, rồi đặt `ready: true` và bỏ class khỏi `PENDING` trong `js/loader.js`.
 3. Thêm check vào `tests/validate.js`.
