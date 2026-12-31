@@ -870,10 +870,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const dd = await page.evaluate(() => { const el = document.querySelector('.dlg .dmg-delta'); return el ? [...el.querySelectorAll('.dd-row, .dd-pools')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()) : []; });
   await page.mouse.move(5, 5);
   await page.locator('.dlg').screenshot({ path: OUT + '/1b-item-dmg-delta.png' });
-  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Flurry \+ Poison Imbuement [\d,]+ → [\d,]+Hit [\d,]+ → [\d,]+Poison Imbuement [\d,]+ → [\d,]+/) || [])[1];
+  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Base Skill \+ Poison Imbuement [\d,]+ → [\d,]+Hit [\d,]+ → [\d,]+Poison Imbuement [\d,]+ → [\d,]+/) || [])[1];
   const stepPct = ((dd[0] || '').match(/lần đổi vừa rồi\s*([+-][\d.]+%|±0%)/) || [])[1];
-  check('Dialog item: hover ◆ báo trước gọn: chỉ 1 số % (tổng Flurry) + lý do "Vulnerable a% → b%", "Damage Over Time a% → b% (chỉ Overtime)"; bấm xong dải Sát thương "lần đổi vừa rồi" đúng số đó, "so với lúc mở", "Do:"',
-    !!prePct && prePct === stepPct && prePct !== '±0%' && dd.some((x) => /so với lúc mở/.test(x)) && /^Flurry \+ Poison Imbuement\s*[\d,]+ → [\d,]+/.test(dd[0] || '') &&
+  check('Dialog item: hover ◆ báo trước gọn: chỉ 1 số % (tổng Base Skill + Imbuement) + lý do "Vulnerable a% → b%", "Damage Over Time a% → b% (chỉ Overtime)"; bấm xong dải Sát thương "lần đổi vừa rồi" đúng số đó, "so với lúc mở", "Do:"',
+    !!prePct && prePct === stepPct && prePct !== '±0%' && dd.some((x) => /so với lúc mở/.test(x)) && /^Base Skill \+ Poison Imbuement\s*[\d,]+ → [\d,]+/.test(dd[0] || '') &&
     /Vulnerable Damage \[x\] 49% → 35%/.test(pre) && /Damage Over Time \[x\] [\d.]+% → [\d.]+% \(chỉ Overtime\)/.test(pre) && (pre.match(/[+-][\d.]+%/g) || []).length === 1 && /Do:.*Damage Over Time/.test(dd[1] || ''), JSON.stringify({ pre, dd }));
   await dlgClose();
   await page.evaluate(() => { const v = P.variant(), s = JSON.parse(window.__amSaved2); if (s) v.gear.Amulet = s; else delete v.gear.Amulet; v.skills.bar = JSON.parse(window.__barSaved2); P.changed('all'); });
@@ -891,22 +891,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const pot = JSON.stringify(P.calc.classifyPower(d.charmSets.Talisman_Rogue_04.bonuses.find((b) => b.n === 5).text, 'charm_mult_list', 1).map((c) => [c.bucket, c.value]));
     // Flurry + Poison Imbuement + Spellbound 5 món → overtime = 100% × (1 + 2.0)
     const v = P.variant(), saved = JSON.stringify({ bar: v.skills.bar, t: v.talisman });
-    // không có Poison Imbuement trên bar: Spellbound 5 món vẫn áp mọi Imbuement + Upgrade miễn phí (Toxic Touch 40%[x] × tối đa 50%[x])
-    v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
+    // chỉ tính 1 Imbuement trên bar (cái đầu tiên), kể cả Spellbound 5 món; Upgrade của nó miễn phí (Toxic Touch 40%[x] × tối đa 50%[x])
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', 'Rogue_ShadowImbue', null, null, null];
     v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
     v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 5).map((id) => ({ id })).concat([null]);
     const b = P.calc.skillBreakdown(v, 'Rogue_Flurry');
     const r = P.calc.run(v, { skill: 'Rogue_Flurry' });
     const s2 = r.src.find((x) => x.label === 'Spellbound Steel (2)');
+    v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
+    const none = P.calc.skillBreakdown(v, 'Rogue_Flurry').dots.length;
     const o = JSON.parse(saved); v.skills.bar = o.bar; v.talisman = o.t;
     const poi = b.dots.find((x) => x.label === 'Poison Imbuement'), sh = b.dots.find((x) => /Shadow Imbuement \(infection/.test(x.label));
-    return { sk: cp("Scoundrel's Kiss"), exp: cp('Aspect of the Expectant'), pot, imb: b.imbue.list.length, dtype: r.dtype, s2: s2 && [s2.bucket, s2.value, s2.on],
+    return { sk: cp("Scoundrel's Kiss"), exp: cp('Aspect of the Expectant'), pot, none, imb: b.imbue.list.join(), dtype: r.dtype, s2: s2 && [s2.bucket, s2.value, s2.on],
       indRatio: poi && b.poolsHit.ind / poi.pools.ind, poiElem: poi && poi.imbue,
       poi: poi && Math.round(poi.potency * 1e3) / 1e3, poiPct: poi && Math.round(poi.pct / b.hitPct * 1e3) / 1e3, sh: sh && Math.round(sh.pct * 10) / 10 };
   });
-  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món (không cần Imbuement trên bar): áp cả 3 Imbuement, Poison overtime × potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3, Shadow infection 60% × 3',
+  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món: chỉ tính Imbuement đầu tiên trên bar (Poison), potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3; bar không có Imbuement thì không tính',
     st5.sk === '[["unique_mult_list",0.78,"tags:Marksman"]]' && st5.exp === '[["unique_mult_list",0.8,null]]' && st5.pot === '[["imbue_potency_list",2]]' &&
-    st5.imb === 3 && st5.dtype === 'Shadow' && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === 180, JSON.stringify(st5));
+    st5.imb === 'Rogue_PoisonImbue' && st5.none === 0 && st5.dtype === 'Poison' && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === undefined, JSON.stringify(st5));
   const pot2 = await page.evaluate(() => {
     const d = P.data();
     const by = (n) => Object.values(d.uniques).find((x) => x.name === n) || Object.values(d.aspects).find((x) => x.name === n);
@@ -1055,6 +1057,25 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.evaluate(() => { const v = P.variant(), r = JSON.parse(window.__ringSaved); if (r) v.gear.Ring1 = r; else delete v.gear.Ring1; P.changed('gear'); });
   await page.evaluate(() => window.scrollTo(0, 0));
 
+  // ---- Chỉ skill tự gây damage mới tính / so sánh; 2 Imbuement trên bar → chỉ cái đầu tiên; phần riêng của class ở js/classes ----
+  const only = await page.evaluate(async () => {
+    const v = P.variant(), saved = JSON.stringify([v.skills.bar, v.calc]);
+    v.skills.bar = ['Rogue_DarkShroud', 'Rogue_ShadowImbue', 'Rogue_Flurry', 'Rogue_PoisonImbue', 'Rogue_Barrage', 'Rogue_Stealth'];
+    v.calc = Object.assign({}, v.calc, { skill: 'Rogue_DarkShroud' });
+    P.changed('stats');
+    const names = (q) => [...document.querySelectorAll(q)].map((x) => x.textContent).join();
+    const A = P.dmgNow(), out = { dm: names('#sec-dmg .dm-skill'), calc: names('#sec-calc .sk-slot'), cur: A.id, name: A.name, bar: A.bar.join(), noDmg: Object.keys(P.data().skills).filter((id) => !P.data().skills[id].isPassive && !P.calc.dealsDamage(v, id)).join() };
+    v.extras = [...(v.extras || []), { id: 'tcrit', label: 't', bucket: 'gear_crit_mult_list', value: 50 }];
+    out.critEmpty = P.dmgDiff(A, P.dmgNow()).empty;
+    v.extras = v.extras.filter((x) => x.id !== 'tcrit');
+    v.skills.bar[0] = null; out.shroudEmpty = P.dmgDiff(A, P.dmgNow()).empty;
+    [v.skills.bar, v.calc] = JSON.parse(saved); P.changed('stats');
+    out.cls = Object.keys(P.CLASS).length; out.ready = P.CLASSES.map((c) => c.id).join();
+    return out;
+  });
+  check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái đầu trên bar; đổi rổ Crit hoặc skill không gây damage → không báo; class tách ở js/classes',
+    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Shadow Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 7 && only.ready === 'rogue', JSON.stringify(only));
+
   // ---- Damage Modifiers: cột Hit / Overtime — Spellbound Steel (2) "Imbued Skills deal 60%" chỉ ở cột Hit, không ở cột Overtime của Poison Imbuement ----
   await page.evaluate(() => {
     const d = P.data(), v = P.variant();
@@ -1071,9 +1092,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return { heads, cells: row ? [...row.querySelectorAll('td.dm-c')].map((td) => td.textContent) : null };
   });
   await page.locator('#sec-dmg .dm-tablewrap').screenshot({ path: OUT + '/9-dmg-table-cols.png' });
-  check('Damage Modifiers dạng bảng: cột "Hit · Flurry" + "Overtime · Poison Imbuement" + "Overtime · Shadow Imbuement" (Spellbound 2 món: Shadow mặc định); Spellbound Steel (2) x60% chỉ ở Hit',
-    sbCols.heads.length === 3 && /^Hit.*Flurry/.test(sbCols.heads[0]) && sbCols.heads.some((x) => /^Overtime.*Poison Imbuement/.test(x)) && sbCols.heads.some((x) => /^Overtime.*Shadow Imbuement/.test(x)) &&
-    JSON.stringify(sbCols.cells) === '["x60.0%","—","—"]', JSON.stringify(sbCols));
+  check('Damage Modifiers dạng bảng: cột "Hit · Base Skill" + "Overtime · Poison Imbuement" (chỉ Imbuement trên bar); Spellbound Steel (2) x60% chỉ ở Hit',
+    sbCols.heads.length === 2 && /^Hit.*Base Skill/.test(sbCols.heads[0]) && /^Overtime.*Poison Imbuement/.test(sbCols.heads[1]) &&
+    JSON.stringify(sbCols.cells) === '["x60.0%","—"]', JSON.stringify(sbCols));
   await page.evaluate(() => { const v = P.variant(), o = JSON.parse(window.__sbSaved); v.skills.bar = o.bar; v.talisman = o.t; P.changed('stats'); });
   await wait(200);
 
@@ -1103,18 +1124,18 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     if (btn) btn.click();
     const head = (document.querySelector('#sec-dmg .dm-colh th.dm-c') || {}).textContent || '';
     const bk = P.calc.skillBreakdown(v, 'Rogue_DanceOfKnives'), aps = P.calc.run(v, { skill: 'Rogue_DanceOfKnives' }).out.actual_aps;
-    return { chip, tabs: tabs.length, head, base: bk.hitPctBase, asK: bk.asK, aps, hitPct: bk.hitPct };
+    return { chip, tabs: tabs.length, on: (document.querySelector("#sec-dmg .dm-skill.on") || {}).textContent || "", head, base: bk.hitPctBase, asK: bk.asK, aps, hitPct: bk.hitPct };
   });
   check('Dance of Knives: data giải được "52% damage" × tốc độ đánh · cộng điểm DoK: chip báo "+x% Dance of Knives rank r → r+1" · Damage Modifiers có tab từng skill trên bar, bấm tab → bảng tính cho Dance of Knives',
-    /\+[\d.]+% Dance of Knives rank \d+ → \d+/.test(dok.chip) && dok.tabs === 2 && /Dance of Knives/.test(dok.head) &&
+    /\+[\d.]+% Dance of Knives rank \d+ → \d+/.test(dok.chip) && dok.tabs === 2 && /Base Skill/.test(dok.head) && /Dance of Knives/.test(dok.on) &&
     dok.base > 0 && dok.asK === dok.aps && dok.aps > 0 && Math.abs(dok.hitPct - dok.base * dok.aps) < 1e-9, JSON.stringify(dok));
   await page.evaluate((i) => { const v = P.variant(), a = v.skills.tree; a[i] = a[i] - 1; if (!a[i]) delete a[i]; v.skills.bar = JSON.parse(window.__barSaved3); v.calc.skill = null; P.changed('skills'); }, skAdd.i);
   await page.locator('.sec-tab', { hasText: 'Equipment' }).click();
   await wait(200);
-  const chipTot = (chip.chip.match(/^Skill(\+[\d.]+%) Flurry [\d,]+ → [\d,]+/) || [])[1];
-  check('Cộng 1 điểm Flurry: chip "+x% Flurry a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Nếu cộng 1 điểm" cùng số' : ''),
-    !!chipTot && /Skill rank \d+ → \d+ \(điểm đầu tiên: nhận luôn \+rank từ đồ\)/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):\+[\d.]+% Flurry .*Skill rank/.test(chip.last) &&
-    (!preSk || (preSk.match(/Nếu cộng 1 điểm:(\+[\d.]+%) Flurry [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
+  const chipTot = (chip.chip.match(/^Skill(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1];
+  check('Cộng 1 điểm Flurry: chip "+x% Base Skill a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Nếu cộng 1 điểm" cùng số' : ''),
+    !!chipTot && /Skill rank \d+ → \d+ \(điểm đầu tiên: nhận luôn \+rank từ đồ\)/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):\+[\d.]+% Base Skill .*Skill rank/.test(chip.last) &&
+    (!preSk || (preSk.match(/Nếu cộng 1 điểm:(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
   // rổ Dex: +5 Dex báo "Dexterity ×a → ×b", % giảm dần khi Dex cao (1 + Dex × 0.11%)
   const dex = await page.evaluate(() => {
     const v = P.variant(), keep = JSON.stringify(v.extras || []);

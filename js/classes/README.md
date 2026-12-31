@@ -1,0 +1,19 @@
+# Mỗi class 1 file
+
+`js/calc.js` chỉ giữ công thức chung. Thứ gì chỉ 1 class có thì nằm ở `js/classes/<class>.js`.
+
+| Trường | Ý nghĩa |
+|---|---|
+| `name`, `ready` | Tên hiển thị; `ready: true` thì class hiện trong ô chọn Class |
+| `mainStat`, `mainStatRate`, `baseStats` | FORMULA §2, §3 |
+| `resource` | Tài nguyên chính (Energy, Mana…) |
+| `tags` | Tag skill riêng của class |
+| `slots` | Bố cục trang bị (cột trái / phải) |
+| `pickWeapons(sk, ws)` | Vũ khí nào tính damage cho skill. Không có thì dùng mọi vũ khí |
+| `imbue` | Chỉ Rogue: skill Imbuement áp lên skill chính |
+
+## Thêm class
+
+1. Sinh data: `go run tools/build-data.go -class <class>`.
+2. Điền `tags`, `slots`, `pickWeapons` trong `js/classes/<class>.js`, rồi đặt `ready: true`.
+3. Thêm check vào `tests/validate.js`.

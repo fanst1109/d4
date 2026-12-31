@@ -15,26 +15,12 @@
   // FORMULA.md §2 — base stat Level 70
   const BASE_LIFE = 400;
   const BASE_CRIT = 0.05;          // base Critical Strike Chance 5% (user xác nhận; FORMULA.md chưa ghi)
-  // Resource chính của class (maxroll f.resources + classes[].primaryResource): base Resource_Max, hồi mỗi giây
-  const CLASS_RESOURCE = {
-    rogue: { name: 'Energy', base: 100, regen: 8 },
-    barbarian: { name: 'Fury', base: 100, regen: 0 },
-    sorcerer: { name: 'Mana', base: 100, regen: 10 },
-    necromancer: { name: 'Essence', base: 100, regen: 3 },
-    druid: { name: 'Spirit', base: 100, regen: 0 },
-    spiritborn: { name: 'Vigor', base: 100, regen: 0 },
-    paladin: { name: 'Faith', base: 100, regen: 1.5 },
-  };
-  const BASE_STATS = {
-    rogue: { str: 80, dex: 110, int: 90, wil: 80 },
-    barbarian: { str: 110, dex: 90, int: 80, wil: 80 },
-    sorcerer: { str: 80, dex: 80, int: 110, wil: 90 },
-    necromancer: { str: 80, dex: 80, int: 110, wil: 90 },
-    druid: { str: 80, dex: 80, int: 90, wil: 110 },
-    spiritborn: { str: 80, dex: 110, int: 80, wil: 90 },
-    paladin: { str: 110, dex: 80, int: 80, wil: 90 },
-  };
-  const MAIN_STAT = { rogue: 'dex', barbarian: 'str', sorcerer: 'int', necromancer: 'int', druid: 'wil', spiritborn: 'dex', paladin: 'str' };
+  // số liệu + cơ chế riêng từng class: js/classes/<class>.js
+  const byClass = (k) => Object.fromEntries(Object.entries(P.CLASS).map(([id, c]) => [id, c[k]]));
+  const CLASS_RESOURCE = byClass('resource'), BASE_STATS = byClass('baseStats'), MAIN_STAT = byClass('mainStat');
+  const clsDef = () => P.CLASS[P.build.cls] || {};
+  const isImbue = (id) => !!clsDef().imbue && clsDef().imbue.ids.includes(id);
+  const BASE_SKILL = 'Base Skill'; // tên chung của skill đang tính (mọi class)
   const STAT_NAME = { str: 'Strength', dex: 'Dexterity', int: 'Intelligence', wil: 'Willpower' };
   // §5: DR = scalar × (1 − 1 / (1 + giá trị / damping)) — data meta.defense (GameBalance/LevelScaling, level 70)
   const DEFENSE_DEFAULT = { level: 70, armorScalar: 0.9, armorDamping: 5100, resScalar: 0.9, resDamping: 1020 };
@@ -265,7 +251,7 @@
   function formula(inp) {
     const o = {};
     // §3 main stat
-    o.main_stat_rate = ['rogue', 'barbarian'].includes(inp.class) ? 0.0011 : 0.00125;
+    o.main_stat_rate = (P.CLASS[inp.class] || {}).mainStatRate || 0.00125;
     o.main_stat_multiplier = 1 + (inp.main_stat || 0) * o.main_stat_rate;
     // §4 bước 1–2
     o.weapon_avg_damage = ((inp.weapon_min || 0) + (inp.weapon_max || 0)) / 2;
@@ -311,7 +297,7 @@
   // cond: null (luôn) | 'crit' | 'vuln' | 'dot' | 'close' | 'distant' | 'cc' | 'elite' | 'healthy' | 'injured'
   //       | 'type:Cold' | 'tag:Core' | 'other' (điều kiện chưa rõ → mặc định tắt)
   // ======================================================================
-  const TAGS = ['Basic', 'Core', 'Agility', 'Subterfuge', 'Imbuement', 'Imbued', 'Ultimate', 'Cutthroat', 'Marksman', 'Trap', 'Grenade', 'Shade', 'Arrow Storm', 'Companion', 'Non-Basic', 'Shadow Clone'];
+  const TAGS = [...new Set(['Basic', 'Core', ...Object.values(P.CLASS).flatMap((c) => c.tags || []), 'Ultimate', 'Companion', 'Non-Basic'])];
   function classifyLine(text, mainStat) {
     // "15%[x] Critical Strike Damage" (charm Virtue, transfig) = dạng "x15% Critical Strike Damage Multiplier"
     const t = P.plain(text).replace(/,/g, '').replace(/\s+/g, ' ').trim()
@@ -633,7 +619,7 @@
 
   function skillInfo(v, data, ctx) {
     const bar = (v.skills.bar || []).filter(Boolean);
-    const id = ctx.skill && data.skills[ctx.skill] ? ctx.skill : bar.find((x) => data.skills[x] && !data.skills[x].isPassive && !IMBUES.includes(x)) || null; // Imbuement không tự gây damage
+    const id = ctx.skill && data.skills[ctx.skill] ? ctx.skill : bar.find((x) => dealsDamage(v, data, x)) || null;
     const s = id ? data.skills[id] : null;
     if (!s) return null;
     const tree = data.skillTree || { nodes: [] };
@@ -656,25 +642,11 @@
     return { id, s, rank, pct, pctFrom, tags };
   }
 
-  // Imbuement áp lên skill chính (FORMULA §6.4d):
-  //   skill phải Imbueable (hoặc Basic khi có "Basic Skills are now Imbueable" — Etna's Lost Dagger);
-  //   Imbuement trên bar · Spellbound Steel 2 món: Shadow Imbued mặc định · 5 món: áp MỌI Imbuement + mọi Upgrade miễn phí
-  //   (điều kiện "While Inner Sight is active" luôn tính đủ)
-  const IMBUES = ['Rogue_ShadowImbue', 'Rogue_PoisonImbue', 'Rogue_ColdImbue'];
-  const IMBUE_ELEM = { Rogue_ShadowImbue: 'Shadow', Rogue_PoisonImbue: 'Poison', Rogue_ColdImbue: 'Cold' };
-  function imbueInfo(v, data, sk, setSt, src) {
-    const ids = IMBUES.filter((id) => data.skills[id]);
-    const setOn = (n) => {
-      if (!setSt) return false;
-      return Object.entries(data.charmSets || {}).some(([sid, cs]) => /Imbue/.test(cs.bonuses.map((b) => b.text).join(' ')) &&
-        cs.bonuses.some((b) => b.n === n && (setSt.count[sid] || 0) >= setSt.need(b)) && (n !== 5 || /apply all Imbuements/i.test(P.plain(cs.bonuses.find((b) => b.n === 5).text))) &&
-        (n !== 2 || /Shadow Imbued by default/i.test(P.plain(cs.bonuses.find((b) => b.n === 2).text))));
-    };
-    const all = setOn(5), shadow = setOn(2);
-    const basicOk = src.some((x) => /Basic Skills are now Imbueable/i.test(x.text || ''));
-    const imbueable = !!sk && (sk.tags.includes('Imbueable') || (basicOk && sk.s.category === 'Basic'));
-    const list = all ? ids.slice() : [...new Set([...(shadow ? ['Rogue_ShadowImbue'] : []), ...(v.skills.bar || []).filter((x) => ids.includes(x))])];
-    return { imbueable, list: imbueable ? list : [], freeUp: all, all, shadow, applied: imbueable && list.length > 0, elem: imbueable && list.length ? IMBUE_ELEM[list[0]] : null };
+  // Skill có tự gây damage không (Imbuement, Dark Shroud, Concealment… → không): chỉ skill này mới tính / so sánh
+  function dealsDamage(v, data, id) {
+    const s = data.skills[id];
+    if (!s || s.isPassive || isImbue(id)) return false;
+    return skillDamageTokens(s.desc).length > 0 || RATIO.test(P.plain(s.desc)) || /^nâng cấp/.test(skillInfo(v, data, { skill: id }).pctFrom);
   }
 
   // Số trong mô tả skill / mod theo rank (data rk: số thứ i trong text → giá trị ở rank 1..50), như tooltip maxroll
@@ -743,6 +715,8 @@
     const red = Math.min(on.filter((x) => x.bucket === 'resource_cost_red').reduce((a, x) => a + x.value, 0), 1);
     return { type: m[1], base, inc, red, value: Math.max(0, base * (1 + inc) * (1 - red)) };
   }
+  // "100% of their Base damage as additional Poisoning damage over 6 seconds"
+  const RATIO = /([\d.]+)% of (?:its|their) Base damage as (?:additional )?([\w-]+) damage over ([\d.]+) seconds/i;
   // Token "N% damage" trong mô tả skill (đã theo rank): { pct, dot, off, len } — bỏ "% increased / bonus damage";
   // dot = phần sát thương theo thời gian ("… damage over 6 seconds", "over time")
   function skillDamageTokens(html) {
@@ -777,8 +751,7 @@
     // phần overtime: token "N% … damage over 6 seconds" của skill + "X% of its / their Base damage as … damage over N seconds"
     // (mô tả skill, upgrade đã cộng, skill khác trên bar áp lên skill này — vd Poison Imbuement cho skill Imbueable)
     const dots = [];
-    if (dotTok) dots.push({ label: s.name, pct: dotTok.pct, raw: dotTok.pct, sec: dotTok.sec });
-    const RATIO = /([\d.]+)% of (?:its|their) Base damage as (?:additional )?([\w-]+) damage over ([\d.]+) seconds/i;
+    if (dotTok) dots.push({ label: BASE_SKILL, pct: dotTok.pct, raw: dotTok.pct, sec: dotTok.sec });
     // potency Imbuement (FORMULA §6.4d): Π(1 + x) nhân vào overtime do skill Imbuement gây ra
     //   potency = (1 + Σ [+] temper "Imbuement Potency") × Π (1 + [x]) — dòng có target chỉ áp cho Imbuement đó
     const potParts = (name) => {
@@ -799,14 +772,14 @@
       const sh = imbue && P.plain(html).match(/infection expires[^.]*?deal ([\d.]+)% damage/i);
       if (sh) dots.push({ label: label + ' (infection, 1 stack)', pct: parseFloat(sh[1]) * k, raw: parseFloat(sh[1]), sec: null, potency: pot, potParts: pp, imbue: elem });
     };
-    addRatio(s.name, rankText(s.desc, s.rk, rank));
+    addRatio(BASE_SKILL, rankText(s.desc, s.rk, rank));
     const data = P.data(), tree = data.skillTree || { nodes: [] }, alloc = v.skills.tree || {};
     tree.nodes.forEach((n, i) => {
       if (n.kind !== 'mod' || n.power !== s.id || !alloc[i]) return;
       const mod = (s.mods || []).find((x) => x.key === n.mod);
-      if (mod) addRatio(s.name + ' — ' + mod.name, rankText(mod.desc, mod.rk, rank));
+      if (mod) addRatio(BASE_SKILL + ' — ' + mod.name, rankText(mod.desc, mod.rk, rank));
     });
-    // Imbuement áp lên skill (bar / Spellbound Steel) + Upgrade đã học (5 món: mọi Upgrade miễn phí)
+    // Imbuement trên bar áp lên skill + Upgrade đã học (Spellbound Steel 5 món: mọi Upgrade miễn phí)
     (r.imbue ? r.imbue.list : []).forEach((x) => {
       const o2 = data.skills[x];
       const rk2 = Math.max(1, rankFor(o2, v, data, r.rankBonus).total);
@@ -815,7 +788,7 @@
       (o2.mods || []).filter((md) => learned.has(md.key) || (r.imbue.freeUp && /^Upgrade/.test(md.key))).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name));
     });
     // skill khác trên bar áp lên skill này ("your <Tag> Skills … apply …"), trừ Imbuement (đã tính ở trên)
-    (v.skills.bar || []).filter((x) => x && x !== s.id && data.skills[x] && !IMBUES.includes(x)).forEach((x) => {
+    (v.skills.bar || []).filter((x) => x && x !== s.id && data.skills[x] && !isImbue(x)).forEach((x) => {
       const o2 = data.skills[x], m2 = P.plain(o2.desc).match(/your ([\w-]+) Skills[^.]*?apply/i);
       if (m2 && r.sk.tags.includes(m2[1])) addRatio(o2.name, o2.desc);
     });
@@ -847,8 +820,8 @@
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
-    // skill đã chọn không còn trên bar → về skill đầu tiên trên bar (over.skill: gọi đích danh thì giữ)
-    if (!(over && over.skill) && ctx.skill && !(v.skills.bar || []).includes(ctx.skill)) ctx.skill = null;
+    // skill đã chọn không còn trên bar / không gây damage → về skill gây damage đầu tiên trên bar (over.skill: gọi đích danh thì giữ)
+    if (!(over && over.skill) && ctx.skill && data && !((v.skills.bar || []).includes(ctx.skill) && dealsDamage(v, data, ctx.skill))) ctx.skill = null;
     const cls = P.build.cls;
     const main = MAIN_STAT[cls] || 'dex';
     const src = [];
@@ -1034,6 +1007,7 @@
     const rankCache = {};
     tr.nodes.forEach((n, i) => {
       if (n.kind !== 'mod' || !(al[i] > 0)) return;
+      if (isImbue(n.power) && n.power !== clsDef().imbue.active(v, data)) return; // Imbuement không dùng → bỏ Upgrade của nó
       const s = data.skills[n.power];
       const m = s && (s.mods || []).find((x) => x.key === n.mod);
       if (!m) return;
@@ -1042,9 +1016,9 @@
       classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
     });
 
-    // Imbuement: Spellbound Steel 5 món → mọi Upgrade của các Imbuement miễn phí (mod chưa học vẫn tính)
-    const imbue = imbueInfo(v, data, sk, setSt, src);
-    if (imbue.freeUp) IMBUES.forEach((id) => {
+    // Imbuement: Spellbound Steel 5 món → mọi Upgrade của Imbuement đang dùng miễn phí (mod chưa học vẫn tính)
+    const imbue = clsDef().imbue ? clsDef().imbue.info(v, data, sk, setSt, src) : null;
+    if (imbue && imbue.freeUp && imbue.active) [imbue.active].forEach((id) => {
       const s = data.skills[id];
       if (!s) return;
       const rk = rankCache[id] || (rankCache[id] = rankFor(s, v, data, rankBonus).total);
@@ -1056,8 +1030,8 @@
     });
 
     // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
-    const dtype = ctx.dtype === 'auto' ? (imbue.elem || 'Physical') : ctx.dtype;
-    const imbued = !!ctx.imbued || imbue.applied;
+    const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || 'Physical') : ctx.dtype;
+    const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
     const barHas = (tag) => (v.skills.bar || []).some((x) => { const b = x && data.skills[x]; return b && (b.category === tag || (b.tags || []).includes(tag)); });
     const condOne = (c) => {
       if (!c) return true;
@@ -1089,13 +1063,11 @@
     const list = (b, cond) => on.filter((s) => s.bucket === b && (cond ? cond(s) : true)).map((s) => s.value);
     const total = (b) => sum(list(b));
     const torment = tormentOf(ctx, data);
-    // vũ khí dùng để tung chiêu (§4 bước 1): Marksman → tầm xa; còn lại → 2 vũ khí 1H (dual wield).
+    // vũ khí dùng để tung chiêu (§4 bước 1): từng class tự chọn (pickWeapons).
     // Như game / maxroll (weaponDamage): sát thương = CỘNG trung bình của từng vũ khí skill dùng,
     // tốc độ đánh = trung bình 2 vũ khí.
     const ws = data ? ['Ranged', 'Weapon1', 'Weapon2'].map((s) => v.gear[s] && weaponOf(s, v.gear[s], data)).filter(Boolean) : [];
-    const ranged = ws.filter((w) => w.slot === 'Ranged'), melee = ws.filter((w) => w.slot !== 'Ranged');
-    let use = sk && sk.tags.includes('Marksman') ? ranged : melee;
-    if (!use.length) use = ranged.length ? ranged : melee;
+    const use = clsDef().pickWeapons ? clsDef().pickWeapons(sk, ws) : ws;
     const add = (f) => use.reduce((s, w) => s + f(w), 0);
     const avg = (f) => (use.length ? add(f) / use.length : 0);
     const inp = {
@@ -1143,6 +1115,7 @@
   }
 
   P.calc = {
+    BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, skillDamageTokens, skillBreakdown, maxStacks, rawVals,

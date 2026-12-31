@@ -22,7 +22,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
 5. **Không lộ thông tin công ty / máy.**
    - Không ghi đường dẫn local, URL local cụ thể, email hay tên công ty vào file được commit.
    - Trước khi commit, chạy `git grep` để kiểm tra.
-   - `update.txt` là ghi chú riêng của user, không đưa vào git.
+   - `update.txt` (ghi chú của user) và `update.md` (đề xuất của Claude) là file riêng, không đưa vào git.
 6. **Git:** luôn làm việc trên `main` và push thẳng lên `main`.
    - Không tạo branch mới, không mở pull request.
    - Làm xong và test qua thì tự commit rồi push, không cần hỏi lại.
@@ -39,11 +39,17 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
   - `talisman.js`: seal + charm.
   - `skilltree.js`: cây skill theo DOM của maxroll (`.d4t-TreeGraph`).
   - `paragon.js`: board, glyph, gắn / xoay board.
-  - `calc.js`: công thức theo FORMULA.md.
+  - `classes/<class>.js`: phần riêng từng class (base stat, main stat, resource, tag, slot, chọn vũ khí, Imbuement). Cách thêm class: `js/classes/README.md`. Không viết cơ chế riêng của 1 class vào `calc.js`.
+  - `calc.js`: công thức chung theo FORMULA.md.
   - `stats.js`: card Stats ở sidebar như maxroll (hover hiện nguồn); section Calculations dưới card Equipment (toàn bộ phần tính damage của từng skill, bật tắt nguồn); section Damage Modifiers ngay dưới Calculations (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn; chỉ hiện thông số, không hiện damage); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.
 - `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data.
 - `.cache/` (không commit): datamine, data và JS maxroll, ảnh chụp test.
+
+## Khi user bảo "update"
+
+- Đọc cả `update.txt` (việc user giao) và `update.md` (đề xuất của Claude, mục nào user đánh dấu `[x]` thì làm).
+- Làm xong thì cập nhật `update.md`: bỏ mục đã xong, thêm đề xuất mới. Không sửa `update.txt`.
 
 ## Giao tiếp
 

@@ -31,19 +31,10 @@
 
   P.BUILD_VERSION = 1;
 
-  P.CLASSES = [
-    { id: 'rogue', name: 'Rogue' },
-    // các class khác bật khi đã có data/<class>.js
-  ];
+  // class + slot lấy từ js/classes/<class>.js
+  P.CLASSES = Object.entries(P.CLASS).filter(([, c]) => c.ready).map(([id, c]) => ({ id, name: c.name }));
 
-  // Slot theo class. Rogue: 2 vũ khí cận chiến + 1 tầm xa.
-  // Bố cục paperdoll như maxroll: cột trái / cột phải (null = khoảng trống)
-  P.SLOTS = {
-    rogue: {
-      left: ['Helm', 'Chest', 'Gloves', 'Pants', 'Boots', 'Ranged'],
-      right: ['Amulet', 'Ring1', 'Ring2', null, 'Weapon1', 'Weapon2'],
-    },
-  };
+  P.SLOTS = Object.fromEntries(Object.entries(P.CLASS).filter(([, c]) => c.slots).map(([id, c]) => [id, c.slots]));
   P.SLOT_LABEL = {
     Helm: 'Helm', Chest: 'Chest Armor', Gloves: 'Gloves', Pants: 'Pants',
     Boots: 'Boots', Amulet: 'Amulet', Ring1: 'Left Ring', Ring2: 'Right Ring',

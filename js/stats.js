@@ -293,7 +293,7 @@
     const bk = P.calc.skillBreakdown(P.variant());
     const cols = [];
     if (bk) {
-      cols.push({ label: 'Hit', sub: bk.name, p: bk.poolsHit });
+      cols.push({ label: 'Hit', sub: P.calc.BASE_SKILL, p: bk.poolsHit });
       const seen = new Map();
       bk.dots.forEach((x) => { if (!seen.has(x.pools)) seen.set(x.pools, []); seen.get(x.pools).push(x.label); });
       seen.forEach((labels, p) => cols.push({ label: 'Overtime', sub: labels.join(' + '), p }));
@@ -405,8 +405,7 @@
     function imbueNote(b) {
       if (!b.imbue) return null;
       if (!b.imbue.applied) return b.imbue.imbueable ? null : h('div.dm-imbue', 'Skill không Imbueable → không có phần Imbuement');
-      const why = b.imbue.all ? 'Spellbound Steel 5 món: áp mọi Imbuement, mọi Upgrade miễn phí' : b.imbue.shadow ? 'Spellbound Steel 2 món: Shadow Imbued mặc định' : 'trên bar';
-      return h('div.dm-imbue', `Imbued: ${b.imbue.list.map((x) => (P.data().skills[x] || {}).name || x).join(', ')} (${why}) · damage type ${b.imbue.elem}`);
+      return h('div.dm-imbue', `Imbued: ${b.imbue.list.map((x) => (P.data().skills[x] || {}).name || x).join(', ')} (trên bar${b.imbue.freeUp ? ' · Spellbound Steel 5 món: mọi Upgrade miễn phí' : ''}) · damage type ${b.imbue.elem}`);
     }
     // Cây damage của 1 skill — CÙNG số với section Damage Modifiers (P.calc.skillBreakdown): Hit + từng phần Overtime
     function skillTree(id) {
@@ -448,7 +447,7 @@
       ];
       const dotLines = b.dots.map((x, i) => {
         const kids = x.ratio
-          ? [line('ob' + i, `Base damage ${esc(b.name)}`, num(b.hitBase) + ' <span class="d4-color-lightgray">(Weapon × Skill % × ' + esc(mainName) + ')</span>'),
+          ? [line('ob' + i, `Base damage (${P.calc.BASE_SKILL})`, num(b.hitBase) + ' <span class="d4-color-lightgray">(Weapon × Skill % × ' + esc(mainName) + ')</span>'),
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
           : [line('ow' + i, 'Weapon Damage', num(b.weapon)), line('or' + i, esc(x.label), num(x.raw, 1) + '%'), line('om' + i, mainName, xv2(b.main))];
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k))));
@@ -478,7 +477,7 @@
       const v = P.variant();
       const d = P.data();
       const bar = barSkills(v), cur = P.calc.skillBreakdown(v); // cùng skill đang chọn với Damage Modifiers
-      if (!bar.length || !cur) return [h('div.calc-content', h('div.muted', 'Chưa có skill trên bar.'))];
+      if (!bar.length || !cur) return [h('div.calc-content', h('div.muted', 'Chưa có skill gây damage trên bar.'))];
       const calcSkill = cur.id;
       const slotBtn = (id, name, icon) => h('div.sk-slot' + (calcSkill === id ? '.active' : ''), { onclick: () => { ctxOf().skill = id; changed(); } },
         h('span.sk-ic', { style: { backgroundImage: icon && P.hasIcon(icon) ? `url(${P.iconUrl(icon)})` : '' } }), h('span', name));
@@ -500,8 +499,8 @@
   // Vulnerable, Potency…) của skill đang tính + tổng sát thương của skill đó. Không so từng skill với nhau
   // (đổi skill trên bar thì không có % để so — chỉ ghi skill nào vào / ra bar).
   // ======================================================================
-  // (Imbuement không tự gây damage: phần Poisoning / infection của nó tính vào skill được Imbue)
-  const barSkills = (v) => { const d = P.data(); return (v.skills.bar || []).filter((id, i, a) => id && d.skills[id] && !d.skills[id].isPassive && !/ Imbuement$/.test(d.skills[id].name) && a.indexOf(id) === i); };
+  // Chỉ skill TỰ gây damage (Imbuement, Dark Shroud… không tính; phần damage Imbuement thêm vào nằm trong skill được Imbue)
+  const barSkills = (v) => (v.skills.bar || []).filter((id, i, a) => id && a.indexOf(id) === i && P.calc.dealsDamage(v, id));
   // các rổ của 1 skill: { key: { label, k, fmt, rank? } } — đúng thứ tự bảng Damage Modifiers
   //   fmt: flat = số thường · pct = phần cộng của rổ (×1.42 → "42%") · x = hệ số nhân
   function poolFactors(b, v) {
@@ -514,7 +513,7 @@
     F.skill = { label: 'Skill damage', k: b.hitPct / 100, fmt: 'x', rank: b.rank, pts };
     F.main = { label: mainName, k: b.main, fmt: 'pct' };
     const pool = (pre, p) => {
-      GEAR_B.forEach(([bk, n]) => { F[pre + bk] = { label: n + ' [x]' + (bk === 'gear_crit_mult_list' ? ' (chỉ đòn Crit)' : ''), k: 1 + sumOn(p, bk), fmt: 'pct' }; });
+      GEAR_B.filter(([bk]) => bk !== 'gear_crit_mult_list').forEach(([bk, n]) => { F[pre + bk] = { label: n + ' [x]', k: 1 + sumOn(p, bk), fmt: 'pct' }; });
       F[pre + 'add'] = { label: 'Additive [+]', k: p.add, fmt: 'pct' };
       F[pre + 'ind'] = { label: 'Multiplicative', k: p.ind, fmt: 'x' };
       F[pre + 'vuln'] = { label: 'Quái Vulnerable', k: p.vuln, fmt: 'x' };
@@ -535,9 +534,10 @@
     barSkills(v).forEach((id) => { const b = P.calc.skillBreakdown(v, id); if (b) all[id] = { name: b.name, total: b.total, rank: b.rank }; });
     const cur = P.calc.skillBreakdown(v);
     const parts = cur ? [...(cur.hitFinal ? [['Hit', cur.hitFinal]] : []), ...cur.dots.map((x) => [x.label, x.final])] : [];
-    // tên kèm mọi phần gây damage: "Flurry + Poison Imbuement"
-    const name = cur ? [cur.name, ...cur.dots.map((x) => x.label.replace(/ \(infection.*\)$/, '')).filter((x) => x !== cur.name)].join(' + ') : '';
-    return { id: cur ? cur.id : null, name, parts, total: cur ? cur.total : 0, F: cur ? poolFactors(cur, v) : {}, all, bar: barSkills(v) };
+    // tên chung mọi class, kèm Imbuement đang dùng: "Base Skill + Poison Imbuement"
+    const BS = P.calc.BASE_SKILL;
+    const name = cur ? [BS, ...cur.dots.map((x) => x.label.replace(/ \(infection.*\)$/, '')).filter((x, i, a) => !x.startsWith(BS) && !/ — /.test(x) && a.indexOf(x) === i)].join(' + ') : '';
+    return { id: cur ? cur.id : null, name, skill: cur ? cur.name : '', parts, total: cur ? cur.total : 0, F: cur ? poolFactors(cur, v) : {}, all, bar: barSkills(v) };
   };
   P.dmgPct = (now, before) => (before ? (now / before - 1) * 100 : 0);
   // < 1%: 3 số lẻ (vd +5 Dex: +0.130% → +0.125% khi Dex cao dần)
@@ -573,7 +573,7 @@
         if (/^o:/.test(q.k)) o.dot++; else o.hit = true;
       });
       rows.forEach((o) => r.pools.push({ label: o.label, txt: o.txt + (o.split && both && !(o.hit && o.dot) ? (o.hit ? ' (chỉ Hit)' : ' (chỉ Overtime)') : ''), x: o.x }));
-    } else if (A.id !== B.id && (A.id || B.id)) r.switched = { from: A.name, to: B.name };
+    } else if (A.id !== B.id && (A.id || B.id)) r.switched = { from: A.skill, to: B.skill };
     // skill point của skill KHÁC trên bar (skill đang tính đã nằm trong rổ "Skill point")
     Object.keys(B.all).forEach((id) => {
       const a = A.all[id], b = B.all[id];
@@ -584,7 +584,7 @@
     return r;
   };
   // HTML 2 phần: dòng đậm = tổng thay đổi của skill đang tính (con số DUY NHẤT để so), dòng mờ = vì sao
-  //   "+9.86% Flurry 4,240 → 4,658" / "Vulnerable Damage [x] 42% → 56%"
+  //   "+9.86% Base Skill 4,240 → 4,658" / "Vulnerable Damage [x] 42% → 56%"
   P.dmgDiffHtml = (r, max = 3) => {
     const n0 = (x) => Math.round(x).toLocaleString('en-US');
     const big = (x, name, tail) => `<span class="dd-part dd-tot"><b class="${pctCls(x)}">${P.fmtPct(x)}</b> ${P.esc(name)}${tail ? ` <span class="dd-num">${tail}</span>` : ''}</span>`;
@@ -608,7 +608,7 @@
     try { after = P.dmgNow(); } finally { if (undo) undo(); }
     if (!before.id && !after.id) return '';
     const r = P.dmgDiff(before, after);
-    return `<div class="dd-tip"><div>${P.esc(label)}:</div>${r.empty ? '<span class="dd-part">không đổi sát thương</span>' : P.dmgDiffHtml(r)}</div>`;
+    return `<div class="dd-tip"><div>${P.esc(label)}:</div>${r.empty ? '<span class="dd-part">không đổi sát thương (không tính Crit)</span>' : P.dmgDiffHtml(r)}</div>`;
   };
   // báo sau mỗi lần sửa (mọi nguồn: gear, skill, paragon, talisman, bật / tắt nguồn…)
   const WHAT = { gear: 'Trang bị', skills: 'Skill', paragon: 'Paragon', stats: 'Calculations', talisman: 'Talisman', all: 'Build' };
