@@ -16,6 +16,21 @@
   const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^bar:/.test(x) ? 'bar có ' + x.slice(4).replace(/,/g, '/') : /^not:/.test(x) ? 'trừ ' + x.slice(4).replace(/,/g, '/') : /^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || x)).join(' · '));
   const SRC_COLOR = { Base: 'lightgray', Level: 'lightgray', Paragon: 'resource', Glyph: 'resource', Talisman: 'set', Horadric: 'set', 'Skill tree': 'resource', 'Nhập tay': 'lightgray' };
   const srcCls = (s) => 'd4-color-' + (SRC_COLOR[s] || 'blue');
+  // Tooltip kiểu game (.gtip) chỉ dùng font game (DiabloSerif). Font này không có dấu tiếng Việt → chữ trong tooltip viết tiếng Anh như game;
+  // chữ lấy từ nhãn tiếng Việt dùng chung với bảng thì đổi qua P.tipEn
+  const TIP_EN = [[/cần ([\d.,]+) (\w+) trong bán kính, có ([\d.,]+)/g, 'needs $1 $2 in range, has $3'], [/ trong bán kính/g, ' in range'], [/cần ([^,()]+), có ([\d.,]+)/g, 'needs $1, has $2'],
+    [/bộ chưa đủ 2 món/g, 'set needs 2 pieces'], [/chỉ đòn Crit/g, 'critical hits only'], [/khi Crit/g, 'on Crit'], [/đòn đánh/g, 'hits only'], [/chưa đủ điều kiện/g, 'requirement not met'],
+    [/bar có /g, 'on bar: '], [/trừ /g, 'except '], [/miễn phí/g, 'free'], [/Nhập tay/g, 'Manual'],
+    // xem trước % sát thương (P.dmgDiffHtml)
+    [/không đổi sát thương \(không tính Crit\)/g, 'no damage change (Crit not included)'], [/Skill đang tính/g, 'Calculated skill'], [/và (\d+) thay đổi khác/g, 'and $1 more changes'],
+    [/Thêm vào bar/g, 'Added to bar'], [/Bỏ khỏi bar/g, 'Removed from bar'], [/Thêm Overtime/g, 'Added Overtime'], [/Mất Overtime/g, 'Lost Overtime'], [/\(chỉ (Hit|Overtime)\)/g, '($1 only)'],
+    [/điểm đầu tiên: nhận luôn \+rank từ đồ/g, 'first point: also gains + ranks from gear'], [/điểm đầu tiên: mất luôn \+rank từ đồ/g, 'first point: also loses + ranks from gear'],
+    [/Quái Vulnerable/g, 'Vulnerable enemy'], [/mặc định của game/g, 'game default'], [/\(cộng\)/g, '(additive)'],
+    // vì sao chưa cộng / bỏ được điểm (skilltree.js)
+    [/Node này không cộng điểm/g, 'No points can be spent here'], [/Cần level /g, 'Requires level '], [/Đã max rank/g, 'Max rank'], [/Hết điểm skill/g, 'No skill points left'],
+    [/Chưa nối với node đã học/g, 'Not connected to a learned node'], [/Chỉ chọn 1 trong nhóm \(đã chọn /g, 'Only one of this group (selected: '], [/Chưa học/g, 'Not learned']];
+  const tipEn = (t) => TIP_EN.reduce((x, [re, to]) => x.replace(re, to), String(t));
+  P.tipEn = tipEn;
   // chỉ lưu lựa chọn của user (skill, damage type, nguồn bật / tắt); điều kiện khác lấy P.calc.defaultCtx
   const ctxOf = () => { const v = P.variant(); v.calc = Object.assign({ skill: null, dtype: 'auto', off: {}, on: {} }, v.calc || {}); return v.calc; };
 
@@ -164,13 +179,13 @@
     const tm = out.torment;
     const def = P.calc.defenseOf(d);
     const tmLine = (m, total) => (tm.level
-      ? `${esc(tm.name)} (bậc ${tm.tier}): Season 16 không trừ ${m === tm.armor ? 'Armor' : 'kháng'} (Ideal +${pct(m)} chỉ chỉnh damage quái), còn <span class="d4-color-number">${num(total - P.calc.tormentPenalty(total, m))}</span>`
-      : 'Không Torment: không bị trừ');
+      ? `${esc(tm.name)} (tier ${tm.tier}): no ${m === tm.armor ? 'Armor' : 'Resistance'} penalty in Season 16 (Ideal +${pct(m)} only scales monster damage). Total: <span class="d4-color-number">${num(total - P.calc.tormentPenalty(total, m))}</span>`
+      : 'No Torment: no penalty');
     // Armor = (Armor + 2 × Strength) × (1 + % Total Armor) — như maxroll Armor_Total
     take('Total Armor');
     const M = P.calc.CORE_MINOR, coreT = inp.core || {};
     const armorRow = () => statRow('Armor', num(inp.total_armor), () => heroTip('Armor', num(inp.total_armor),
-      [`(Armor + ${M.armorPerStr} × Strength) × (1 + % Total Armor)`, tmLine(tm.armor, inp.total_armor), `Giảm sát thương vật lý <span class="d4-color-number">${pct(out.dr_armor)}</span> = ${def.armorScalar} × (1 − 1 / (1 + Armor / ${num(def.armorDamping)})) (FORMULA §5)`],
+      [`(Armor + ${M.armorPerStr} × Strength) × (1 + % Total Armor)`, tmLine(tm.armor, inp.total_armor), `Physical damage reduction: <span class="d4-color-number">${pct(out.dr_armor)}</span> = ${def.armorScalar} × (1 − 1 / (1 + Armor / ${num(def.armorDamping)})) (FORMULA §5)`],
       [{ title: 'Sum', total: num(inp.armor_flat + inp.armor_str), unit: 'flat', items: [...calcEntries(res, 'total_armor'), { src: 'Core', label: `Strength ${num(coreT.Strength || 0)} × ${M.armorPerStr}`, value: inp.armor_str }] },
         { title: 'Increased', total: '+' + pct(inp.armor_pct), unit: '%', items: calcEntries(res, 'armor_pct') }]));
     // kháng = Round((kháng + 0.4 × Intelligence) × (1 + % kháng)) — như maxroll Resistance_Total
@@ -178,8 +193,8 @@
     const resist = [armorRow(), ...ELEM.map((e) => {
       const o = take(e + ' Resistance');
       const o2 = Object.assign({}, o, { pctStat: false, flat: [...o.flat, { src: 'Core', label: `Intelligence ${num(coreT.Intelligence || 0)} × ${Math.round(M.resPerInt * 100) / 100}`, value: intRes }] });
-      return genericRow(e + ' Resistance', o2, (val) => [`(kháng + ${Math.round(M.resPerInt * 100) / 100} × Intelligence) × (1 + % kháng)`, tmLine(tm.res, val),
-        `Giảm sát thương ${e} <span class="d4-color-number">${pct(P.calc.resDR(val, def))}</span> = ${def.resScalar} × (1 − 1 / (1 + kháng / ${num(def.resDamping)}))`]);
+      return genericRow(e + ' Resistance', o2, (val) => [`(Resistance + ${Math.round(M.resPerInt * 100) / 100} × Intelligence) × (1 + % Resistance)`, tmLine(tm.res, val),
+        `${e} damage reduction: <span class="d4-color-number">${pct(P.calc.resDR(val, def))}</span> = ${def.resScalar} × (1 − 1 / (1 + Resistance / ${num(def.resDamping)}))`]);
     })];
 
     // ---- Offensive ----
@@ -197,7 +212,7 @@
     take('Attack Speed'); take('Critical Strike Chance');
     const asItems = [...calcEntries(res, 'as_bucket_1_list'), ...calcEntries(res, 'as_bucket_2_list')];
     offensive.push(statRow('Attack Speed Bonus', pct(out.total_attack_speed_bonus), () => heroTip('Attack Speed Bonus', pct(out.total_attack_speed_bonus),
-      [`Tốc độ đánh thực tế <span class="d4-color-number">${num(out.actual_aps, 2)}</span> đòn / giây`],
+      [`Actual attack speed: <span class="d4-color-number">${num(out.actual_aps, 2)}</span> hits per second`],
       [{ title: 'Sum', total: '+' + pct(out.total_attack_speed_bonus), unit: '%', items: asItems }]), !out.total_attack_speed_bonus));
     offensive.push(statRow('Critical Strike Chance', pct(out.effective_crit_chance), () => heroTip('Critical Strike Chance', pct(out.effective_crit_chance), null,
       [{ title: 'Sum', total: pct(inp.crit_chance), unit: '%', items: calcEntries(res, 'crit_chance') }])));
@@ -219,10 +234,10 @@
           { title: 'Increased', total: '+' + pct(inp.life_pct), unit: '%', items: calcEntries(res, 'life_pct') }])),
       armorRow(),
       statRow('All Damage Reduction', pct(out.total_dr), () => heroTip('All Damage Reduction', pct(out.total_dr),
-        [`Từ Armor <span class="d4-color-number">${pct(out.dr_armor)}</span>, nhân tiếp từng nguồn Damage Reduction`],
+        [`From Armor: <span class="d4-color-number">${pct(out.dr_armor)}</span>, then multiplied by each Damage Reduction source`],
         [{ title: 'Damage Reduction', total: pct(1 - drOn.reduce((m, s) => m * (1 - s.value), 1)), unit: '%', items: calcEntries(res, 'dr_sources_list') }]), !out.total_dr),
       statRow('Effective Health', num(out.effective_hp), () => heroTip('Effective Health', num(out.effective_hp),
-        ['Tổng sát thương phải nhận mới chết', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
+        ['Total damage you can take before you die', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
     ];
     rest((n) => DEF_RE.test(n)).forEach((n) => defensive.push(genericRow(n, take(n))));
 
@@ -242,7 +257,7 @@
         const genInc = [...gen.inc, ...(S['Resource generation'] || EMPTY()).inc];
         const reg = rs.regen * (1 + sumV(genInc));
         utility.push(statRow(rs.name + ' Regeneration', num(reg, 1) + '/s', () => heroTip(rs.name + ' Regeneration', num(reg, 1) + '/s',
-          [`Gốc ${rs.regen}/giây × (1 + Resource Generation)`], [{ title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
+          [`Base ${rs.regen}/s × (1 + Resource Generation)`], [{ title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
       }
     }
     rest(() => true).forEach((n) => utility.push(genericRow(n, take(n))));
@@ -290,11 +305,6 @@
     const ctx = ctxOf();
     members.forEach((x) => { delete ctx.off[x.key]; delete ctx.on[x.key]; if (want !== !!autoOf(x)) (want ? ctx.on : ctx.off)[x.key] = true; });
   }
-  // Tooltip của Damage Modifiers dùng font như tooltip skill (DiabloSerif). Font này không có dấu tiếng Việt → chữ trong tooltip viết tiếng Anh như game
-  const TIP_EN = [[/cần ([\d.,]+) (\w+) trong bán kính, có ([\d.,]+)/g, 'needs $1 $2 in range, has $3'], [/ trong bán kính/g, ' in range'], [/cần ([^,()]+), có ([\d.,]+)/g, 'needs $1, has $2'],
-    [/bộ chưa đủ 2 món/g, 'set needs 2 pieces'], [/chỉ đòn Crit/g, 'critical hits only'], [/khi Crit/g, 'on Crit'], [/đòn đánh/g, 'hits only'], [/chưa đủ điều kiện/g, 'requirement not met'],
-    [/bar có /g, 'on bar: '], [/trừ /g, 'except '], [/miễn phí/g, 'free'], [/Nhập tay/g, 'Manual']];
-  const tipEn = (t) => TIP_EN.reduce((x, [re, to]) => x.replace(re, to), String(t));
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
     if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of }); // clone dùng các nguồn của skill nó bắt chước
@@ -681,7 +691,7 @@
     try { after = P.dmgNow(); } finally { if (undo) undo(); }
     if (!before.id && !after.id) return '';
     const r = P.dmgDiff(before, after);
-    return `<div class="dd-tip"><div>${P.esc(label)}:</div>${r.empty ? '<span class="dd-part">không đổi sát thương (không tính Crit)</span>' : P.dmgDiffHtml(r)}</div>`;
+    return tipEn(`<div class="dd-tip"><div>${P.esc(label)}:</div>${r.empty ? '<span class="dd-part">không đổi sát thương (không tính Crit)</span>' : P.dmgDiffHtml(r)}</div>`);
   };
   // báo sau mỗi lần sửa (mọi nguồn: gear, skill, paragon, talisman, bật / tắt nguồn…)
   const WHAT = { gear: 'Trang bị', skills: 'Skill', paragon: 'Paragon', stats: 'Calculations', talisman: 'Talisman', all: 'Build' };

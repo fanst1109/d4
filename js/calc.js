@@ -664,6 +664,11 @@
     if (per) per.value = per.pct * per.have / 5;
     return { g, active, stats, attr, need, have, met: active && have >= need, per };
   }
+  // phần glyph "For every 5 <Stat> purchased within range" quy đổi từ riêng 1 node (0 nếu node ngoài vùng / không có stat đó)
+  function glyphFromNode(b, bi, idx, data) {
+    const gi = glyphInfo(b, bi, data), pn = gi && gi.active && gi.per && inGlyphRange(b, idx, data) && paragonNode(b, bi, idx, data);
+    return pn ? { g: gi.g, value: pn.stats.filter((st) => st.attr === gi.per.attr + '_Core').reduce((t, st) => t + st.value, 0) * gi.per.pct / 5 } : null;
+  }
   // tổng Strength / Dexterity / Intelligence / Willpower: (gốc + các dòng "+N <Stat>" / "+N All Stats") × (1 + Σ "+N% <Stat>" / "+N% All Stats")
   // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
   const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023 };
@@ -1309,6 +1314,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

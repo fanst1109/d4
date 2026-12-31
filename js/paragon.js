@@ -366,7 +366,9 @@
   const withPlus = (html) => (CORE_RE.test(P.plain(html)) ? '+' + String(html).replace(/^\+/, '') : html); // "5 Dexterity" → "+5 Dexterity"
   // "+7.5% Damage to Elites" → { tpl: '+§% Damage to Elites', n: 7.5 } để cộng các dòng cùng loại
   const asTpl = (html) => { const t = P.plain(withPlus(html)).replace(/,(?=\d)/g, ''), m = t.match(/[\d.]+/); return m ? { tpl: t.replace(m[0], '§'), n: parseFloat(m[0]) } : null; };
-  const showTpl = (tpl, v) => tpl.replace('§', /§%/.test(tpl) || v < 10 ? String(Math.round(v * 10) / 10) : Math.round(v).toLocaleString('en-US'));
+  // "% Damage" / "% <hệ> Damage": maxroll ghi số nguyên (+17% Poison Damage), chỉ số khác 1 số lẻ (+16.9% Non-Physical Damage)
+  const INT_PCT = /^\+?§% ((Physical|Fire|Cold|Lightning|Poison|Shadow) )?Damage$/;
+  const showTpl = (tpl, v) => tpl.replace('§', INT_PCT.test(tpl) ? String(Math.round(v)) : /§%/.test(tpl) || v < 10 ? String(Math.round(v * 10) / 10) : Math.round(v).toLocaleString('en-US'));
   const cap = (x) => x.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(To|By|Of)\b/g, (c) => c.toLowerCase());
   // tên chỉ số của glyph: "increased damage to Poisoned targets" → "Damage to Poisoned Enemies", "Cutthroat Skills deal … damage" → "Cutthroat Damage"
   function glyphStat(sentence) {
@@ -431,7 +433,7 @@
     const d = P.data(), pd = pdata(), gi = P.calc.glyphInfo(b, bi, d);
     const ic = gi && P.hasIcon(gi.g.icon) ? `<div class="pg-tip-ic r-legendary"><div class="pg-gl" style="background-image:url(${P.iconUrl(gi.g.icon)})"></div></div>` : '';
     let html = `<div class="gtip sktip pgtip pg-socket">${ic}<div class="sk-title">Glyph Socket</div><div class="gtip-sep"></div>`;
-    if (!gi) return html + '<div class="sk-center">Chưa gắn glyph</div></div>';
+    if (!gi) return html + '<div class="sk-center">No glyph socketed</div></div>';
     if (gi.active) {
       const M = new Map(), put = (t, v) => M.set(t, (M.get(t) || 0) + v);
       (b.alloc || []).forEach((idx) => { const pn = P.calc.paragonNode(b, bi, idx, d); if (pn && pn.k !== 1) (pn.n.stats || []).forEach((st) => { const t = asTpl(st.text); if (t) put(t.tpl, exact(st, t.n) * (pn.k - 1)); }); });
@@ -464,13 +466,16 @@
     if (['rare', 'legendary', 'gate'].includes(n.rarity) || !sub) html += `<div class="sk-title">${P.esc(n.rarity === 'gate' ? 'Board Attachment Gate' : n.name)}</div>`;
     html += '<div class="gtip-sep"></div>';
     const bo = pn.bonus;
+    // node trong vùng glyph có stat glyph cần → thêm dòng xanh phần glyph quy đổi từ node đó (maxroll: "+5 Intelligence" / "+12.1% Non-Physical Damage")
+    const conv = P.calc.glyphFromNode(b, bi, idx, d);
+    const convLi = conv && conv.value ? `<li class="d4-color-green">${P.esc(showTpl('+§% ' + glyphStat(glyphParts(conv.g).main), conv.value))}</li>` : '';
     if (pn.stats.length) {
       html += '<ul class="pg-stats">' + pn.stats.map((st, j) => {
         // dòng được cộng Bonus = dòng có cùng text gốc với bonus
         const isBonus = bo && bo.met && (n.stats[j] || {}).text === n.bonus.text;
         const text = isBonus ? P.calc.paragonNode(b, bi, idx, d).stats[j].text.replace(/[\d.]+/, (x) => { const v = parseFloat(x) * 2; return Number.isInteger(v) ? String(v) : v.toFixed(1); }) : st.text;
         return `<li class="${st.amp || isBonus ? 'd4-color-green' : 'd4-color-white'}">${withPlus(text)}</li>`;
-      }).join('') + '</ul>';
+      }).join('') + convLi + '</ul>';
     }
     if (n.desc) html += `<div class="sk-desc">${n.desc}</div>`;
     if (bo) {

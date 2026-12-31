@@ -805,7 +805,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .sktip ul.sk-mods li { color: var(--d4-tooltip); }
 .sktip ul.sk-src li:before { display: none; }
 .sktip ul.sk-src { padding-left: .2em; }
-.sktip .sk-foot { margin-top: .5em; font: 12px/1.4 var(--font, sans-serif); color: #8f877b; text-align: center; }
+.sktip .sk-foot { margin-top: .5em; font-size: 13px; line-height: 1.4; color: #8f877b; text-align: center; }
 .sktip .c-magic { color: #6969ff; }
 .sktip .c-blue { color: #6cb6ff; }
 .sktip .c-green { color: #0f0; }
@@ -903,6 +903,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .pgtip.pg-socket .sk-header + .sk-title { margin-top: .3em; }
 .pgtip.pg-socket ul.pg-stats li { color: var(--d4-tooltip); }
 .pgtip.pg-socket ul.pg-stats li.d4-color-green { color: #0f0; }
+.gtip ul.pg-stats li.d4-color-green { color: #0f0; }
 .gtip ul.pg-stats li.d4-color-legendary { color: #ff8000 !important; }
 /* cột phải tab Paragon: Total Stats (maxroll .d4t-ParagonSummary), stat từng board, glyph */
 .d4t-ParagonSummary { font-size: 14px; display: flex; flex-direction: column; flex: none; }
@@ -1003,6 +1004,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dmg-chip b.up, .calc-last b.up { color: #6fdc6f; } .dmg-chip b.down, .calc-last b.down { color: #ff6b6b; }
 .calc-last { margin: 0 0 6px; padding: 0 16px; font-size: 13px; color: var(--grey-3); max-height: 120px; overflow-y: auto; }
 .dd-tip { margin-top: .5em; padding-top: .4em; border-top: 1px solid #333; font-family: var(--font, inherit); font-size: 13px; color: #bbb; }
+.gtip .dd-tip { font-family: inherit; }
 
 /* Damage Modifiers: chọn skill trên bar (kèm sát thương cuối của từng skill) */
 .dm-skills { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }

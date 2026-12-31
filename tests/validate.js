@@ -1219,6 +1219,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.app.setTab('paragon'); P.changed('paragon');
     const label = document.querySelector('#sec-paragon .d4t-right-labels .d4t-stats').textContent.replace(/\s+/g, ' ').trim();
     const tipOf = () => { document.querySelector('#sec-paragon .d4t-node.d4t-socket').dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); const t = document.querySelector('.tooltip.show .pg-socket').textContent.replace(/\s+/g, ' '); P.hideTip(); return t; };
+    // node trong vùng glyph: thêm dòng xanh phần glyph quy đổi từ node đó (maxroll ld12qt02: 5 Int → +12.1%, 7 Int → +16.9%); ngoài vùng thì không
+    const nodeTips = () => { const o = {}; document.querySelectorAll('#sec-paragon .d4t-node').forEach((n) => { n.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); const t = document.querySelector('.tooltip.show .pgtip:not(.pg-socket)'); if (!t) return; const li = [...t.querySelectorAll('.pg-stats li')]; if (/^\+[57] Int/.test(li.length ? li[0].textContent : '')) { const k = li.map((x) => x.textContent + (getComputedStyle(x).color === 'rgb(0, 255, 0)' ? ' (xanh)' : '')).join(' / '); o[k] = (o[k] || 0) + 1; } }); P.hideTip(); return o; };
+    const nodes = nodeTips();
+    v.paragon.boards[0].glyph = Object.values(pd.glyphs).find((g) => g.name === 'Bane').id; P.changed('paragon');
+    const strNode = [...document.querySelectorAll('#sec-paragon .d4t-node')].map((n) => { n.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); return [...document.querySelectorAll('.tooltip.show .pg-stats li')].map((x) => x.textContent).join(' / '); }).filter((x) => /^\+[57] Strength \/ /.test(x) && !/Willpower/.test(x)); P.hideTip();
+    v.paragon.boards[0].glyph = canny; P.changed('paragon');
     const tip = tipOf(), sum = [...document.querySelectorAll('.d4t-ParagonSummary .d4t-line')].map((e) => e.textContent);
     at([sock]); P.changed('paragon');
     const tip0 = tipOf();
@@ -1226,8 +1232,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     [...document.querySelectorAll('#sec-calc .dt-btn')].find((x) => x.textContent === 'Cold').click();
     const dt = v.calc.dtype + ' ' + document.querySelector('#sec-calc .dt-btn.on').textContent;
     [v.paragon, v.skills, v.calc] = JSON.parse(saved); P.changed('all'); P.app.setTab('equipment');
-    return { few, all, label, tip, tip0, sum, names, dt };
+    return { few, all, label, tip, tip0, sum, names, dt, nodes, strNode: [...new Set(strNode)] };
   });
+  check('Tooltip node trong vùng glyph có dòng xanh như maxroll: +5 Int → +12.1% Non-Physical, +7 Int → +16.9%; Poison Damage ghi số nguyên (+12% / +17%); node ngoài vùng không có',
+    gly.nodes['+5 Intelligence / +12.1% Non-Physical Damage (xanh)'] > 0 && gly.nodes['+7 Intelligence / +16.9% Non-Physical Damage (xanh)'] > 0 && gly.nodes['+5 Intelligence'] > 0 && gly.strNode.length > 0 && gly.strNode.every((x) => /^\+5 Strength \/ \+12% Poison Damage$|^\+7 Strength \/ \+17% Poison Damage$/.test(x)), JSON.stringify([gly.nodes, gly.strNode]));
   check('Glyph như maxroll: thiếu stat → Additional Bonus không tính (kể cả bật tay) và ghi rõ thiếu gì, đủ thì tính; 59 Int → +142.2%; nhãn Start 64/59/25/105; tooltip socket + Total Stats; nút Damage type',
     gly.few.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|false\|cần 25 Intelligence/.test(x)) && gly.all.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|true/.test(x)) && gly.all.some((x) => /^per\|.*\|142\.2\|true/.test(x)) &&
     gly.label === 'Str: 64 Int: 59 Will: 25 Dex: 105' && /\+142\.2% Non-Physical Damage ?15\.4%\[x\] Non-Physical Damage.*Socketed Glyph:.*Additional Bonus:.*\+59 \/ \+25 Intelligence \(purchased in range\).*Legendary Bonus:/.test(gly.tip) && /\+0 \/ \+25 Intelligence/.test(gly.tip0) &&
@@ -1356,6 +1364,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   delete baseMul.saved;
   check('Multiplicative: Vulnerable ×1.2 mặc định cho Hit và Imbuement, Crit ×1.5 chỉ đòn Crit; Tổng hệ số khớp calc, có dòng Khi Crit',
     baseMul.vuln.length > 1 && baseMul.vuln.every((x) => /^x20(\.0)?%$/.test(x)) && /^x50/.test(baseMul.crit[0]) && baseMul.crit.slice(1).every((x) => x === '—') && /^x25/.test(baseMul.opening[0]) && baseMul.opening[1] === '—' && baseMul.tot && baseMul.khi && baseMul.khiDot === '—', JSON.stringify(baseMul));
+
+  // ---- Mọi tooltip kiểu game (Stats, skill, node paragon): chỉ font game, không chữ tiếng Việt (font game không có dấu) ----
+  const tipFont = await page.evaluate(() => {
+    const VI = /[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01B0\u1EA0-\u1EF9]/, bad = new Set(), n = {};
+    const scan = (name, els) => els.forEach((e) => {
+      e.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 }));
+      const t = document.querySelector('.tooltip.show .gtip');
+      if (t) { n[name] = (n[name] || 0) + 1; [t, ...t.querySelectorAll('*')].forEach((x) => { const own = [...x.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join('').trim(); if (own && (VI.test(own) || !/^(DiabloSerif|DiabloOldFenris|Exocet)/.test(getComputedStyle(x).fontFamily))) bad.add(name + ': ' + own.slice(0, 80)); }); }
+      P.hideTip();
+    });
+    const q = (s) => [...document.querySelectorAll(s)];
+    scan('stats', q('.stats-card li'));
+    P.app.setTab('skills'); scan('skill', q('#sec-skills [class*="d4t-node"], #sec-skills .d4t-skill, #sec-skills [class*="Node"]').filter((e, i) => i % 6 === 0));
+    P.app.setTab('paragon'); scan('paragon', q('#sec-paragon .d4t-node.d4t-r3, #sec-paragon .d4t-node.d4t-socket, #sec-paragon .d4t-node.d4t-r1'));
+    P.app.setTab('equipment');
+    return { n, bad: [...bad].slice(0, 12) };
+  });
+  check('Tooltip Stats / skill / node paragon: chỉ dùng font game, không lẫn chữ tiếng Việt font khác', tipFont.n.stats > 15 && tipFont.n.skill > 5 && tipFont.n.paragon > 20 && !tipFont.bad.length, JSON.stringify(tipFont));
 
   // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
   const torch = await page.evaluate(() => {
@@ -1491,9 +1517,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('.sec-tab', { hasText: 'Equipment' }).click();
   await wait(200);
   const chipTot = (chip.chip.match(/^Skill(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1];
-  check('Cộng 1 điểm Flurry: chip "+x% Base Skill a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Nếu cộng 1 điểm" cùng số' : ''),
+  check('Cộng 1 điểm Flurry: chip "+x% Base Skill a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Adding 1 point" cùng số' : ''),
     !!chipTot && /Skill rank \d+ → \d+ \(điểm đầu tiên: nhận luôn \+rank từ đồ\)/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):\+[\d.]+% Base Skill .*Skill rank/.test(chip.last) &&
-    (!preSk || (preSk.match(/Nếu cộng 1 điểm:(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
+    (!preSk || (preSk.match(/Adding 1 point:(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
   // rổ Dex: +5 Dex báo "Dexterity ×a → ×b", % giảm dần khi Dex cao (1 + Dex × 0.11%)
   const dex = await page.evaluate(() => {
     const v = P.variant(), keep = JSON.stringify(v.extras || []);
