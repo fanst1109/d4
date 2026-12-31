@@ -3,6 +3,9 @@
 > File này là **nguồn chuẩn duy nhất** cho mọi phép tính trong planner.
 > Bạn sửa file này → Claude cập nhật code (`js/calc.js`) theo đúng nội dung ở đây.
 >
+> File này chỉ ghi công thức **chung cho mọi class**. Cơ chế riêng của class nào nằm ở file của class đó:
+> - Rogue: [`FORMULA-rogue.md`](FORMULA-rogue.md) (chọn vũ khí, Imbuement, Shadow Clone, Tricks of the Trade, glyph Bane).
+>
 > Quy ước viết:
 > - Mỗi công thức một khối `text` riêng, đặt tên biến bằng tiếng Anh, không dấu, `snake_case`.
 > - Ghi rõ **nguồn** của từng biến (gear affix / aspect / gem / paragon / glyph / skill passive / base theo level...).
@@ -107,7 +110,7 @@ main_stat_multiplier = 1 + (main_stat * main_stat_rate)
 
 ```text
 # Bước 1: Trung bình sát thương vũ khí trực tiếp dùng để tung chiêu (bỏ qua chỉ số DPS hiển thị)
-# Lưu ý: Với Rogue dùng kỹ năng Marksman (Heartseeker) lấy từ Bow/Crossbow 2H; dùng Cutthroat/Agility (Dance of Knives, Flurry) lấy TỔNG 2 vũ khí 1H (Dual-Wield):
+# Vũ khí nào được dùng cho skill: tùy class, xem file công thức của class. Dual-Wield lấy TỔNG 2 vũ khí 1H:
 #   weapon_min = min_1 + min_2, weapon_max = max_1 + max_2 (như game / maxroll); weapon_base_aps = trung bình 2 vũ khí.
 weapon_avg_damage = (weapon_min + weapon_max) / 2
 
@@ -161,9 +164,6 @@ base_crit_factor = 1.50 (khi nổ Crit)
 # Trung bình Crit theo tỷ lệ (Expected Crit Factor):
 effective_crit_chance = min(crit_chance, 1.0)
 expected_crit_factor = 1 + (effective_crit_chance * 0.50)
-
-# DoT Crit đặc biệt (vd: Glyph Bane của Rogue - 20% cơ hội nhân đôi sát thương độc):
-# Tính như một nguồn trong glyph_mult_list (1.0 + 0.20 = 1.20 khi tính DPS trung bình, hoặc 2.0 khi nhảy Crit độc)
 ```
 
 ### 4.2 Vulnerable / Overpower / Stagger
@@ -314,34 +314,11 @@ effective_hp = max_life / (1 - total_dr)
   → × (1 + 0.60 + 2.50) = ×4.10 (không phải 1.60 × 3.50 = ×5.60). Để ý từ "additional".
 ```
 
-### 6.4d Imbuement potency
-
-```text
-- Dòng "potency của Imbuement tăng N%[x]" (Spellbound Steel 5 món 200%[x], glyph Efficacy 20%[x], Aspect of Corruption 60%[x],
-  Etna's Lost Dagger 78%[x], Assassin's Stride 78%[x] — chỉ Shadow Imbuement) nhân riêng; temper "N% Imbuement Potency" cộng chung:
-  imbue_potency = (1 + Σ temper) × Π (1 + x_i), nhân vào sát thương do Imbuement gây ra
-  (Poison Imbuement: 100% Base damage thành Poisoning over 6s; Shadow Imbuement: infection hết hạn gây 60% damage / stack).
-- Potency của vụ nổ riêng (Aspect of Unstable Imbuements, Cowl of the Nameless) không tính vào imbue_potency.
-- Imbuement áp lên skill khi skill Imbueable (Basic Skill cũng được nếu có Etna's Lost Dagger "Basic Skills are now Imbueable") và:
-  Imbuement đó trên bar, hoặc Spellbound Steel 2 món (Shadow Imbued mặc định), hoặc Spellbound Steel 5 món (áp MỌI Imbuement,
-  mọi Upgrade của Imbuement miễn phí). Điều kiện "While Inner Sight is active" luôn tính đủ.
-  Khi skill đang Imbued: damage type = hệ của Imbuement; điều kiện "Imbued Skills" bật tự động.
-- Upgrade tính vào potency: Toxic Touch "40%[x] increased Potency" và "5%[x] mỗi lần, up to 50%[x]" (luôn tính 50%[x])
-  → Poison Imbuement + Spellbound 5 món: potency = 3 × 1.4 × 1.5 = 6.3.
-- Dòng 2 vế "Potency … by 78%[x] and Non-Physical damage by 78%[x]" (Etna): vế 1 vào imbue_potency, vế 2 là [x] riêng cho damage Non-Physical.
-- Set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x], Spellbound Steel 2 món) → [x] nhân riêng (rổ Set Charm),
-  chỉ cho đòn của skill đang Imbued (vd Flurry).
-- Sát thương theo thời gian do Imbuement gây ra (Poison Imbuement, Shadow infection) là damage của Imbuement, không phải của skill:
-  KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
-```
-
 ### 6.4c Hiệu ứng cộng dồn stack
 
 ```text
 - Item / aspect / charm có hiệu ứng cộng dồn ("stacking up to N times", "for each stack … up to N"): luôn tính ở số stack tối đa.
   Mô tả không ghi số tối đa thì lấy theo cơ chế game (maxroll): Ferocity tối đa 4 stack (Scoundrel's Kiss 19.5% × 4 = 78%[x]).
-- "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade): mỗi loại skill là 1 debuff riêng
-  → N%[x] mỗi loại, nhân riêng; tính đủ cho loại có skill trên bar (đủ 4 loại: 1.2⁴ = ×2.07).
   giá trị = giá trị mỗi stack × N (cộng trong cùng nguồn), vd Crown of Lucion: 9.75%[x] × 6 = 58.5%[x].
 - Mọi chỉ số khác trong cùng câu cũng × N, vd Crown of Lucion: Resource Cost +30% × 6 = +180%.
 - Resource cost của skill: cost = base_cost × (1 + Σ resource_cost_increase) × (1 − Σ resource_cost_reduction)

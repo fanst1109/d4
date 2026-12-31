@@ -350,7 +350,7 @@
     if (/^\+?[\d.]+% Attack Speed$/.test(t)) return [{ bucket: 'as_bucket_1_list', value: pct }];
     if (/^\+?[\d.]+% Damage Reduction$/.test(t)) return [{ bucket: 'dr_sources_list', value: pct }];
     if (/^\+?[\d.]+% Resource Cost Reduction$/.test(t)) return [{ bucket: 'resource_cost_red', value: pct }];
-    if (/^\+?[\d.]+% Imbuement Potency$/.test(t)) return [{ bucket: 'imbue_potency_add', value: pct }]; // temper: cộng chung (FORMULA §6.4d)
+    if (/^\+?[\d.]+% Imbuement Potency$/.test(t)) return [{ bucket: 'imbue_potency_add', value: pct }]; // temper: cộng chung (FORMULA-rogue R2)
     // 4 rổ gear [x]
     if (/^x[\d.]+% Critical Strike Damage Multiplier$/.test(t)) return [{ bucket: 'gear_crit_mult_list', value: pct, cond: 'crit' }];
     if (/^x[\d.]+% Vulnerable Damage Multiplier$/.test(t)) return [{ bucket: 'gear_vuln_mult_list', value: pct, cond: 'vuln' }];
@@ -448,14 +448,14 @@
     const re = /([\d.]+)%(\[x\]|\[\+\])?/g;
     let m;
     // "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade):
-    // mỗi loại 1 debuff riêng → N%[x] mỗi loại, luôn tính đủ (max stack) nếu bar có skill loại đó (FORMULA §6.4c)
+    // mỗi loại 1 debuff riêng → N%[x] mỗi loại, luôn tính đủ (max stack) nếu bar có skill loại đó (FORMULA-rogue R4)
     const each = t.match(/Enemies damaged by your ([\w ,]+?) Skills take ([\d.]+)%\[x\] increased damage each/i);
     if (each) {
       each[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean)
         .forEach((tag) => out.push({ bucket: multBucket, value: parseFloat(each[2]) * (k || 1) / 100, cond: 'bar:' + tag, part: tag }));
       return out;
     }
-    // "Poisoning damage effects have a 20% chance to deal double …" (glyph Bane) → ×1.20 trung bình (FORMULA §4.1)
+    // "Poisoning damage effects have a 20% chance to deal double …" (glyph Bane) → ×1.20 trung bình (FORMULA-rogue R4)
     const dbl = t.match(/Poisoning damage effects have a ([\d.]+)% chance to deal double/i);
     // "60%[x] increased Critical Strike Damage and Damage Over Time to enemies affected by your Trap Skills" (Deadly Ambush)
     const cd = t.match(/([\d.]+)%\[x\] increased Critical Strike Damage and Damage Over Time( to enemies affected by your Trap Skills)?/i);
@@ -486,7 +486,7 @@
       if (/^\s*(increased )?Damage Reduction/i.test(after)) { outPush({ bucket: 'dr_sources_list', value: v, cond: 'other' }); continue; }
       // "Resource Cost is increased by +30%" (Crown of Lucion) — × max stack (§6.4c)
       if (/Resource Cost (is )?increased by\s*\+?$/i.test(before)) { outPush({ bucket: 'resource_cost_inc', value: v }); continue; }
-      // set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x]) → [x] nhân riêng (FORMULA §6.4d)
+      // set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x]) → [x] nhân riêng (FORMULA-rogue R2)
       if (!m[2] && /\bdeals?\s*$/i.test(before) && /^\s*increased damage\b/i.test(after)) { outPush({ bucket: multBucket, value: v, cond: condFor(sentence, '') }); continue; }
       if (!m[2]) continue;
       // damage NHẬN vào ("you … take 200%[x] increased damage", "damage taken") — không phải damage gây ra;
@@ -529,7 +529,7 @@
       }
       if (pre && !/Potency|Chance/i.test(pre[1])) { outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(sentence, pre[1], focus) }); continue; }
       // potency của Imbuement ("Imbuements … potency is increased by 200%[x]", "Imbuement Skill effects have 20%[x] increased potency")
-      // → nhân phần sát thương theo thời gian do Imbuement gây ra (vd Poison Imbuement), FORMULA §6.4d
+      // → nhân phần sát thương theo thời gian do Imbuement gây ra (vd Poison Imbuement), FORMULA-rogue R2
       // (bỏ potency của vụ nổ riêng: Aspect of Unstable Imbuements, Cowl of the Nameless); "Shadow Imbuement gains …" → chỉ Imbuement đó
       if (/imbu/i.test(sentence) && !/explosion/i.test(sentence) && (/potency (is )?increased by\s*\+?$/i.test(before) || /potency of (your )?[\w ]*by\s*\+?$/i.test(before) || /^\s*increased potency/i.test(after))) {
         const tg = sentence.match(/\b(Poison|Shadow|Cold) Imbuement\b/);
@@ -895,7 +895,7 @@
     // (mô tả skill, upgrade đã cộng, skill khác trên bar áp lên skill này — vd Poison Imbuement cho skill Imbueable)
     const dots = [];
     if (dotTok) dots.push({ label: BASE_SKILL, pct: dotTok.pct, raw: dotTok.pct, sec: dotTok.sec });
-    // potency Imbuement (FORMULA §6.4d): Π(1 + x) nhân vào overtime do skill Imbuement gây ra
+    // potency Imbuement (FORMULA-rogue R2): Π(1 + x) nhân vào overtime do skill Imbuement gây ra
     //   potency = (1 + Σ [+] temper "Imbuement Potency") × Π (1 + [x]) — dòng có target chỉ áp cho Imbuement đó
     const potParts = (name) => {
       const parts = [];
@@ -947,7 +947,7 @@
     };
     const ph = pools(r);
     // rổ cho overtime: DoT của chính skill dùng rổ của skill (rổ DoT bật);
-    // DoT do Imbuement gây ra là damage của Imbuement (hệ Poison / Shadow…), KHÔNG nhận dòng "Imbued Skills deal …" (FORMULA §6.4d)
+    // DoT do Imbuement gây ra là damage của Imbuement (hệ Poison / Shadow…), KHÔNG nhận dòng "Imbued Skills deal …" (FORMULA-rogue R2)
     const pd = dotPct ? pools(run(v, { skill: s.id, dot: true, ...imb })) : null;
     const pdImb = {};
     dots.forEach((x) => {

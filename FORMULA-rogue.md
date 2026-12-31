@@ -1,0 +1,54 @@
+# Công thức riêng của Rogue
+
+> Bổ sung cho `FORMULA.md` (công thức chung). Ở đây chỉ ghi cơ chế mà chỉ Rogue có.
+> Bạn sửa file này → Claude cập nhật code (`js/classes/rogue.js`, `js/calc.js`) theo.
+
+---
+
+## R1. Vũ khí dùng cho skill
+
+```text
+- Skill Marksman (Heartseeker…): Bow / Crossbow 2H.
+- Skill còn lại (Cutthroat, Agility: Dance of Knives, Flurry…): TỔNG 2 vũ khí 1H (Dual-Wield, FORMULA §4 bước 1).
+```
+
+## R2. Imbuement
+
+```text
+- Dòng "potency của Imbuement tăng N%[x]" (Spellbound Steel 5 món 200%[x], glyph Efficacy 20%[x], Aspect of Corruption 60%[x],
+  Etna's Lost Dagger 78%[x], Assassin's Stride 78%[x] — chỉ Shadow Imbuement) nhân riêng; temper "N% Imbuement Potency" cộng chung:
+  imbue_potency = (1 + Σ temper) × Π (1 + x_i), nhân vào sát thương do Imbuement gây ra
+  (Poison Imbuement: 100% Base damage thành Poisoning over 6s; Shadow Imbuement: infection hết hạn gây 60% damage / stack).
+- Potency của vụ nổ riêng (Aspect of Unstable Imbuements, Cowl of the Nameless) không tính vào imbue_potency.
+- Imbuement áp lên skill khi skill Imbueable (Basic Skill cũng được nếu có Etna's Lost Dagger "Basic Skills are now Imbueable") và:
+  Imbuement đó trên bar, hoặc Spellbound Steel 2 món (Shadow Imbued mặc định), hoặc Spellbound Steel 5 món (áp MỌI Imbuement,
+  mọi Upgrade của Imbuement miễn phí). Điều kiện "While Inner Sight is active" luôn tính đủ.
+  Khi skill đang Imbued: damage type = hệ của Imbuement; điều kiện "Imbued Skills" bật tự động.
+- Upgrade tính vào potency: Toxic Touch "40%[x] increased Potency" và "5%[x] mỗi lần, up to 50%[x]" (luôn tính 50%[x])
+  → Poison Imbuement + Spellbound 5 món: potency = 3 × 1.4 × 1.5 = 6.3.
+- Dòng 2 vế "Potency … by 78%[x] and Non-Physical damage by 78%[x]" (Etna): vế 1 vào imbue_potency, vế 2 là [x] riêng cho damage Non-Physical.
+- Set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x], Spellbound Steel 2 món) → [x] nhân riêng (rổ Set Charm),
+  chỉ cho đòn của skill đang Imbued (vd Flurry).
+- Sát thương theo thời gian do Imbuement gây ra (Poison Imbuement, Shadow infection) là damage của Imbuement, không phải của skill:
+  KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
+```
+
+## R3. Shadow Clone
+
+```text
+- Có Aspect of Imitated Imbuement ("Shadow Clones and Shades also mimic the Imbuements"): Shadow Clone và skill Shade nhận Imbuement
+  dù không Imbueable, cách tính như R2.
+- Clone thường trực (Legacy of the Sightless 5 món "Gain a permanent Shadow Clone"): là clone bản chuẩn, KHÔNG phải nhánh Sentry,
+  bắt chước skill mạnh nhất của nhân vật trên bar:
+  clone_hit      = N% × hit của nhân vật        (N theo rank Shadow Clone: "deals N% of your damage")
+  clone_dot      = N% × DoT của chính skill đó
+  clone_imbue_ot = Overtime của Imbuement, bằng đúng của nhân vật (không × N%); không có Imitated Imbuement thì = 0
+```
+
+## R4. Paragon riêng của Rogue
+
+```text
+- "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade): mỗi loại skill là 1 debuff riêng
+  → N%[x] mỗi loại, nhân riêng; tính đủ cho loại có skill trên bar (đủ 4 loại: 1.2⁴ = ×2.07).
+- Glyph Bane (20% cơ hội nhân đôi sát thương độc): tính như một nguồn trong glyph_mult_list (1.0 + 0.20 = 1.20 khi tính DPS trung bình, hoặc 2.0 khi nhảy Crit độc)
+```

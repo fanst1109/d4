@@ -893,7 +893,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const bmi = await page.evaluate(() => JSON.stringify(P.calc.classifyPower(P.data().uniques.Amulet_Unique_Generic_102.desc, 'unique_mult_list', 1).map((c) => c.value)));
   check('Blood-Mad Idol: bỏ "take 200%[x] damage" (damage nhận), chỉ tính 130%[x]', bmi === '[1.3]', bmi);
 
-  // ---- Stack max khi mô tả không ghi số (Ferocity 4), Expectant = mọi damage, Imbuement potency (FORMULA §6.4c / §6.4d) ----
+  // ---- Stack max khi mô tả không ghi số (Ferocity 4), Expectant = mọi damage, Imbuement potency (FORMULA §6.4c, FORMULA-rogue R2) ----
   const st5 = await page.evaluate(() => {
     const d = P.data();
     const by = (n) => Object.values(d.uniques).find((x) => x.name === n) || Object.values(d.aspects).find((x) => x.name === n);

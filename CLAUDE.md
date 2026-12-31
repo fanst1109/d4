@@ -14,6 +14,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
    - Đối chiếu với tooltip maxroll trước khi báo là xong.
 3. **Công thức damage theo `FORMULA.md`.**
    - `FORMULA.md` là nguồn chính, user tự viết. Khi file đổi thì cập nhật `js/calc.js` theo.
+   - `FORMULA.md` chỉ ghi công thức chung cho mọi class. Cơ chế riêng của 1 class ghi ở `FORMULA-<class>.md` (vd `FORMULA-rogue.md`).
    - Mục có `TODO:` thì hỏi user, không tự đoán.
    - Thấy FORMULA lệch với game / maxroll thì báo user, không tự sửa.
 4. **Validate bằng Playwright và có ảnh.**

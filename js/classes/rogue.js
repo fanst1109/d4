@@ -1,11 +1,11 @@
-/* classes/rogue.js — mọi thứ RIÊNG của Rogue (số liệu + cơ chế). Phần chung ở js/calc.js, công thức: FORMULA.md.
+/* classes/rogue.js — mọi thứ RIÊNG của Rogue (số liệu + cơ chế). Phần chung ở js/calc.js, công thức: FORMULA.md + FORMULA-rogue.md.
  * Thêm class mới: xem js/classes/README.md.
  */
 (function (P) {
   'use strict';
   P.CLASS = P.CLASS || {};
 
-  // Imbuement (FORMULA §6.4d): không tự gây damage, áp lên skill Imbueable
+  // Imbuement (FORMULA-rogue R2): không tự gây damage, áp lên skill Imbueable
   const ELEM = { Rogue_ShadowImbue: 'Shadow', Rogue_PoisonImbue: 'Poison', Rogue_ColdImbue: 'Cold' };
 
   P.CLASS.rogue = {
@@ -23,14 +23,14 @@
       right: ['Amulet', 'Ring1', 'Ring2', null, 'Weapon1', 'Weapon2'],
     },
 
-    // Vũ khí dùng để tung chiêu (FORMULA §4 bước 1): Marksman → tầm xa; còn lại → 2 vũ khí 1 tay
+    // Vũ khí dùng để tung chiêu (FORMULA-rogue R1): Marksman → tầm xa; còn lại → 2 vũ khí 1 tay
     pickWeapons(sk, ws) {
       const ranged = ws.filter((w) => w.slot === 'Ranged'), melee = ws.filter((w) => w.slot !== 'Ranged');
       const use = sk && sk.tags.includes('Marksman') ? ranged : melee;
       return use.length ? use : ranged.length ? ranged : melee;
     },
 
-    // Shadow Clone thường trực (Legacy of the Sightless 5 món: "Gain a permanent Shadow Clone"): là bản chuẩn, bắt chước skill của nhân vật,
+    // FORMULA-rogue R3. Shadow Clone thường trực (Legacy of the Sightless 5 món: "Gain a permanent Shadow Clone"): là bản chuẩn, bắt chước skill của nhân vật,
     // KHÔNG phải nhánh Sentry. Đòn = N% đòn của nhân vật (N theo rank Shadow Clone); Overtime của Imbuement = đúng bằng của nhân vật
     // khi có Aspect of Imitated Imbuement, không có aspect thì không có phần đó.
     clone: {
@@ -48,7 +48,7 @@
 
     imbue: {
       ids: Object.keys(ELEM),
-      // Imbuement dùng được: các cái trên skill bar. Spellbound Steel (FORMULA §6.4d, "While Inner Sight is active" luôn tính đủ):
+      // Imbuement dùng được: các cái trên skill bar. Spellbound Steel (FORMULA-rogue R2, "While Inner Sight is active" luôn tính đủ):
       //   2 món → có thêm Shadow (mặc định) · 5 món → áp MỌI Imbuement, mọi Upgrade miễn phí
       // Không có 5 món thì chỉ tính 1 cái (user chốt): collect() chọn cái mạnh nhất vào ctx.imbue.
       options(v, data, setSt) {
