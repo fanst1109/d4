@@ -1,0 +1,154 @@
+/* state.js — cấu trúc build + các thao tác thay đổi build.
+ *
+ * Build = {
+ *   v, name, cls, active,                 // active = index variant đang xem
+ *   variants: [ Variant ]
+ * }
+ * Variant = {
+ *   name, level,
+ *   gear:   { [slot]: GearItem },
+ *   skills: { bar: [powerId|null ×6], tree: { [nodeIndex]: rank } },
+ *   paragon:{ boards: [ { id, x, y, rot, glyph, glyphLvl, alloc: [cellIndex] } ] },
+ *   extras: [ { id, label, bucket, value } ] // nhập tay vào 1 rổ của FORMULA.md (bảng Stats)
+ *   calc:   { skill, vuln, dot, close, …, off:{}, on:{} } // điều kiện tính damage
+ * }
+ * GearItem = {
+ *   kind: 'legendary' | 'unique',            // 'unique' hiển thị là Mythic (luôn ở bậc max)
+ *   base,                                  // id base item (data.bases) — legendary
+ *   aspect, unique,                        // id aspect / unique
+ *   affixes:   [ Line ],                   // Modifiers (unique: mặc định = dòng cố định của item)
+ *   custom:    bool,                       // unique đã chỉnh Modifiers (không dùng mặc định nữa)
+ *   tempers:   [ Line ],                   // Tempering — tối đa 1, luôn Greater
+ *   transfig:  [ Line ],                   // Transfiguration
+ *   gems:      [ gemId | runeId | null ],  // socket: gem (data.gems) hoặc rune (data.runes)
+ *   quality:   0..25                       // Masterwork / Quality (maxroll 3.3), mặc định 25
+ * }
+ * Line = { id, greater?, upgrade? } — text + giá trị lấy từ data (max) rồi nhân
+ *        Greater / Quality / 2H trong P.calc.itemLines()
+ */
+(function (P) {
+  'use strict';
+
+  P.BUILD_VERSION = 1;
+
+  P.CLASSES = [
+    { id: 'rogue', name: 'Rogue' },
+    // các class khác bật khi đã có data/<class>.js
+  ];
+
+  // Slot theo class. Rogue: 2 vũ khí cận chiến + 1 tầm xa.
+  // Bố cục paperdoll như maxroll: cột trái / cột phải (null = khoảng trống)
+  P.SLOTS = {
+    rogue: {
+      left: ['Helm', 'Chest', 'Gloves', 'Pants', 'Boots', 'Ranged'],
+      right: ['Amulet', 'Ring1', 'Ring2', null, 'Weapon1', 'Weapon2'],
+    },
+  };
+  P.SLOT_LABEL = {
+    Helm: 'Helm', Chest: 'Chest Armor', Gloves: 'Gloves', Pants: 'Pants',
+    Boots: 'Boots', Amulet: 'Amulet', Ring1: 'Left Ring', Ring2: 'Right Ring',
+    Weapon1: 'Dual-Wield Weapon 1', Weapon2: 'Dual-Wield Weapon 2', Ranged: 'Ranged Weapon', Offhand: 'Offhand',
+  };
+  // Số ô socket tối đa theo slot
+  P.SLOT_SOCKETS = {
+    Helm: 2, Chest: 2, Gloves: 0, Pants: 2, Boots: 0, Amulet: 1, Ring1: 1, Ring2: 1,
+    Weapon1: 1, Weapon2: 1, Ranged: 2, Offhand: 1,
+  };
+  P.SLOT_AFFIXES = 4;   // Modifiers
+  P.SLOT_TEMPERS = 1;   // Tempering (1 dòng, luôn Greater — user chốt)
+  P.SLOT_TRANSFIG = 1;  // Transfiguration
+  P.MAX_LEVEL = 70;
+
+  P.newGear = (kind) => ({ kind: kind || 'legendary', base: null, aspect: null, unique: null,
+    affixes: [], tempers: [], transfig: [], gems: [], quality: 25 });
+
+  P.newVariant = function newVariant(name) {
+    return {
+      name: name || 'Variant 1',
+      level: P.MAX_LEVEL,
+      gear: {},
+      skills: { bar: [null, null, null, null, null, null], tree: {}, talents: {}, max: 0 },
+      paragon: { boards: [] },
+      // Talisman: seal ở giữa (quyết định số ô charm) + 6 ô charm. Dòng random: { id, greater }
+      talisman: { seal: null, charms: [null, null, null, null, null, null] },
+      extras: [],   // nhập tay: { id, label, bucket, value }
+      calc: {},     // điều kiện tính damage (P.calc.defaultCtx)
+    };
+  };
+
+  P.newBuild = function newBuild(cls) {
+    return {
+      v: P.BUILD_VERSION,
+      name: 'Build mới',
+      cls: cls || 'rogue',
+      active: 0,
+      variants: [P.newVariant('Variant 1')],
+    };
+  };
+
+  // Chuẩn hoá build đọc từ link / storage (thiếu field thì bổ sung)
+  P.normalizeBuild = function normalizeBuild(b) {
+    if (!b || typeof b !== 'object') return P.newBuild();
+    const out = Object.assign(P.newBuild(b.cls), b);
+    if (!Array.isArray(out.variants) || !out.variants.length) out.variants = [P.newVariant()];
+    // Bỏ Variant: chỉ giữ bộ đang mở
+    out.variants = [out.variants[out.active] || out.variants[0]];
+    out.active = 0;
+    out.variants = out.variants.map((v, i) => {
+      const nv = Object.assign(P.newVariant('Variant ' + (i + 1)), v);
+      nv.skills = Object.assign({ bar: [], tree: {}, talents: {}, max: 0 }, nv.skills);
+      while (nv.skills.bar.length < 6) nv.skills.bar.push(null);
+      nv.paragon = Object.assign({ boards: [] }, nv.paragon);
+      nv.gear = nv.gear || {};
+      // bản cũ: 'rare' → legendary; bổ sung field mới
+      for (const [slot, g] of Object.entries(nv.gear)) {
+        if (!g) { delete nv.gear[slot]; continue; }
+        if (g.kind === 'rare') g.kind = 'legendary';
+        const ng = Object.assign(P.newGear(g.kind), g);
+        delete ng.masterwork; delete ng.implicits; // bản cũ: Masterwork 0/12, implicit
+        ng.tempers = (ng.tempers || []).slice(0, P.SLOT_TEMPERS);
+        nv.gear[slot] = ng;
+      }
+      nv.extras = (nv.extras || []).filter((e) => !e.stat || e.bucket); // bản cũ: stat mẫu → bỏ
+      nv.calc = nv.calc || {};
+      const t = nv.talisman = Object.assign({ seal: null, charms: [] }, nv.talisman);
+      t.charms = (t.charms || []).slice(0, 6);
+      while (t.charms.length < 6) t.charms.push(null);
+      return nv;
+    });
+    if (out.active >= out.variants.length) out.active = 0;
+    return out;
+  };
+
+  // ---- State toàn cục ----
+  P.build = P.newBuild();
+
+  P.data = () => (window.D4DATA || {})[P.build.cls] || null;
+  P.variant = () => P.build.variants[P.build.active];
+
+  // Gọi sau mọi thay đổi: lưu + render lại
+  P.changed = function changed(what) {
+    P.emit('change', what || 'all');
+  };
+
+  P.setBuild = function setBuild(b) {
+    P.build = P.normalizeBuild(b);
+    P.emit('build');
+    P.changed('all');
+  };
+
+  // ---- Variant ----
+  P.addVariant = function addVariant(copyFrom) {
+    const v = copyFrom != null ? P.clone(P.build.variants[copyFrom]) : P.newVariant();
+    v.name = copyFrom != null ? v.name + ' (copy)' : 'Variant ' + (P.build.variants.length + 1);
+    P.build.variants.push(v);
+    P.build.active = P.build.variants.length - 1;
+    P.changed('variant');
+  };
+  P.removeVariant = function removeVariant(i) {
+    if (P.build.variants.length <= 1) return;
+    P.build.variants.splice(i, 1);
+    if (P.build.active >= P.build.variants.length) P.build.active = P.build.variants.length - 1;
+    P.changed('variant');
+  };
+})(window.P);

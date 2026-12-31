@@ -1,0 +1,6 @@
+# GitHub Pages (Jekyll): không phục vụ file markdown và thư mục tool/cache.
+exclude:
+  - "*.md"
+  - "**/*.md"
+  - tools/
+  - .cache/

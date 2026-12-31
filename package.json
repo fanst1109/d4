@@ -1,0 +1,11 @@
+{
+  "name": "d4-planner",
+  "private": true,
+  "description": "Chỉ dùng cho test (Playwright). App chạy không cần build.",
+  "scripts": {
+    "test": "node tests/validate.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

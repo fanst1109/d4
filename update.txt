@@ -1,0 +1,10 @@
+1. paragon max là 328, ô glyph đang không chọn được
+2. item: 
+- đồ mythic không modifier được?
+ - trong các modifier, tranfig, temper, cái chỉ số ở sau dùng làm gì vậy, tao nói luôn luôn max mà?
+ - sửa giao diện temper chỉ được chọn 1 và luôn luôn là GA
+ - master working chưa có, lấy ký hiệu như maxroll,
+ - socket: rune đâu?
+3. skill: không tính được sát thương từ chỉ số sao?
+
+ 

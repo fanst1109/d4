@@ -1,0 +1,302 @@
+/* talisman.js — Talisman kiểu maxroll: Horadric Seal ở giữa + 6 ô Charm xếp vòng tròn.
+ *  - Seal quyết định số ô charm mở (Legendary 5, Mythic 6). Ô vượt quá → khoá.
+ *  - Charm: Set (bộ 5 món, bonus (2)/(3)/(5)), Unique / Mythic (power riêng). Mỗi charm 2 dòng random.
+ *  - Seal: dòng cố định + power (Mythic) + tối đa 3 dòng random.
+ * State: P.variant().talisman = { seal: { id, affixes: [{ id, greater }] } | null, charms: [ {…} | null ×6 ] }
+ * Giá trị luôn max. Greater +25% (dòng skill rank của charm: Round(gốc × 1.25), như maxroll). */
+(function (P) {
+  'use strict';
+  const { h } = P;
+
+  const D = () => P.data();
+  const T = () => P.variant().talisman;
+  const img = (hash) => (P.hasIcon(hash) ? `url(${P.iconUrl(hash)})` : 'none');
+  const bg = (hash) => ({ backgroundImage: img(hash) });
+  const CHARM_AFFIXES = 2;
+  const SEAL_AFFIXES = 3;
+  const GREATER = 0.25;
+  const RARITY_LABEL = { set: 'Set Charm', unique: 'Mythic Unique Charm', mythic: 'Mythic Unique Charm' };
+  const rarCls = (r) => (r === 'set' ? 'set' : r === 'legendary' ? 'legendary' : 'mythic');
+
+  const sealDef = (t = T()) => (t.seal && D().seals[t.seal.id]) || null;
+  const openSlots = (t = T()) => (sealDef(t) ? sealDef(t).slots : 0);
+  const charmDef = (c) => (c && D().charms[c.id]) || null;
+
+  // ---------- giá trị dòng random ----------
+  function lineOf(l) {
+    const def = l && D().affixes[l.id];
+    if (!def) return null;
+    const greater = !!l.greater;
+    const k = def.gscale ? 1 + (greater ? GREATER : 0) : def.nomod ? 1 : 1 + (greater ? GREATER : 0);
+    const text = k === 1 ? def.text : String(def.text).split(/(<[^>]*>)/).map((p) => (p.startsWith('<') ? p
+      : p.replace(/\d+(?:\.\d+)?/g, (tok) => {
+        let v = parseFloat(tok) * k;
+        v = def.gscale ? Math.round(v) : def.int ? Math.floor(v + 1e-9) : Math.round(v * 10) / 10;
+        return `<span class="v">${v.toLocaleString('en-US')}</span>`;
+      }))).join('');
+    return { id: l.id, def, text, greater, cls: greater ? 'l-greater' : 'l-affix' };
+  }
+
+  // tất cả dòng chỉ số của 1 món talisman (cố định + random) — dùng cho tooltip và tính toán
+  function itemLines(def, x) {
+    const fixed = (def.lines || []).map((l) => ({ id: l.id, text: l.text, cls: 'l-affix', fixed: true }));
+    const rnd = ((x && x.affixes) || []).map(lineOf).filter(Boolean);
+    return [...fixed, ...rnd];
+  }
+
+  // ---------- bộ set ----------
+  // Đếm số charm mỗi bộ (charm trùng tên vẫn tính, như maxroll). Seal "Reduces the number of Charms
+  // needed for Set bonuses by 1" → mốc giảm 1 (tối thiểu 2).
+  function setState(t = T()) {
+    const n = openSlots(t);
+    const count = {}, have = {};
+    t.charms.slice(0, n).forEach((c) => {
+      const cd = charmDef(c);
+      if (!cd || !cd.set) return;
+      count[cd.set] = (count[cd.set] || 0) + 1;
+      (have[cd.set] = have[cd.set] || new Set()).add(cd.id);
+    });
+    const sd = sealDef(t);
+    const reduce = sd && /number of Charms needed for Set bonuses by/i.test(P.plain(sd.desc)) ? 1 : 0;
+    const need = (b) => Math.max(2, b.n - reduce);
+    return { count, have, need };
+  }
+
+  function setBlock(setId, st) {
+    const s = D().charmSets[setId];
+    if (!s) return '';
+    const c = st.count[setId] || 0;
+    const mem = s.members.map((id) => {
+      const cd = D().charms[id];
+      return `<li class="${st.have[setId] && st.have[setId].has(id) ? 'set-on' : ''}">${P.esc(cd ? cd.name : id)}</li>`;
+    }).join('');
+    const bon = s.bonuses.map((b) => {
+      const on = c >= st.need(b);
+      return `<div class="set-b${on ? ' set-on' : ''}"><div class="set-n">(${st.need(b)}) Set:</div>${b.text.split(/\s*•\s*/).filter(Boolean).map((p) => `<div class="set-l">${p}</div>`).join('')}</div>`;
+    }).join('');
+    return `<div class="set-name">${P.esc(s.name)}</div><ul class="set-mem">${mem}</ul><div class="set-name${c ? ' set-on' : ''}">${P.esc(s.name)} (${c}/${s.members.length})</div>${bon}`;
+  }
+
+  // ---------- tooltip ----------
+  function charmTooltip(c) {
+    const cd = charmDef(c);
+    if (!cd) return '';
+    const r = rarCls(cd.rarity);
+    const lis = itemLines(cd, c).map((l) => `<li class="${l.cls}">${l.text}</li>`);
+    if (cd.desc) lis.push(`<li class="l-mythic l-power mythic">${cd.desc}</li>`);
+    return `<div class="gtip tip-${r === 'set' ? 'set' : 'unique'}"><div class="gtip-head"><div>` +
+      `<div class="gtip-title r-${r}-c">${P.esc(cd.name)}</div>` +
+      `<div class="gtip-sub r-${r}-c">Ancestral ${RARITY_LABEL[cd.rarity] || 'Charm'}</div>` +
+      '<div class="gtip-ip">900 Item Power</div>' +
+      `</div><div class="gtip-img" style="background-image:${img(cd.icon)}"></div></div><div class="gtip-sep left"></div>` +
+      (lis.length ? `<ul>${lis.join('')}</ul>` : '') +
+      (cd.set ? `<div class="gtip-set">${setBlock(cd.set, setState())}</div>` : '') +
+      '</div>';
+  }
+  function sealTooltip(x) {
+    const sd = x && D().seals[x.id];
+    if (!sd) return '';
+    const r = rarCls(sd.rarity);
+    const lis = [`<li class="l-affix">Unlocks ${sd.slots} Charm Slots</li>`, ...itemLines(sd, x).map((l) => `<li class="${l.cls}">${l.text}</li>`)];
+    if (sd.desc) lis.push(`<li class="l-mythic l-power mythic">${sd.desc}</li>`);
+    return `<div class="gtip tip-${r === 'legendary' ? 'legendary' : 'unique'}"><div class="gtip-head"><div>` +
+      `<div class="gtip-title r-${r}-c">${P.esc(sd.name)}</div>` +
+      `<div class="gtip-sub r-${r}-c">Ancestral ${sd.rarity === 'mythic' ? 'Mythic Unique ' : 'Legendary '}Horadric Seal</div>` +
+      '<div class="gtip-ip">900 Item Power</div>' +
+      `</div><div class="gtip-img" style="background-image:${img(sd.icon)}"></div></div><div class="gtip-sep left"></div>` +
+      `<ul>${lis.join('')}</ul></div>`;
+  }
+
+  // ---------- dialog chọn / sửa ----------
+  // which: 'seal' | số thứ tự ô charm (0..5)
+  function dialog(which) {
+    const t = T();
+    const isSeal = which === 'seal';
+    let x = P.clone(isSeal ? t.seal : t.charms[which]);
+    let tab = x ? 'edit' : 'select';
+    let q = '';
+    let cat = 'set';
+    let adding = null; // index dòng đang đổi, hoặc 'new'
+    let dirty = false;
+    const commit = () => { if (isSeal) t.seal = x; else t.charms[which] = x; dirty = true; };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); P.hideTip(); if (dirty) P.changed('gear'); };
+    const dlg = h('div.dlg', { role: 'dialog' });
+    const wrap = h('div.modal-wrap', { onmousedown: (e) => { if (e.target === wrap) close(); } }, dlg);
+    document.body.append(wrap);
+    document.addEventListener('keydown', onKey);
+
+    const defOf = () => (x ? (isSeal ? D().seals[x.id] : D().charms[x.id]) : null);
+
+    function selectTab() {
+      const list = h('div.sel-list');
+      const all = isSeal
+        ? Object.values(D().seals).map((s) => ({ id: s.id, name: s.name, icon: s.icon, r: rarCls(s.rarity), tp: `${s.rarity === 'mythic' ? 'Mythic Unique' : 'Legendary'} · ${s.slots} ô`, cat: 'all', s }))
+        : Object.values(D().charms).map((c) => ({ id: c.id, name: c.name, icon: c.icon, r: rarCls(c.rarity), tp: c.set ? D().charmSets[c.set].name : RARITY_LABEL[c.rarity], cat: c.rarity === 'set' ? 'set' : 'unique', c }));
+      const cats = isSeal ? [] : [['set', 'Set Charms'], ['unique', 'Unique / Mythic']];
+      const rows = () => {
+        const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+        const hits = all.filter((r) => (isSeal || r.cat === cat) &&
+          words.every((w) => (r.name + ' ' + r.tp + ' ' + P.plain((r.c || r.s).desc || '')).toLowerCase().includes(w)))
+          .sort((a, b) => a.tp.localeCompare(b.tp) || a.name.localeCompare(b.name));
+        list.replaceChildren(...hits.map((r) => {
+          const row = h('div.sel-row.r-' + r.r + (x && x.id === r.id ? '.on' : ''), {
+            onclick: () => { x = { id: r.id, affixes: (x && x.affixes) || [] }; commit(); tab = 'edit'; draw(); },
+          }, h('span.ic', { style: bg(r.icon) }), h('span.nm', r.name), h('span.tp', r.tp));
+          P.tip(row, () => (isSeal ? sealTooltip({ id: r.id, affixes: [] }) : charmTooltip({ id: r.id, affixes: [] })));
+          return row;
+        }));
+        if (!hits.length) list.append(h('div.cbx-empty', 'Không có item'));
+      };
+      rows();
+      return [
+        cats.length ? h('div.sel-cats', cats.map(([id, label]) => h('button.sel-cat' + (id === cat ? '.on' : ''), { onclick: () => { cat = id; draw(); } }, label))) : null,
+        h('div.sel-main', h('div.sel-search', h('input.input', { type: 'search', placeholder: 'Search…', value: q, oninput: (e) => { q = e.target.value; rows(); } })), list),
+      ];
+    }
+
+    function pool() {
+      const kind = isSeal ? 'seal' : 'charm';
+      return Object.values(D().affixes).filter((a) => a.kind === kind);
+    }
+
+    function combo(onPick) {
+      let cq = '';
+      const list = h('div.cbx-list');
+      const taken = new Set((x.affixes || []).map((l) => l.id));
+      const drawList = () => {
+        const words = cq.toLowerCase().split(/\s+/).filter(Boolean);
+        const hits = pool().filter((a) => !taken.has(a.id) && words.every((w) => P.plain(a.text).toLowerCase().includes(w)))
+          .sort((a, b) => P.plain(a.text).localeCompare(P.plain(b.text)));
+        list.replaceChildren(...(hits.length ? hits.map((a) => h('div.cbx-opt', { onclick: () => onPick(a) }, h('div', { html: a.text }))) : [h('div.cbx-empty', 'Không có lựa chọn')]));
+      };
+      drawList();
+      const input = h('input.input', { type: 'search', placeholder: 'Tìm…', oninput: (e) => { cq = e.target.value; drawList(); } });
+      setTimeout(() => input.focus(), 0);
+      return h('div.cbx-panel', input, list);
+    }
+
+    function editTab() {
+      const def = defOf();
+      const max = isSeal ? SEAL_AFFIXES : CHARM_AFFIXES;
+      x.affixes = x.affixes || [];
+      const r = rarCls(def.rarity);
+      return h('div.ed',
+        h('div.ed-top',
+          h('div.ed-img', { style: bg(def.icon) }),
+          h('div',
+            h('div.ed-title.r-' + r, def.name),
+            h('div.ed-row', h('span', isSeal ? `Ancestral ${def.rarity === 'mythic' ? 'Mythic Unique' : 'Legendary'} Horadric Seal · Unlocks ${def.slots} Charm Slots` : 'Ancestral ' + (RARITY_LABEL[def.rarity] || 'Charm')), h('span.muted', '· 900 Item Power')),
+            h('div.ed-row',
+              h('button.btn.sm', { onclick: () => { tab = 'select'; draw(); } }, '⟳ Change item'),
+              h('button.btn.sm', { onclick: () => { x = null; commit(); close(); } }, '✕ Unequip')))),
+        (def.lines || []).length ? h('div.ed-sec', h('div.ed-sec-head', 'Chỉ số cố định'),
+          def.lines.map((l) => h('div.ed-line', h('span.bul.l-affix'), h('div.txt', { html: l.text })))) : null,
+        h('div.ed-sec',
+          h('div.ed-sec-head', 'Modifiers', h('span.lim', `${x.affixes.length}/${max}`)),
+          x.affixes.map((l, i) => {
+            const li = lineOf(l);
+            if (!li) return null;
+            return h('div.ed-line' + (adding === i ? '.open' : ''),
+              h('span.bul.' + li.cls),
+              h('div.txt', { html: li.text, title: 'Bấm để đổi', onclick: () => { adding = adding === i ? null : i; draw(); } }),
+              h('div.ctl',
+                h('button.buff.greater' + (l.greater ? '.on' : ''), { title: 'Greater Affix (+25%)', onclick: () => { l.greater = !l.greater; commit(); draw(); } }),
+                h('button.x', { title: 'Bỏ', onclick: () => { x.affixes.splice(i, 1); adding = null; commit(); draw(); } }, '✕')),
+              adding === i ? h('div.ed-repl', combo((a) => { x.affixes[i] = { ...l, id: a.id }; adding = null; commit(); draw(); })) : null);
+          }),
+          x.affixes.length < max
+            ? (adding === 'new'
+              ? combo((a) => { x.affixes.push({ id: a.id }); adding = null; commit(); draw(); })
+              : h('div.ed-add', { onclick: () => { adding = 'new'; draw(); } }, 'Add Modifier'))
+            : null),
+        def.desc ? h('div.ed-sec', h('div.ed-sec-head.orange', isSeal ? 'Seal Power' : 'Unique Power'),
+          h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: def.desc }))) : null,
+        !isSeal && def.set ? h('div.ed-sec', h('div.ed-sec-head.teal', 'Set Bonus'),
+          h('div.gtip-set.ed-set', { html: setBlock(def.set, setState()) })) : null);
+    }
+
+    function draw() {
+      P.hideTip();
+      const tabs = [['select', 'Select'], ['edit', 'Edit']];
+      const body = tab === 'select' || !x || !defOf() ? selectTab() : editTab();
+      dlg.replaceChildren(
+        h('div.dlg-head',
+          tabs.map(([id, label]) => h('button.dlg-tab' + (tab === id ? '.on' : ''), { disabled: id === 'edit' && !x, onclick: () => { tab = id; adding = null; draw(); } }, label)),
+          h('span.dlg-slot', isSeal ? 'Horadric Seal' : 'Charm ' + (which + 1)),
+          h('button.dlg-x', { title: 'Đóng', onclick: close }, '✕')),
+        h('div.dlg-body', body),
+        h('div.dlg-foot', h('span.muted.sm', 'Giá trị luôn max · ★ Greater +25%'), h('span.grow'), h('button.btn.primary', { onclick: close }, '✓ Done')));
+      const s = dlg.querySelector('.sel-search input');
+      if (s) setTimeout(() => s.focus(), 0);
+    }
+    draw();
+  }
+
+  // ---------- panel ----------
+  function panel() {
+    const t = T();
+    const n = openSlots(t);
+    const sd = sealDef(t);
+    const sealEl = h('div.tal-slot.tal-seal', { onclick: () => dialog('seal'), title: sd ? '' : 'Chọn Horadric Seal' },
+      sd ? h('div.tal-img', { style: bg(sd.icon) }) : null);
+    if (sd) P.tip(sealEl, () => sealTooltip(t.seal));
+    // thứ tự vị trí như maxroll (--i): ô 1..6 → 0, 2, 4, 5, 1, 3 trên vòng tròn
+    const POS = [0, 2, 4, 5, 1, 3];
+    const charmEls = t.charms.map((c, i) => {
+      const cd = charmDef(c);
+      const locked = i >= n;
+      const el = h('div.tal-slot.tal-charm' + (locked ? '.locked' : cd ? '.filled' : ''), {
+        style: '--i:' + POS[i],
+        onclick: () => { if (locked) P.toast(sd ? `Seal này chỉ mở ${n} ô charm` : 'Chọn Horadric Seal trước để mở ô charm'); else dialog(i); },
+      }, cd && !locked ? h('div.tal-img', { style: bg(cd.icon) }) : null);
+      if (cd && !locked) P.tip(el, () => charmTooltip(c));
+      return el;
+    });
+    const items = [];
+    if (sd) items.push({ name: sd.name, icon: sd.icon, r: rarCls(sd.rarity), tip: () => sealTooltip(t.seal), open: () => dialog('seal') });
+    t.charms.slice(0, n).forEach((c, i) => {
+      const cd = charmDef(c);
+      if (cd) items.push({ name: cd.name, icon: cd.icon, r: rarCls(cd.rarity), tip: () => charmTooltip(c), open: () => dialog(i) });
+    });
+    return h('div.tal',
+      h('div.tal-top', h('div.tal-art'), h('div.tal-sockets', sealEl, charmEls)),
+      items.length
+        ? h('div.tal-list', items.map((it) => {
+          const el = h('div.tal-item', { onclick: it.open }, h('span.tal-ic', { style: bg(it.icon) }), h('span.tal-nm.r-' + it.r + '-c', it.name));
+          P.tip(el, it.tip);
+          return el;
+        }))
+        : h('div.muted.sm', { style: { padding: '10px 6px 0' } }, 'Bấm ô giữa để chọn Horadric Seal, sau đó chọn charm.'));
+  }
+
+  // ---------- nguồn tính toán ----------
+  // [{ src, label, text, kind: 'line' | 'power', html }] — calc.js phân loại vào rổ (FORMULA.md: charm_mult_list)
+  function sources(v) {
+    const t = (v || P.variant()).talisman;
+    const out = [];
+    const d = D();
+    if (!t || !d || !d.seals) return out;
+    const sd = sealDef(t);
+    if (sd) {
+      itemLines(sd, t.seal).forEach((l, j) => out.push({ key: `tal:seal:${j}`, label: sd.name, kind: 'line', html: l.text }));
+      if (sd.desc) out.push({ key: 'tal:seal:p', label: sd.name, kind: 'power', html: sd.desc });
+    }
+    const n = openSlots(t);
+    t.charms.slice(0, n).forEach((c, i) => {
+      const cd = charmDef(c);
+      if (!cd) return;
+      itemLines(cd, c).forEach((l, j) => out.push({ key: `tal:${i}:${j}`, label: cd.name, kind: 'line', html: l.text }));
+      if (cd.desc) out.push({ key: `tal:${i}:p`, label: cd.name, kind: 'power', html: cd.desc });
+    });
+    const st = setState(t);
+    Object.entries(st.count).forEach(([sid, c]) => {
+      const s = d.charmSets[sid];
+      if (!s) return;
+      s.bonuses.forEach((b) => { if (c >= st.need(b)) out.push({ key: `tal:set:${sid}:${b.n}`, label: `${s.name} (${st.need(b)})`, kind: 'power', html: b.text }); });
+    });
+    return out;
+  }
+
+  P.talisman = { panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf };
+})(window.P);
