@@ -242,7 +242,11 @@ effective_hp = max_life / (1 - total_dr)
 ### 6.1 Gear affix & Vị trí nhân hệ số
 
 ```text
-- Greater Affix (GA): nhân 1.5x giá trị base của dòng affix đó (trước Masterwork).
+- Greater Affix (GA): +25% giá trị gốc của dòng affix đó.
+- Masterwork (Quality 0–25): +1% giá trị gốc mỗi điểm, Quality 25 = +25%.
+- Masterwork upgrade (nút ◆): +50% giá trị gốc, cần Quality 25, mỗi món chỉ 1 dòng.
+- Ba phần trên cộng với nhau, không nhân: giá trị = gốc × (1 + 0.25 nếu GA + quality / 100 + 0.50 nếu upgrade).
+  Vd Dex gốc 121: Quality 25 → 151 · thêm GA → ×1.50 = 182 (làm tròn) · thêm upgrade → ×2.00 = 242.
 - Vũ khí 2-Hand (2H): nhân 2.0x (200%) giá trị của Aspect gắn lên nó.
 - Dây chuyền (Amulet): nhân 1.5x (150%) giá trị của Aspect gắn lên nó.
 - Nhẫn / Găng / Vũ khí 1-Hand / Giáp: giữ nguyên 1.0x (100%) giá trị Aspect.
