@@ -345,7 +345,7 @@
     if (!n) return '';
     const pd = pdata(), d = P.data();
     const bi = pv().boards.indexOf(b);
-    const core = n.bonus ? P.calc.coreTotals(P.calc.collect(P.variant(), d).raw, P.build.cls) : null;
+    const core = n.bonus ? P.calc.coreTotals(P.calc.collect(P.variant(), d, { imbue: 'none' }).raw, P.build.cls) : null; // chỉ cần tổng stat: bỏ bước so Imbuement
     const pn = P.calc.paragonNode(b, bi, idx, d, core) || { stats: [], bonus: null, k: 1 };
     const ic = n.sprite != null ? `<div class="pg-tip-ic r-${n.rarity}"><div class="pg-ic" style="background-position-x:-${n.sprite}em"></div></div>` : '';
     const sub = { normal: 'Normal Node', magic: '<span class="d4-color-magic">Magic Node</span>', rare: '<span class="d4-color-rare">Rare Node</span>',
@@ -380,11 +380,7 @@
       const g = pd.glyphs[b.glyph];
       html += `<div class="sk-header">${P.esc(g.name)} · Level ${g.maxLevel || 150}</div><div class="sk-desc">${g.desc}${g.bonus ? '<br>' + g.bonus : ''}</div>`;
     }
-    // xem trước % sát thương: cộng ô này (chỉ ô này, chưa tính đường đi) / bỏ ô này
-    if (P.whatIfTip && bi >= 0 && !isStart(n) && n.rarity !== 'gate') {
-      const has = (b.alloc || []).includes(idx);
-      html += P.whatIfTip(has ? 'Nếu bỏ ô này' : 'Nếu cộng ô này', () => { const o = b.alloc; b.alloc = has ? o.filter((x) => x !== idx) : [...(o || []), idx]; return () => { b.alloc = o; }; });
-    }
+    // không tính trước % sát thương khi hover (gây giật): cộng / bỏ ô xong thì chip mới báo thay đổi
     html += `<div class="sk-foot">${n.rarity === 'gate' ? 'Gate đã cộng: click để gắn board mới' : n.rarity === 'socket' ? 'Click để chọn glyph · Click phải bỏ' : 'Click trái cộng · Click phải bỏ'}</div></div>`;
     return html;
   }

@@ -466,6 +466,8 @@
         outPush({ bucket: multBucket, value: parseFloat(upTo[1]) * (k || 1) / 100, cond: el ? 'type:' + el[1] : condFor(sentence.replace(/^.*?Crowd Control effect, /, ''), '') });
         continue;
       }
+      // "… explodes the infection for 50%[x] increased damage" (Dark Dance): chỉ vụ nổ infection của Shadow Imbuement
+      if (/explodes the infection for\s*$/i.test(before)) { outPush({ bucket: 'imbue_potency_list', value: v, target: 'Shadow Imbuement' }); continue; }
       // "50%[x] increased damage, doubled against Crowd Controlled enemies" (Cheap Shot): luôn ×1.5, quái bị CC thành ×2
       if (/^\s*increased damage, doubled against Crowd Controlled/i.test(after)) {
         outPush({ bucket: multBucket, value: v, cond: null });
@@ -860,6 +862,7 @@
       hitBase, dotBase, poolsHit: ph, poolsDot: pd, hitFinal, dotFinal, total: hitFinal + dotFinal };
   }
 
+  const imbuePick = new Map();
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
@@ -894,7 +897,13 @@
     // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
     const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
     if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
-      ctx.imbue = imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+      // nhớ kết quả theo build + skill: 1 lần đổi build gọi collect() nhiều lần
+      const key = P.build.cls + sk.id + JSON.stringify(v);
+      if (!imbuePick.has(key)) {
+        if (imbuePick.size > 40) imbuePick.clear();
+        imbuePick.set(key, imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
+      }
+      ctx.imbue = imbuePick.get(key);
     }
     const imbActive = imbOpt.ids.includes(ctx.imbue) ? ctx.imbue : imbOpt.ids[0] || null;
     // nguồn Talisman (seal / charm / Horadric Aspect): mọi dòng [x] vào rổ Set Charm / Talisman (FORMULA §1)

@@ -907,9 +907,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       indRatio: poi && b.poolsHit.ind / poi.pools.ind, poiElem: poi && poi.imbue,
       poi: poi && Math.round(poi.potency * 1e3) / 1e3, poiPct: poi && Math.round(poi.pct / b.hitPct * 1e3) / 1e3, sh: sh && Math.round(sh.pct * 10) / 10 };
   });
-  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món (không cần Imbuement trên bar): áp cả 3 Imbuement, Poison potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3, Shadow infection 60% × 3 · 2 món: Shadow mặc định, có Poison trên bar thì tính 1 cái mạnh hơn',
+  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món (không cần Imbuement trên bar): áp cả 3 Imbuement, Poison potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3, Shadow infection 60% × 3 × 1.5 (Dark Dance miễn phí) · 2 món: Shadow mặc định, có Poison trên bar thì tính 1 cái mạnh hơn',
     st5.sk === '[["unique_mult_list",0.78,"tags:Marksman"]]' && st5.exp === '[["unique_mult_list",0.8,null]]' && st5.pot === '[["imbue_potency_list",2]]' &&
-    st5.imb.split(',').length === 3 && st5.none === 'Rogue_ShadowImbue/Rogue_PoisonImbue/' && ['Poison', 'Shadow', 'Cold'].includes(st5.dtype) && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === 180, JSON.stringify(st5));
+    st5.imb.split(',').length === 3 && st5.none === 'Rogue_ShadowImbue/Rogue_PoisonImbue/' && ['Poison', 'Shadow', 'Cold'].includes(st5.dtype) && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === 270, JSON.stringify(st5));
   const pot2 = await page.evaluate(() => {
     const d = P.data();
     const by = (n) => Object.values(d.uniques).find((x) => x.name === n) || Object.values(d.aspects).find((x) => x.name === n);
@@ -1096,6 +1096,36 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     pgTxt.eld === 'M=0.6?types:Poison,Cold,Shadow' && Math.abs(pgTxt.k - 1.6) < 1e-9 && pgTxt.cheap === 'M=0.5, M=0.3333?cc' && pgTxt.danse === 'M=0.6?bar:Mobility,Subterfuge' && pgTxt.ambush === 'crit_ind_list=0.6?crit&bar:Trap, M=0.6?dot&bar:Trap' &&
     pgTxt.vers === 'M=0.154, M=0.25?not:Basic,Core' && pgTxt.dev === 'M=0.2?cc, M=0.15' && pgTxt.canny === 'M=0.154?type:Non-Physical, M=0.15?type:Non-Physical' && pgTxt.combat === 'crit_ind_list=0.2?crit' &&
     pgTxt.bane === 'M=0.154?types:Poison, M=0.2?type:Poison&dot' && pgTxt.volley === 'M=0.441?tags:Arrow Storm' && pgTxt.ranger === 'M=0.154?tags:Marksman', JSON.stringify(pgTxt));
+
+  // ---- Hover node paragon: chỉ hiện tooltip, KHÔNG tính sát thương (gây giật); cộng / bỏ ô mới tính ----
+  await page.locator('.sec-tab', { hasText: 'Paragon' }).click();
+  await wait(300);
+  const pgHover = await page.evaluate(() => {
+    const real = P.dmgNow; let n = 0; P.dmgNow = (...a) => { n++; return real(...a); };
+    const tips = [...document.querySelectorAll('#sec-paragon .d4t-node')].slice(0, 60).map((el) => { el.dispatchEvent(new MouseEvent('mouseenter', { clientX: 5, clientY: 5 })); const t = [...document.querySelectorAll('.pgtip')].pop(); el.dispatchEvent(new MouseEvent('mouseleave')); return t ? t.textContent : ''; });
+    P.dmgNow = real; P.hideTip();
+    return { n, shown: tips.filter(Boolean).length, preview: tips.filter((t) => /Nếu (cộng|bỏ) ô/.test(t)).length };
+  });
+  check('Hover node paragon: có tooltip nhưng không tính sát thương (chỉ tính khi cộng / bỏ ô)', pgHover.shown > 0 && pgHover.n === 0 && pgHover.preview === 0, JSON.stringify(pgHover));
+  await page.locator('.sec-tab', { hasText: 'Equipment' }).click();
+  await wait(200);
+
+  // ---- Dark Dance: chỉ nhân vụ nổ infection của Shadow Imbuement, không nhân Hit / Poison ----
+  const dark = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = d.skillTree.nodes, saved = JSON.stringify([v.skills, v.talisman, v.calc]);
+    const nd = (p, m) => T.findIndex((n) => n.power === p && (m ? n.kind === 'mod' && n.mod === m : n.kind === 'skill'));
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null];
+    v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
+    v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 5).map((id) => ({ id })).concat([null]);
+    v.calc = { skill: 'Rogue_Flurry' };
+    const key = 'mod:Rogue_ShadowImbue:UpgradeB:0';
+    const run = (off) => { v.calc.off = off ? { [key]: true } : {}; v.calc.on = off ? {} : { [key]: true }; const b = P.calc.skillBreakdown(v, 'Rogue_Flurry'), g = (re) => (b.dots.find((x) => re.test(x.label)) || {}).final; return [b.hitFinal, g(/^Poison/), g(/infection/)]; };
+    v.skills.tree = { [nd('Rogue_ShadowImbue')]: 1, [nd('Rogue_ShadowImbue', 'UpgradeB')]: 1 };
+    const a = run(true), b = run(false);
+    [v.skills, v.talisman, v.calc] = JSON.parse(saved);
+    return b.map((x, i) => +(x / a[i]).toFixed(4));
+  });
+  check('Dark Dance chỉ nhân vụ nổ infection của Shadow Imbuement (rank 1: ×1.5), không nhân Hit và Poison', JSON.stringify(dark) === '[1,1,1.5]', JSON.stringify(dark));
 
   // ---- "Damage to Elites" ở board Start phải được tính và hiện số trong Damage Modifiers ----
   const eliteOn = await page.evaluate(() => {
