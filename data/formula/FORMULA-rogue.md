@@ -54,5 +54,11 @@
 ```text
 - "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade): mỗi loại skill là 1 debuff riêng
   → N%[x] mỗi loại, nhân riêng; tính đủ cho loại có skill trên bar (đủ 4 loại: 1.2⁴ = ×2.07).
-- Glyph Bane (20% cơ hội nhân đôi sát thương độc): tính như một nguồn trong glyph_mult_list (1.0 + 0.20 = 1.20 khi tính DPS trung bình, hoặc 2.0 khi nhảy Crit độc)
+- Glyph Bane "Poisoning damage effects have a 20% chance to deal double": trung bình = 0.8 × 1 + 0.2 × 2 = ×1.20, nhân riêng trong glyph_mult_list,
+  chỉ cho Poisoning (DoT hệ Poison). Lần nào trúng thì lần đó ×2.
+- Glyph Tracker "Poisoning damage effects last 40%[x] longer": sát thương mỗi giây giữ nguyên, thời gian × 1.40 (6 giây → 8.4 giây)
+  → tổng sát thương mỗi lần gây độc ×1.40, nhân riêng trong glyph_mult_list, chỉ cho Poisoning.
+- Glyph Efficacy: "Imbuement Skill effects have 20%[x] increased potency" → ×1.20 trong imbue_potency (R2), cho mọi Imbuement;
+  "Non-Physical damage 15.4%[x]" → nhân riêng trong glyph_mult_list; "+N% bonus to all Rare nodes" → khuếch đại node Rare trong bán kính.
+- Các dòng Additional Bonus ở trên chỉ có tác dụng khi đủ stat yêu cầu trong bán kính glyph.
 ```

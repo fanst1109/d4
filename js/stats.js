@@ -309,7 +309,7 @@
       cols.push({ label: 'Hit', sub: P.calc.BASE_SKILL, p: bk.poolsHit });
       const seen = new Map();
       bk.dots.forEach((x) => { if (!seen.has(x.pools)) seen.set(x.pools, []); seen.get(x.pools).push(x); });
-      seen.forEach((xs, p) => cols.push({ label: kindOf(xs[0]), sub: xs.map((x) => x.label).join(' + '), p }));
+      seen.forEach((xs, p) => cols.push({ label: kindOf(xs[0]), sub: xs.map((x) => x.label).join(' + '), p, imbue: xs[0].imbue, pot: xs[0].potency || 1 }));
     } else {
       cols.push({ label: 'Hit', sub: '', p: { src, add: out.additive_bucket_multiplier, gear: out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket, ind: out.independent_multiplier, vuln: res.inp.is_vuln ? P.calc.VULN_FACTOR : 1 } });
     }
@@ -387,6 +387,21 @@
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
       return tr;
     });
+    // Potency (FORMULA-rogue R2): chỉ nhân vào phần do Imbuement gây ra; temper [+] cộng chung 1 rổ, mỗi nguồn [x] nhân riêng
+    const hasPot = cols.some((c) => c.imbue);
+    const potRows = !hasPot ? [] : src.filter((x) => ['imbue_potency_add', 'imbue_potency_list'].includes(x.bucket)).map((x) => {
+      const forCol = (c) => !!c.imbue && (!x.target || x.target.startsWith(c.imbue)), on = x.on, plus = x.bucket === 'imbue_potency_add';
+      if (!cols.some(forCol)) return null;
+      const g = { ...x, nameN: x.label };
+      const tr = h('tr.dm-row.dm-src.dm-potrow' + (on ? '' : '.off'),
+        h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', x.label), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
+          : h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt nguồn này', onchange: () => { flipGroup([x], !on, autoOf); P.changed('stats'); } }),
+            h('span.dm-name', x.label), x.target ? h('span.dm-note', 'chỉ ' + x.target) : null)),
+        cols.map((c) => cell(on && forCol(c) ? (plus ? '+' : 'x') + pct(x.value) : '—', on && forCol(c))));
+      P.tip(tr, tip(x.label, plus ? '+' + pct(x.value) : '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">Potency của Imbuement: ${plus ? 'temper cộng chung' : 'nhân riêng'}, chỉ vào phần sát thương do Imbuement gây ra</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}`, [g], plus ? '+' : 'x'));
+      return tr;
+    }).filter(Boolean);
+    const potOf = (c) => c.pot || 1;
     const indOf = (p) => p.ind * (p.vuln || 1);
     const critK = (o) => (o.non_crit_damage ? o.crit_damage / o.non_crit_damage : P.calc.CRIT_FACTOR);
     const empty = () => h('tr.dm-row.zero', h('td', '—'), cols.map(() => h('td.dm-c.no', '')));
@@ -403,8 +418,10 @@
         head('×', 'dm-ind', 'Multiplicative', 'mỗi nguồn [x] nhân riêng (1 + x)'),
         baseRows, indRows,
         foot('Multiplicative', indOf),
-        h('tr.dm-total', h('td', 'Tổng hệ số = Multiplier × Additive × Multiplicative'), cols.map((c) => h('td.dm-c', xv(c.p.gear * c.p.add * indOf(c.p))))),
-        h('tr.dm-total.dm-crit', h('td', 'Khi Crit ', h('span.dm-note', '× 1.5 × các dòng Critical Strike Damage')), cols.map((c) => h('td.dm-c', !c.crit ? '—' : xv(c.p.gear * c.p.add * indOf(c.p) * critK(c.p.out || out)))))));
+        hasPot ? [head('[x]', 'dm-pot', 'Potency', 'chỉ nhân vào sát thương do Imbuement gây ra'), potRows.length ? potRows : [empty()],
+          h('tr.dm-foot', h('td', 'Potency'), cols.map((c) => h('td.dm-c', c.imbue ? xv(potOf(c)) : '—')))] : null,
+        h('tr.dm-total', h('td', 'Tổng hệ số = Multiplier × Additive × Multiplicative' + (hasPot ? ' × Potency' : '')), cols.map((c) => h('td.dm-c', xv(c.p.gear * c.p.add * indOf(c.p) * potOf(c))))),
+        h('tr.dm-total.dm-crit', h('td', 'Khi Crit ', h('span.dm-note', '× 1.5 × các dòng Critical Strike Damage')), cols.map((c) => h('td.dm-c', !c.crit ? '—' : xv(c.p.gear * c.p.add * indOf(c.p) * potOf(c) * critK(c.p.out || out)))))));
     // chọn skill để xem (mọi skill gây damage trên bar) — cùng lựa chọn với Calculations → Skills
     const d = P.data(), v = P.variant();
     const ids = barSkills(v);

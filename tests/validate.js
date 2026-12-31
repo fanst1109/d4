@@ -1198,7 +1198,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 3).concat(d.charmSets.Talisman_Rogue_05.members.slice(0, 2)).map((id) => ({ id })).concat([null]);
     P.changed('all');
     const by = {}; P.calc.run(v).src.forEach((x) => { by[x.label] = x.src; });
-    const seq = [...document.querySelectorAll('#sec-dmg .dm-src .dm-name')].map((e) => by[e.textContent.split(' · ')[0].replace(/ ×\d+$/, '')]).filter(Boolean).filter((x, i, a) => x !== a[i - 1]);
+    const seq = [...document.querySelectorAll('#sec-dmg .dm-src:not(.dm-potrow) .dm-name')].map((e) => by[e.textContent.split(' · ')[0].replace(/ ×\d+$/, '')]).filter(Boolean).filter((x, i, a) => x !== a[i - 1]);
     // số nhớ lại phải trùng với tính mới hoàn toàn
     const t1 = P.calc.skillBreakdown(v).total; v.skills.tree[fl] = 6; const t2 = P.calc.skillBreakdown(v).total; v.skills.tree[fl] = 5; const t3 = P.calc.skillBreakdown(v).total;
     const ms = []; for (const r of [6, 7, 8, 9, 10]) { v.skills.tree[fl] = r; const a = performance.now(); P.changed('skills'); ms.push(performance.now() - a); }
@@ -1355,7 +1355,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const near = (x, y) => Math.abs(x - y) <= 0.006 + y * 1e-6;
     const tot = tr(/^Tổng hệ số/), crit = tr(/^Khi Crit/), dot = b.dots.find((x) => /^Poison/.test(x.label));
     const r = { vuln: tr(/^Vulnerablemặc định/), crit: tr(/^Critical Strikemặc định/), opening: tr(/Opening Fire/),
-      tot: near(f(tot[0]), b.poolsHit.total / b.poolsHit.dr) && near(f(tot[1]), dot.pools.total / dot.pools.dr), khi: near(f(crit[0]), b.poolsHit.total / b.poolsHit.dr * o.crit_damage / o.non_crit_damage), khiDot: crit[1] };
+      tot: near(f(tot[0]), b.poolsHit.total / b.poolsHit.dr) && near(f(tot[1]), dot.pools.total / dot.pools.dr * (dot.potency || 1)), khi: near(f(crit[0]), b.poolsHit.total / b.poolsHit.dr * o.crit_damage / o.non_crit_damage), khiDot: crit[1] };
     document.querySelector('#sec-dmg .dm-ind').scrollIntoView();
     return Object.assign(r, { saved });
   });
@@ -1466,6 +1466,33 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Hellfire Torch: chọn bộ ngay trên dòng Set count (5 bộ của Rogue), không có Add Modifier', tq.ok && tq.opts === 5 && tq2.torch === 'HellfireTorch_Rogue_04' && tq2.add === 0, JSON.stringify([tq, tq2]));
   check('Charm: 4 nhóm như maxroll; chọn Charm Sets điền cả bộ vào ô trống, giữ Hellfire Torch',
     JSON.stringify(cats) === '["Charm","Unique Charm","Set Charm","Charm Sets"]' && filled[2] === 'torch' && filled.filter((x) => x === 'Talisman_Rogue_04').length === 5, JSON.stringify([cats, filled]));
+
+  // ---- Potency hiện trong Damage Modifiers (Etna, Efficacy, Spellbound 5 món); glyph Tracker: Poisoning ×1.40, Bane ×1.20 ----
+  const pot3 = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = d.skillTree.nodes, saved = JSON.stringify([v.skills, v.calc, v.gear, v.talisman, v.paragon]), pd = d.paragon;
+    const nd = (p) => T.findIndex((n) => n.power === p && n.kind === 'skill'), gid = (n) => Object.values(pd.glyphs).find((g) => g.name === n).id;
+    const etna = Object.values(d.uniques).find((u) => /^Etna/.test(u.name)).id, set = d.charmSets.Talisman_Rogue_04.members;
+    v.gear.Weapon1 = { kind: 'unique', unique: etna, affixes: [], tempers: [], transfig: [], gems: [], quality: 25 };
+    v.talisman = { seal: { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] }, charms: [...set, null].map((id) => id && ({ id, affixes: [] })) };
+    v.skills.tree = { [nd('Rogue_Flurry')]: 5, [nd('Rogue_PoisonImbue')]: 1 }; v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+    const ids = ['00', '01', '03', '07'].map((x) => Object.keys(pd.boards).find((i) => i.endsWith('_' + x)));
+    v.paragon.boards = ids.map((id, i) => ({ id, x: i, y: 0, rot: 0, glyph: i ? gid(['', 'Efficacy', 'Tracker', 'Bane'][i]) : null, glyphLvl: 100, alloc: pd.boards[id].cells.map((c, k) => (c ? k : -1)).filter((k) => k >= 0) }));
+    P.changed('all');
+    const trs = [...document.querySelectorAll('#sec-dmg tr')], at = trs.findIndex((t) => t.classList.contains('dm-pot'));
+    const rows = trs.slice(at + 1).filter((t) => t.classList.contains('dm-src')).map((t) => [t.querySelector('.dm-name').textContent, ...[...t.querySelectorAll('.dm-c')].map((c) => c.textContent)]);
+    const b = P.calc.skillBreakdown(v), ps = b.dots.find((x) => /^Poison Imbuement$/.test(x.label)), foot = [...trs.filter((t) => t.classList.contains('dm-foot')).pop().querySelectorAll('.dm-c')].map((c) => c.textContent);
+    const gl = (n) => ps.pools.src.filter((x) => x.label === n + ' (Additional Bonus)' && x.bucket === 'glyph_mult_list').map((x) => [x.value, x.unmet ? x.cond : x.cond]);
+    document.querySelector('#sec-dmg .dm-pot').scrollIntoView();
+    const c = (n) => P.calc.classifyPower(Object.values(pd.glyphs).find((g) => g.name === n).bonus, 'glyph_mult_list', 1).map((x) => [x.value, x.cond]);
+    return { rows, foot, pot: ps.potency, tracker: c('Tracker'), bane: c('Bane'), inCalc: [gl('Tracker').length, gl('Bane').length], tab: getComputedStyle(document.querySelector('.sec-tab')).fontSize, saved };
+  });
+  await page.screenshot({ path: OUT + '/37-potency.png' });
+  await page.evaluate((s) => { const v = P.variant(); [v.skills, v.calc, v.gear, v.talisman, v.paragon] = JSON.parse(s); P.changed('all'); scrollTo(0, 0); }, pot3.saved);
+  delete pot3.saved;
+  check('Damage Modifiers có mục Potency (Etna 78%, Spellbound 200%, Efficacy 20%), cột Hit để trống, tổng khớp calc',
+    [[/^Etna/, 'x78.0%'], [/^Spellbound Steel/, 'x200.0%'], [/^Efficacy/, 'x20.0%']].every(([re, t]) => pot3.rows.some((r) => re.test(r[0]) && r[1] === '—' && r.slice(2).every((x) => x === t || x === t.replace('.0', '')))) &&
+    pot3.foot[0] === '—' && Math.abs(parseFloat(pot3.foot[1].slice(1)) - pot3.pot) < 0.006, JSON.stringify(pot3));
+  check('Glyph Tracker: Poisoning kéo dài 40% → ×1.40, Bane → ×1.20, chỉ DoT hệ Poison', JSON.stringify([pot3.tracker, pot3.bane]) === '[[[0.4,"type:Poison&dot"]],[[0.2,"type:Poison&dot"]]]' && pot3.inCalc.join() === '1,1', JSON.stringify([pot3.tracker, pot3.bane, pot3.inCalc]));
 
   // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
   const torch = await page.evaluate(() => {

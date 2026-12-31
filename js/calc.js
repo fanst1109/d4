@@ -457,6 +457,9 @@
     }
     // "Poisoning damage effects have a 20% chance to deal double …" (glyph Bane) → ×1.20 trung bình (FORMULA-rogue R4)
     const dbl = t.match(/Poisoning damage effects have a ([\d.]+)% chance to deal double/i);
+    // "Poisoning damage effects last 40%[x] longer" (glyph Tracker): sát thương mỗi giây giữ nguyên, độc kéo dài hơn → tổng ×1.40 (FORMULA-rogue R4)
+    const longer = t.match(/Poisoning damage effects last ([\d.]+)%\[x\] longer/i);
+    if (longer) return [{ bucket: multBucket, value: parseFloat(longer[1]) * (k || 1) / 100, cond: 'type:Poison&dot' }];
     // "60%[x] increased Critical Strike Damage and Damage Over Time to enemies affected by your Trap Skills" (Deadly Ambush)
     const cd = t.match(/([\d.]+)%\[x\] increased Critical Strike Damage and Damage Over Time( to enemies affected by your Trap Skills)?/i);
     if (cd) {
