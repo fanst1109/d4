@@ -16,21 +16,6 @@
   const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^bar:/.test(x) ? 'bar có ' + x.slice(4).replace(/,/g, '/') : /^not:/.test(x) ? 'trừ ' + x.slice(4).replace(/,/g, '/') : /^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || x)).join(' · '));
   const SRC_COLOR = { Base: 'lightgray', Level: 'lightgray', Paragon: 'resource', Glyph: 'resource', Talisman: 'set', Horadric: 'set', 'Skill tree': 'resource', 'Nhập tay': 'lightgray' };
   const srcCls = (s) => 'd4-color-' + (SRC_COLOR[s] || 'blue');
-  // Tooltip kiểu game (.gtip) chỉ dùng font game (DiabloSerif). Font này không có dấu tiếng Việt → chữ trong tooltip viết tiếng Anh như game;
-  // chữ lấy từ nhãn tiếng Việt dùng chung với bảng thì đổi qua P.tipEn
-  const TIP_EN = [[/cần ([\d.,]+) (\w+) trong bán kính, có ([\d.,]+)/g, 'needs $1 $2 in range, has $3'], [/ trong bán kính/g, ' in range'], [/cần ([^,()]+), có ([\d.,]+)/g, 'needs $1, has $2'],
-    [/bộ chưa đủ 2 món/g, 'set needs 2 pieces'], [/chỉ đòn Crit/g, 'critical hits only'], [/khi Crit/g, 'on Crit'], [/đòn đánh/g, 'hits only'], [/chưa đủ điều kiện/g, 'requirement not met'],
-    [/bar có /g, 'on bar: '], [/trừ /g, 'except '], [/miễn phí/g, 'free'], [/Nhập tay/g, 'Manual'],
-    // xem trước % sát thương (P.dmgDiffHtml)
-    [/không đổi sát thương \(không tính Crit\)/g, 'no damage change (Crit not included)'], [/Skill đang tính/g, 'Calculated skill'], [/và (\d+) thay đổi khác/g, 'and $1 more changes'],
-    [/Thêm vào bar/g, 'Added to bar'], [/Bỏ khỏi bar/g, 'Removed from bar'], [/Thêm Overtime/g, 'Added Overtime'], [/Mất Overtime/g, 'Lost Overtime'], [/\(chỉ (Hit|Overtime)\)/g, '($1 only)'],
-    [/điểm đầu tiên: nhận luôn \+rank từ đồ/g, 'first point: also gains + ranks from gear'], [/điểm đầu tiên: mất luôn \+rank từ đồ/g, 'first point: also loses + ranks from gear'],
-    [/Quái Vulnerable/g, 'Vulnerable enemy'], [/mặc định của game/g, 'game default'], [/\(cộng\)/g, '(additive)'],
-    // vì sao chưa cộng / bỏ được điểm (skilltree.js)
-    [/Node này không cộng điểm/g, 'No points can be spent here'], [/Cần level /g, 'Requires level '], [/Đã max rank/g, 'Max rank'], [/Hết điểm skill/g, 'No skill points left'],
-    [/Chưa nối với node đã học/g, 'Not connected to a learned node'], [/Chỉ chọn 1 trong nhóm \(đã chọn /g, 'Only one of this group (selected: '], [/Chưa học/g, 'Not learned']];
-  const tipEn = (t) => TIP_EN.reduce((x, [re, to]) => x.replace(re, to), String(t));
-  P.tipEn = tipEn;
   // chỉ lưu lựa chọn của user (skill, damage type, nguồn bật / tắt); điều kiện khác lấy P.calc.defaultCtx
   const ctxOf = () => { const v = P.variant(); v.calc = Object.assign({ skill: null, dtype: 'auto', off: {}, on: {} }, v.calc || {}); return v.calc; };
 
@@ -179,13 +164,13 @@
     const tm = out.torment;
     const def = P.calc.defenseOf(d);
     const tmLine = (m, total) => (tm.level
-      ? `${esc(tm.name)} (tier ${tm.tier}): no ${m === tm.armor ? 'Armor' : 'Resistance'} penalty in Season 16 (Ideal +${pct(m)} only scales monster damage). Total: <span class="d4-color-number">${num(total - P.calc.tormentPenalty(total, m))}</span>`
-      : 'No Torment: no penalty');
+      ? `${esc(tm.name)} (bậc ${tm.tier}): Season 16 không trừ ${m === tm.armor ? 'Armor' : 'kháng'} (Ideal +${pct(m)} chỉ chỉnh damage quái), còn <span class="d4-color-number">${num(total - P.calc.tormentPenalty(total, m))}</span>`
+      : 'Không Torment: không bị trừ');
     // Armor = (Armor + 2 × Strength) × (1 + % Total Armor) — như maxroll Armor_Total
     take('Total Armor');
     const M = P.calc.CORE_MINOR, coreT = inp.core || {};
     const armorRow = () => statRow('Armor', num(inp.total_armor), () => heroTip('Armor', num(inp.total_armor),
-      [`(Armor + ${M.armorPerStr} × Strength) × (1 + % Total Armor)`, tmLine(tm.armor, inp.total_armor), `Physical damage reduction: <span class="d4-color-number">${pct(out.dr_armor)}</span> = ${def.armorScalar} × (1 − 1 / (1 + Armor / ${num(def.armorDamping)})) (FORMULA §5)`],
+      [`(Armor + ${M.armorPerStr} × Strength) × (1 + % Total Armor)`, tmLine(tm.armor, inp.total_armor), `Giảm sát thương vật lý <span class="d4-color-number">${pct(out.dr_armor)}</span> = ${def.armorScalar} × (1 − 1 / (1 + Armor / ${num(def.armorDamping)})) (FORMULA §5)`],
       [{ title: 'Sum', total: num(inp.armor_flat + inp.armor_str), unit: 'flat', items: [...calcEntries(res, 'total_armor'), { src: 'Core', label: `Strength ${num(coreT.Strength || 0)} × ${M.armorPerStr}`, value: inp.armor_str }] },
         { title: 'Increased', total: '+' + pct(inp.armor_pct), unit: '%', items: calcEntries(res, 'armor_pct') }]));
     // kháng = Round((kháng + 0.4 × Intelligence) × (1 + % kháng)) — như maxroll Resistance_Total
@@ -193,8 +178,8 @@
     const resist = [armorRow(), ...ELEM.map((e) => {
       const o = take(e + ' Resistance');
       const o2 = Object.assign({}, o, { pctStat: false, flat: [...o.flat, { src: 'Core', label: `Intelligence ${num(coreT.Intelligence || 0)} × ${Math.round(M.resPerInt * 100) / 100}`, value: intRes }] });
-      return genericRow(e + ' Resistance', o2, (val) => [`(Resistance + ${Math.round(M.resPerInt * 100) / 100} × Intelligence) × (1 + % Resistance)`, tmLine(tm.res, val),
-        `${e} damage reduction: <span class="d4-color-number">${pct(P.calc.resDR(val, def))}</span> = ${def.resScalar} × (1 − 1 / (1 + Resistance / ${num(def.resDamping)}))`]);
+      return genericRow(e + ' Resistance', o2, (val) => [`(kháng + ${Math.round(M.resPerInt * 100) / 100} × Intelligence) × (1 + % kháng)`, tmLine(tm.res, val),
+        `Giảm sát thương ${e} <span class="d4-color-number">${pct(P.calc.resDR(val, def))}</span> = ${def.resScalar} × (1 − 1 / (1 + kháng / ${num(def.resDamping)}))`]);
     })];
 
     // ---- Offensive ----
@@ -212,7 +197,7 @@
     take('Attack Speed'); take('Critical Strike Chance');
     const asItems = [...calcEntries(res, 'as_bucket_1_list'), ...calcEntries(res, 'as_bucket_2_list')];
     offensive.push(statRow('Attack Speed Bonus', pct(out.total_attack_speed_bonus), () => heroTip('Attack Speed Bonus', pct(out.total_attack_speed_bonus),
-      [`Actual attack speed: <span class="d4-color-number">${num(out.actual_aps, 2)}</span> hits per second`],
+      [`Tốc độ đánh thực tế <span class="d4-color-number">${num(out.actual_aps, 2)}</span> đòn / giây`],
       [{ title: 'Sum', total: '+' + pct(out.total_attack_speed_bonus), unit: '%', items: asItems }]), !out.total_attack_speed_bonus));
     offensive.push(statRow('Critical Strike Chance', pct(out.effective_crit_chance), () => heroTip('Critical Strike Chance', pct(out.effective_crit_chance), null,
       [{ title: 'Sum', total: pct(inp.crit_chance), unit: '%', items: calcEntries(res, 'crit_chance') }])));
@@ -234,10 +219,10 @@
           { title: 'Increased', total: '+' + pct(inp.life_pct), unit: '%', items: calcEntries(res, 'life_pct') }])),
       armorRow(),
       statRow('All Damage Reduction', pct(out.total_dr), () => heroTip('All Damage Reduction', pct(out.total_dr),
-        [`From Armor: <span class="d4-color-number">${pct(out.dr_armor)}</span>, then multiplied by each Damage Reduction source`],
+        [`Từ Armor <span class="d4-color-number">${pct(out.dr_armor)}</span>, nhân tiếp từng nguồn Damage Reduction`],
         [{ title: 'Damage Reduction', total: pct(1 - drOn.reduce((m, s) => m * (1 - s.value), 1)), unit: '%', items: calcEntries(res, 'dr_sources_list') }]), !out.total_dr),
       statRow('Effective Health', num(out.effective_hp), () => heroTip('Effective Health', num(out.effective_hp),
-        ['Total damage you can take before you die', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
+        ['Tổng sát thương phải nhận mới chết', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
     ];
     rest((n) => DEF_RE.test(n)).forEach((n) => defensive.push(genericRow(n, take(n))));
 
@@ -257,7 +242,7 @@
         const genInc = [...gen.inc, ...(S['Resource generation'] || EMPTY()).inc];
         const reg = rs.regen * (1 + sumV(genInc));
         utility.push(statRow(rs.name + ' Regeneration', num(reg, 1) + '/s', () => heroTip(rs.name + ' Regeneration', num(reg, 1) + '/s',
-          [`Base ${rs.regen}/s × (1 + Resource Generation)`], [{ title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
+          [`Gốc ${rs.regen}/giây × (1 + Resource Generation)`], [{ title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
       }
     }
     rest(() => true).forEach((n) => utility.push(genericRow(n, take(n))));
@@ -305,13 +290,15 @@
     const ctx = ctxOf();
     members.forEach((x) => { delete ctx.off[x.key]; delete ctx.on[x.key]; if (want !== !!autoOf(x)) (want ? ctx.on : ctx.off)[x.key] = true; });
   }
+  // phần sát thương ngoài đòn đánh: Overtime (DoT) hoặc vụ nổ infection của Shadow Imbuement (sát thương trực tiếp)
+  const kindOf = (x) => (x.burst ? 'Nổ' : 'Overtime');
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
     if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of }); // clone dùng các nguồn của skill nó bắt chước
     const { out, src } = res;
     const nameOf = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
-    const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(tipEn(s.nameN || s.label))}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(tipEn(condText(s.cond)))}${s.on ? '' : ' · off'})</span>` : ''}</li>`;
-    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(tipEn(title))}${value ? `: <span class="d4-color-number">${value}</span>` : ''}</span>` +
+    const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
+    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(title)}${value ? `: <span class="d4-color-number">${value}</span>` : ''}</span>` +
       (desc ? `<ul class="hero-desc"><li>${desc}</li></ul>` : '') + (items.length ? `<div class="gtip-sep"></div><ul class="hero-src">${groupSrc(items).map((s) => srcLi(s, pre)).join('')}</ul>` : '') + '</div>';
     const row = (name, value, t, off) => { const li = h('li' + (off ? '.zero' : ''), h('span', name), h('span', value)); if (t) P.tip(li, t); return li; };
     const xv = (x) => '×' + num(x, 2);
@@ -321,8 +308,8 @@
     if (bk) {
       cols.push({ label: 'Hit', sub: P.calc.BASE_SKILL, p: bk.poolsHit });
       const seen = new Map();
-      bk.dots.forEach((x) => { if (!seen.has(x.pools)) seen.set(x.pools, []); seen.get(x.pools).push(x.label); });
-      seen.forEach((labels, p) => cols.push({ label: 'Overtime', sub: labels.join(' + '), p }));
+      bk.dots.forEach((x) => { if (!seen.has(x.pools)) seen.set(x.pools, []); seen.get(x.pools).push(x); });
+      seen.forEach((xs, p) => cols.push({ label: kindOf(xs[0]), sub: xs.map((x) => x.label).join(' + '), p }));
     } else {
       cols.push({ label: 'Hit', sub: '', p: { src, add: out.additive_bucket_multiplier, gear: out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket, ind: out.independent_multiplier, vuln: res.inp.is_vuln ? P.calc.VULN_FACTOR : 1 } });
     }
@@ -337,7 +324,8 @@
       const conds = [...new Set(items.filter((x) => !x.unmet).map((x) => x.cond).filter(Boolean))];
       if (!on.some((x) => x)) return conds.length ? 'cần ' + conds.map(condText).join(' / ') : '';
       if (conds.length === 1 && /^types?:/.test(conds[0])) return 'chỉ ' + condText(conds[0]);
-      return on[0] ? 'chỉ Hit' : on.slice(1).every((x) => x) ? 'chỉ Overtime' : '';
+      const only = (kind) => cols.every((c, i) => on[i] === (c.label === kind));
+      return ['Hit', 'Overtime', 'Nổ'].filter(only).map((k) => 'chỉ ' + k)[0] || '';
     };
     const cell = (txt, on) => h('td.dm-c' + (on ? '' : '.no'), txt);
     const head = (badge, cls, title, desc) => h('tr.dm-gh.' + cls, h('th', { colSpan: 1 + cols.length }, h('span.dm-badge', badge), h('span.dm-title', title), h('span.dm-desc', desc)));
@@ -349,7 +337,7 @@
       if (!items.length) return null;
       const tr = h('tr.dm-row', h('td', h('span.dm-name', n), note ? h('span.dm-note', ' · ' + note) : null),
         cols.map((c) => { const v = items.filter((x) => onIn(c, x)).reduce((t, x) => t + x.value, 0); return cell(v ? '+' + pct(v) : '—', !!v && bkt !== 'gear_crit_mult_list'); }));
-      P.tip(tr, tip(n + ' [x]', '', `Gear multiplier: sources add together, then multiply your damage${{ gear_crit_mult_list: ' (critical hits only)', gear_vuln_mult_list: ' (Vulnerable enemies only)', gear_dot_mult_list: ' (Damage Over Time only)' }[bkt] || ''}.`, items, 'x'));
+      P.tip(tr, tip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân${note ? ' (' + note + ')' : ''}`, items, 'x'));
       return tr;
     }).filter(Boolean);
 
@@ -367,7 +355,7 @@
       const tr = h('tr.dm-row.dm-add-row' + (on ? '' : '.off'),
         h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
-      P.tip(tr, tip(n, '', 'Additive: added together with every other [+] source.', byName[n], '+'));
+      P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
       return tr;
     });
 
@@ -384,8 +372,8 @@
       return tr;
     };
     const baseRows = [
-      baseRow('Vulnerable', 'mặc định của game', 'Vulnerable enemies take 20%[x] increased damage. Applies to Hit and every Overtime, Imbuements included. Already part of the final damage.', (p) => p.vuln || 1),
-      baseRow('Critical Strike', 'mặc định của game · chỉ đòn Crit', 'Critical Strikes deal 50%[x] increased damage. Not part of the final damage, which is for a non-critical hit: see the last row of the table. Overtime cannot Critically Strike.', (p, i) => (i ? 1 : P.calc.CRIT_FACTOR), true),
+      baseRow('Vulnerable', 'mặc định của game', 'Quái Vulnerable nhận thêm 20%[x] sát thương: áp cho mọi phần, cả Imbuement. Đã nhân vào sát thương cuối', (p) => p.vuln || 1),
+      baseRow('Critical Strike', 'mặc định của game · chỉ đòn Crit', 'Đòn Crit gây thêm 50%[x] sát thương. Sát thương cuối tính đòn không Crit nên chưa nhân, xem dòng "Khi Crit" ở cuối bảng. Overtime không Crit', (p, i) => (i ? 1 : P.calc.CRIT_FACTOR), true),
     ];
     const indRows = ind.map((x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit, không vào tích Multiplicative
@@ -395,8 +383,8 @@
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
             h('span.dm-name', x.nameN + (x.cond && !x.auto ? ' · ' + condText(x.cond) : '')), crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
         cols.map((c, i) => cell(has(c, i) ? 'x' + pct(x.value) : '—', has(c, i) && !crit)));
-      P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(tipEn(P.calc.BUCKETS[x.bucket].label))}, multiplied separately${x.n > 1 ? ` (${x.n} sources)` : ''}</span><br>${esc(tipEn(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&')))}` +
-        (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Does not apply to the columns without a value.</span>' : ''), x.members, 'x'));
+      P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
+        (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
       return tr;
     });
     const indOf = (p) => p.ind * (p.vuln || 1);
@@ -519,7 +507,7 @@
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
           : [line('ow' + i, 'Weapon Damage', num(b.weapon)), line('or' + i, esc(x.label), num(x.raw, 1) + '%'), line('om' + i, mainName, xv2(b.main))];
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k))));
-        return line('ot' + i, 'Overtime · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools)], { cls: 'd4-color-green' });
+        return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools)], { cls: 'd4-color-green' });
       });
       // Crit cho đòn Hit: cùng tỉ lệ với số Hit ở trên
       const k = out.non_crit_damage ? b.hitFinal / out.non_crit_damage : 0;
@@ -534,7 +522,7 @@
           costLine,
           line('dmg', 'Hit', num(b.hitFinal), hitKids, { cls: 'd4-color-green' }),
           dotLines,
-          line('tot', 'Sát thương cuối', num(b.total) + ` <span class="d4-color-lightgray">(Hit${b.dots.length ? ' + Overtime' : ''}, không Crit)</span>`, null, { cls: 'd4-color-green' }),
+          line('tot', 'Sát thương cuối', num(b.total) + ` <span class="d4-color-lightgray">(${['Hit', ...new Set(b.dots.map(kindOf))].join(' + ')}, không Crit)</span>`, null, { cls: 'd4-color-green' }),
           line('cdmg', 'Critical Damage (Hit)', num(out.crit_damage * k), [
             line('cf', 'Critical Factor', '+50%<span class="d4-color-lightgray">[x]</span>'),
             line('cadd', 'Critical Strike Damage [+]', '+' + pct(sumOf(res, 'dmg_add_list', (x) => x.cond === 'crit')), srcLines(res, 'dmg_add_list', (x) => x.cond === 'crit')),
@@ -631,17 +619,18 @@
       // phần Overtime có thêm / mất hẳn (vd gắn Poison Imbuement) → 1 dòng thay vì từng rổ của nó
       const dotOf = (k) => (k.match(/^o:(.*):[^:]+$/) || [])[1];
       const labs = (N) => [...new Set(Object.keys(N.F).map(dotOf).filter(Boolean))];
+      const kindL = (l) => (/\(infection/.test(l) ? 'Nổ' : 'Overtime');
       const la = labs(A), lb = labs(B);
-      lb.filter((x) => !la.includes(x)).forEach((x) => r.pools.push({ label: 'Thêm Overtime ' + x, txt: '', x: 0 }));
-      la.filter((x) => !lb.includes(x)).forEach((x) => r.pools.push({ label: 'Mất Overtime ' + x, txt: '', x: 0 }));
+      lb.filter((x) => !la.includes(x)).forEach((x) => r.pools.push({ label: `Thêm ${kindL(x)} ` + x, txt: '', x: 0 }));
+      la.filter((x) => !lb.includes(x)).forEach((x) => r.pools.push({ label: `Mất ${kindL(x)} ` + x, txt: '', x: 0 }));
       // cùng 1 rổ đổi y hệt ở nhiều phần (Hit, từng Overtime) → 1 dòng; chỉ ghi "chỉ Hit / chỉ Overtime" khi khác nhau
       const both = lb.filter((x) => la.includes(x)).length, rows = new Map();
       ch.filter((q) => q.a && q.b).forEach((q) => {
         const f = q.b, tail = /^[ho]:/.test(q.k) ? q.k.slice(q.k.lastIndexOf(':') + 1) : q.k;
         const put = (label, txt, x, key, split) => {
-          if (!rows.has(key)) rows.set(key, { label, txt, x, hit: false, dot: 0, split });
+          if (!rows.has(key)) rows.set(key, { label, txt, x, hit: false, dot: 0, kinds: new Set(), split });
           const o = rows.get(key);
-          if (/^o:/.test(q.k)) o.dot++; else o.hit = true;
+          if (/^o:/.test(q.k)) { o.dot++; o.kinds.add(kindL(dotOf(q.k))); } else o.hit = true;
         };
         if (f.parts) { // Additive / Multiplicative: ghi từng chỉ số đã đổi thay vì tổng cả rổ
           const pa = q.a.parts, pb = f.parts, pre = tail === 'ind' ? 'x' : '', t = (v) => pre + num((v || 0) * 100, 1).replace(/\.0$/, '') + '%';
@@ -655,7 +644,7 @@
         const key = (/^(ratio|pot)$/.test(tail) ? q.k : tail) + '|' + txt;
         put(rk ? 'Skill rank' : f.label, txt, P.dmgPct(q.b.k, q.a.k), key, /^[ho]:/.test(q.k) && !/^(ratio|pot)$/.test(tail));
       });
-      rows.forEach((o) => r.pools.push({ label: o.label, txt: o.txt + (o.split && both && !(o.hit && o.dot) ? (o.hit ? ' (chỉ Hit)' : ' (chỉ Overtime)') : ''), x: o.x }));
+      rows.forEach((o) => r.pools.push({ label: o.label, txt: o.txt + (o.split && both && !(o.hit && o.dot) ? (o.hit ? ' (chỉ Hit)' : ` (chỉ ${[...o.kinds].join(' + ')})`) : ''), x: o.x }));
     } else if (A.id !== B.id && (A.id || B.id)) r.switched = { from: A.skill, to: B.skill };
     // skill point của skill KHÁC trên bar (skill đang tính đã nằm trong rổ "Skill point")
     Object.keys(B.all).forEach((id) => {
@@ -691,7 +680,7 @@
     try { after = P.dmgNow(); } finally { if (undo) undo(); }
     if (!before.id && !after.id) return '';
     const r = P.dmgDiff(before, after);
-    return tipEn(`<div class="dd-tip"><div>${P.esc(label)}:</div>${r.empty ? '<span class="dd-part">không đổi sát thương (không tính Crit)</span>' : P.dmgDiffHtml(r)}</div>`);
+    return `<div class="dd-tip"><div>${P.esc(label)}:</div>${r.empty ? '<span class="dd-part">không đổi sát thương (không tính Crit)</span>' : P.dmgDiffHtml(r)}</div>`;
   };
   // báo sau mỗi lần sửa (mọi nguồn: gear, skill, paragon, talisman, bật / tắt nguồn…)
   const WHAT = { gear: 'Trang bị', skills: 'Skill', paragon: 'Paragon', stats: 'Calculations', talisman: 'Talisman', all: 'Build' };

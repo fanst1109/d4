@@ -86,7 +86,7 @@ window.P = window.P || {};
 
   // Tooltip dùng chung: P.tip(el, () => htmlString)
   let tipEl = null;
-  // font game (DiabloSerif…) không có dấu tiếng Việt → khối chữ có tiếng Việt dùng Source Sans 3 (class .vi)
+  // tooltip kiểu game (.gtip): tiếng Việt dùng luôn DiabloSerif (DiabloSerif-vi.woff2 bổ sung chữ thiếu). Tooltip thường: khối có tiếng Việt dùng Source Sans 3 (class .vi)
   const VI = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]/;
   const BLOCK = 'li,p,div,td';
   function markVi(t) {
@@ -113,8 +113,9 @@ window.P = window.P || {};
       if (!html) return;
       const t = ensureTip();
       t.innerHTML = html;
-      markVi(t);
-      t.classList.toggle('bare', html.startsWith('<div class="gtip')); // tooltip kiểu game tự có khung
+      const game = html.startsWith('<div class="gtip');
+      if (!game) markVi(t);
+      t.classList.toggle('bare', game); // tooltip kiểu game tự có khung
       t.classList.add('show');
       placeTip(e);
     });

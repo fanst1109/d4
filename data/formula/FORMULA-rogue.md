@@ -29,8 +29,10 @@
 - Dòng 2 vế "Potency … by 78%[x] and Non-Physical damage by 78%[x]" (Etna): vế 1 vào imbue_potency, vế 2 là [x] riêng cho damage Non-Physical.
 - Set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x], Spellbound Steel 2 món) → [x] nhân riêng (rổ Set Charm),
   chỉ cho đòn của skill đang Imbued (vd Flurry).
-- Sát thương theo thời gian do Imbuement gây ra (Poison Imbuement, Shadow infection) là damage của Imbuement, không phải của skill:
-  KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
+- Sát thương do Imbuement gây ra (Poisoning của Poison Imbuement, vụ nổ infection của Shadow Imbuement) là damage của Imbuement,
+  không phải của skill: KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
+- Poison Imbuement là Damage Over Time (nhận mọi dòng Damage Over Time). Vụ nổ infection của Shadow Imbuement là sát thương TRỰC TIẾP,
+  không phải Overtime: KHÔNG nhận dòng Damage Over Time (cả [+] lẫn [x]).
 ```
 
 ## R3. Shadow Clone

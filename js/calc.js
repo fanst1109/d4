@@ -916,9 +916,10 @@
       const m = P.plain(html).match(RATIO);
       const elem = imbue ? (String(imbue).match(/^(Poison|Shadow|Cold)/) || [])[1] : null;
       if (m && hitPct) dots.push({ label, pct: hitPct * parseFloat(m[1]) / 100 * k, raw: hitPct * parseFloat(m[1]) / 100, sec: parseFloat(m[3]), ratio: parseFloat(m[1]), kind: m[2], potency: pot, potParts: pp, imbue: elem });
+      // burst: vụ nổ là sát thương TRỰC TIẾP (datamine: payload damage, không phải buff dot như Poison Imbuement) → không nhận dòng Damage Over Time
       // Shadow Imbuement: "If the infection expires before the enemy dies, it will deal 60% damage per stack" (1 stack)
       const sh = imbue && P.plain(html).match(/infection expires[^.]*?deal ([\d.]+)% damage/i);
-      if (sh) dots.push({ label: label + ' (infection, 1 stack)', pct: parseFloat(sh[1]) * k, raw: parseFloat(sh[1]), sec: null, potency: pot, potParts: pp, imbue: elem });
+      if (sh) dots.push({ label: label + ' (infection, 1 stack)', pct: parseFloat(sh[1]) * k, raw: parseFloat(sh[1]), sec: null, potency: pot, potParts: pp, imbue: elem, burst: true });
     };
     addRatio(BASE_SKILL, rankText(s.desc, s.rk, rank));
     const data = P.data(), tree = data.skillTree || { nodes: [] }, alloc = v.skills.tree || {};
@@ -956,7 +957,8 @@
     const pd = dotPct ? pools(run(v, { skill: s.id, dot: true, ...imb })) : null;
     const pdImb = {};
     dots.forEach((x) => {
-      x.pools = !x.imbue ? pd : (pdImb[x.imbue] = pdImb[x.imbue] || pools(run(v, { skill: s.id, dot: true, noImbued: true, dtype: x.imbue, ...imb })));
+      const key = x.imbue + (x.burst ? '|burst' : '');
+      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || pools(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb })));
       x.final = base1 * x.pct * x.pools.total;
     });
     const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
@@ -1226,7 +1228,7 @@
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
       if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && sk.s.category !== 'Basic'));
-      if (c === 'hit') return !ctx.dot; // chỉ đòn đánh, không áp lên Overtime
+      if (c === 'hit') return !ctx.dot && !ctx.burst; // chỉ đòn đánh, không áp lên Overtime / vụ nổ infection
       if (c === 'other') return false;
       return !!ctx[c];
     };

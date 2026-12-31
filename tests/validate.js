@@ -1142,11 +1142,11 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const get = (re) => (rows().find((r) => re.test(r.textContent)) || {}).textContent || '';
     const res = { n: n0.length, bad, cc: get(/Crowd Controlled/), healthy: get(/Healthy/), elite: get(/Elites/) };
     const r = rows().find((x) => x.classList.contains('dm-add-row')); r.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
-    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /^Additive: added/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : '';
+    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /Cộng vào rổ/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : '';
     // mọi chữ trong tooltip của mọi dòng: đúng 1 font, 1 cỡ
     res.fonts = [...new Set([].concat(...[...document.querySelectorAll('#sec-dmg .dm-row')].map((x) => {
       x.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
-      return [...document.querySelectorAll('.tooltip.show .dm-tip, .tooltip.show .dm-tip *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map((e) => { const c = getComputedStyle(e); if (/[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01B0\u1EA0-\u1EF9]/.test(e.textContent)) res.viText = e.textContent; return c.fontFamily + ' ' + c.fontSize; });
+      return [...document.querySelectorAll('.tooltip.show .dm-tip, .tooltip.show .dm-tip *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map((e) => { const c = getComputedStyle(e); return c.fontFamily + ' ' + c.fontSize; });
     })))]; P.hideTip();
     const st = document.createElement('div'); st.className = 'tooltip'; st.innerHTML = '<div class="gtip sktip"><div class="sk-desc">x</div></div>'; document.body.append(st);
     const sc = getComputedStyle(st.querySelector('.sk-desc')); res.skill = sc.fontFamily + ' ' + sc.fontSize; st.remove();
@@ -1154,7 +1154,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return res;
   });
   check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip chỉ dùng 1 font, giống tooltip skill',
-    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^DiabloSerif/.test(dmTog.font) && dmTog.fonts.length === 1 && dmTog.fonts[0] === dmTog.skill && !dmTog.viText, JSON.stringify(dmTog));
+    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^DiabloSerif/.test(dmTog.font) && dmTog.fonts.length === 1 && dmTog.fonts[0] === dmTog.skill, JSON.stringify(dmTog));
 
   // ---- Tag thêm từ nâng cấp (Shadow Clone + Sentry = Marksman + Trap) · Versatility cho Overtime của Imbuement · Transfiguration [x] nhân riêng · thanh báo gọn ----
   const upd = await page.evaluate(() => {
@@ -1365,13 +1365,18 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Multiplicative: Vulnerable ×1.2 mặc định cho Hit và Imbuement, Crit ×1.5 chỉ đòn Crit; Tổng hệ số khớp calc, có dòng Khi Crit',
     baseMul.vuln.length > 1 && baseMul.vuln.every((x) => /^x20(\.0)?%$/.test(x)) && /^x50/.test(baseMul.crit[0]) && baseMul.crit.slice(1).every((x) => x === '—') && /^x25/.test(baseMul.opening[0]) && baseMul.opening[1] === '—' && baseMul.tot && baseMul.khi && baseMul.khiDot === '—', JSON.stringify(baseMul));
 
-  // ---- Mọi tooltip kiểu game (Stats, skill, node paragon): chỉ font game, không chữ tiếng Việt (font game không có dấu) ----
-  const tipFont = await page.evaluate(() => {
-    const VI = /[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01B0\u1EA0-\u1EF9]/, bad = new Set(), n = {};
+  // ---- Mọi tooltip kiểu game (Stats, skill, node paragon): chỉ font game, kể cả chữ tiếng Việt ----
+  const tipFont = await page.evaluate(async () => {
+    // chữ Việt nào DiabloSerif không vẽ được (rộng bằng font dự phòng ở cả 2 kiểu) → thiếu
+    const cv = document.createElement('canvas').getContext('2d'), w = (f, c) => { cv.font = f; return cv.measureText(c).width; };
+    const VI_ALL = 'ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ';
+    const miss = [];
+    for (const wt of ['400', '700']) { await document.fonts.load(wt + ' 40px DiabloSerif', VI_ALL + VI_ALL.toUpperCase()); [...VI_ALL + VI_ALL.toUpperCase()].forEach((c) => { if (['monospace', 'sans-serif'].every((f) => w(`${wt} 40px DiabloSerif, ${f}`, c) === w(`${wt} 40px ${f}`, c))) miss.push(wt + c); }); }
+    const bad = new Set(), n = {};
     const scan = (name, els) => els.forEach((e) => {
       e.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 }));
       const t = document.querySelector('.tooltip.show .gtip');
-      if (t) { n[name] = (n[name] || 0) + 1; [t, ...t.querySelectorAll('*')].forEach((x) => { const own = [...x.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join('').trim(); if (own && (VI.test(own) || !/^(DiabloSerif|DiabloOldFenris|Exocet)/.test(getComputedStyle(x).fontFamily))) bad.add(name + ': ' + own.slice(0, 80)); }); }
+      if (t) { n[name] = (n[name] || 0) + 1; [t, ...t.querySelectorAll('*')].forEach((x) => { const own = [...x.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join('').trim(); if (own && (!/^(DiabloSerif|DiabloOldFenris|Exocet)/.test(getComputedStyle(x).fontFamily))) bad.add(name + ': ' + own.slice(0, 80)); }); }
       P.hideTip();
     });
     const q = (s) => [...document.querySelectorAll(s)];
@@ -1379,9 +1384,28 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.app.setTab('skills'); scan('skill', q('#sec-skills [class*="d4t-node"], #sec-skills .d4t-skill, #sec-skills [class*="Node"]').filter((e, i) => i % 6 === 0));
     P.app.setTab('paragon'); scan('paragon', q('#sec-paragon .d4t-node.d4t-r3, #sec-paragon .d4t-node.d4t-socket, #sec-paragon .d4t-node.d4t-r1'));
     P.app.setTab('equipment');
-    return { n, bad: [...bad].slice(0, 12) };
+    return { n, miss, bad: [...bad].slice(0, 12) };
   });
-  check('Tooltip Stats / skill / node paragon: chỉ dùng font game, không lẫn chữ tiếng Việt font khác', tipFont.n.stats > 15 && tipFont.n.skill > 5 && tipFont.n.paragon > 20 && !tipFont.bad.length, JSON.stringify(tipFont));
+  check('Tooltip Stats / skill / node paragon: chỉ dùng font game, chữ tiếng Việt cũng có trong font (không lẫn font khác)', tipFont.n.stats > 15 && tipFont.n.skill > 5 && tipFont.n.paragon > 20 && !tipFont.bad.length && !tipFont.miss.length, JSON.stringify(tipFont));
+
+  // ---- Vụ nổ infection của Shadow Imbuement là sát thương trực tiếp: không nhận Damage Over Time, không ghi là Overtime; Poison Imbuement vẫn là Overtime ----
+  const burst = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = d.skillTree.nodes, saved = JSON.stringify([v.skills, v.calc, v.extras || []]);
+    const nd = (p) => T.findIndex((n) => n.power === p && n.kind === 'skill');
+    const run = (im) => {
+      v.skills.tree = { [nd('Rogue_Flurry')]: 5, [nd(im)]: 1 }; v.skills.bar = ['Rogue_Flurry', im, null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+      const get = () => P.calc.skillBreakdown(v, 'Rogue_Flurry').dots.find((x) => x.imbue).final;
+      v.extras = []; const a = get();
+      v.extras = [{ id: 'q', label: 'q', bucket: 'gear_dot_mult_list', value: 100 }]; const b = get();
+      v.extras = []; P.changed('all');
+      return { x: +(b / a).toFixed(3), head: [...document.querySelectorAll('#sec-dmg .dm-colh th.dm-c')].map((t) => t.textContent).pop(), calc: [...document.querySelectorAll('#sec-calc .sk-label')].map((t) => t.textContent).filter((t) => /Imbuement/.test(t))[0] };
+    };
+    const r = { shadow: run('Rogue_ShadowImbue'), poison: run('Rogue_PoisonImbue') };
+    [v.skills, v.calc, v.extras] = JSON.parse(saved); P.changed('all');
+    return r;
+  });
+  check('Shadow Imbuement: vụ nổ infection không nhận Damage Over Time và ghi là "Nổ"; Poison Imbuement vẫn là Overtime (×2 khi +100% DoT)',
+    burst.shadow.x === 1 && /^Nổ/.test(burst.shadow.head) && /^Nổ · Shadow/.test(burst.shadow.calc) && burst.poison.x === 2 && /^Overtime/.test(burst.poison.head) && /^Overtime · Poison/.test(burst.poison.calc), JSON.stringify(burst));
 
   // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
   const torch = await page.evaluate(() => {
@@ -1519,7 +1543,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const chipTot = (chip.chip.match(/^Skill(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1];
   check('Cộng 1 điểm Flurry: chip "+x% Base Skill a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Adding 1 point" cùng số' : ''),
     !!chipTot && /Skill rank \d+ → \d+ \(điểm đầu tiên: nhận luôn \+rank từ đồ\)/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):\+[\d.]+% Base Skill .*Skill rank/.test(chip.last) &&
-    (!preSk || (preSk.match(/Adding 1 point:(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
+    (!preSk || (preSk.match(/Nếu cộng 1 điểm:(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
   // rổ Dex: +5 Dex báo "Dexterity ×a → ×b", % giảm dần khi Dex cao (1 + Dex × 0.11%)
   const dex = await page.evaluate(() => {
     const v = P.variant(), keep = JSON.stringify(v.extras || []);

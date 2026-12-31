@@ -174,9 +174,9 @@
     const why = canAdd(i);
     // xem trước % sát thương: cộng 1 điểm (nếu còn cộng được) / bỏ 1 điểm (nếu đã cộng)
     const tryAdd = !why && (a[i] || 0) < (n.maxRank || 1);
-    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip('Adding 1 point', () => { const o = a[i]; a[i] = (o || 0) + 1; return () => { if (o) a[i] = o; else delete a[i]; }; }) : '') +
-      (a[i] > 0 ? P.whatIfTip('Removing 1 point', () => { const o = a[i]; if (o > 1) a[i] = o - 1; else delete a[i]; return () => { a[i] = o; }; }) : '') : '';
-    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Points: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(P.tipEn(why))}</span> · ` : ''}Left click +1 · Right click −1</div>`;
+    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip('Nếu cộng 1 điểm', () => { const o = a[i]; a[i] = (o || 0) + 1; return () => { if (o) a[i] = o; else delete a[i]; }; }) : '') +
+      (a[i] > 0 ? P.whatIfTip('Nếu bỏ 1 điểm', () => { const o = a[i]; if (o > 1) a[i] = o - 1; else delete a[i]; return () => { a[i] = o; }; }) : '') : '';
+    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Điểm: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(why)}</span> · ` : ''}Click trái +1 · Click phải −1</div>`;
     if (s && n.kind === 'skill') return skillTip(s.id, foot);
     const mod = s && n.kind === 'mod' && (s.mods || []).find((x) => x.key === n.mod);
     if (mod) return modTip(s, mod, foot);

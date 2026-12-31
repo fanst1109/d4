@@ -660,7 +660,7 @@
       });
       // tooltip như maxroll: rank (tree + đồ / talisman), mô tả theo rank, cooldown sau CDR, mod đã học, nguồn rank
       P.tip(el, () => (s
-        ? P.skillTip(id, `<div class="sk-foot">Slot ${keys[i]}${allocated.has(id) ? '' : ' · <span class="c-warn">not learned in the skill tree</span>'} · click to change skill</div>`)
+        ? P.skillTip(id, `<div class="sk-foot">Ô ${keys[i]}${allocated.has(id) ? '' : ' · <span class="c-warn">chưa học trong skill tree</span>'} · bấm để đổi skill</div>`)
         : `<div class="tt-sub">Ô ${keys[i]} — bấm để chọn skill</div>`));
       return el;
     }));

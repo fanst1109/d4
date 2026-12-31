@@ -9,6 +9,9 @@
 @font-face { font-family: DiabloSerif; font-display: swap; src: url(../assets/fonts/DiabloSerif.ttf); }
 @font-face { font-family: DiabloSerif; font-style: italic; font-display: swap; src: url(../assets/fonts/DiabloSerif-Italic.ttf); }
 @font-face { font-family: DiabloSerif; font-weight: 700; font-display: swap; src: url(../assets/fonts/DiabloSerif-Medium.ttf); }
+/* chữ Việt còn thiếu của DiabloSerif (ơ ư ả ạ ế ộ…), ghép từ chính nét font gốc: tools/build-vi-font.py */
+@font-face { font-family: DiabloSerif; font-display: swap; src: url(../assets/fonts/DiabloSerif-vi.woff2) format('woff2'); unicode-range: U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
+@font-face { font-family: DiabloSerif; font-weight: 700; font-display: swap; src: url(../assets/fonts/DiabloSerif-Medium-vi.woff2) format('woff2'); unicode-range: U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
 @font-face { font-family: DiabloOldFenris; font-display: swap; src: url(../assets/fonts/DiabloOldFenris.otf); }
 @font-face { font-family: Exocet; font-display: swap; src: url(../assets/fonts/Exocet.ttf); }
 
@@ -992,7 +995,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-fixed { display: inline-flex; gap: 8px; align-items: center; padding-left: 21px; }
 .tooltip .vi { font-family: 'Source Sans 3', sans-serif; font-size: .88em; line-height: 1.4; }
 .tooltip .vi .vi { font-size: 1em; }
-/* tooltip của Damage Modifiers: cùng font, cỡ với tooltip skill (.sktip); chữ trong đó viết tiếng Anh (tipEn trong stats.js) */
+/* tooltip của Damage Modifiers: cùng font, cỡ với tooltip skill (.sktip) */
 .gtip.hero-tip.dm-tip { width: 400px; font-size: 16px; }
 .dm-table .dm-foot td { color: #dba864; font-weight: 600; border-bottom: 1px solid #333; }
 .dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }

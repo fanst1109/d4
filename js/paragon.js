@@ -433,7 +433,7 @@
     const d = P.data(), pd = pdata(), gi = P.calc.glyphInfo(b, bi, d);
     const ic = gi && P.hasIcon(gi.g.icon) ? `<div class="pg-tip-ic r-legendary"><div class="pg-gl" style="background-image:url(${P.iconUrl(gi.g.icon)})"></div></div>` : '';
     let html = `<div class="gtip sktip pgtip pg-socket">${ic}<div class="sk-title">Glyph Socket</div><div class="gtip-sep"></div>`;
-    if (!gi) return html + '<div class="sk-center">No glyph socketed</div></div>';
+    if (!gi) return html + '<div class="sk-center">Chưa gắn glyph</div></div>';
     if (gi.active) {
       const M = new Map(), put = (t, v) => M.set(t, (M.get(t) || 0) + v);
       (b.alloc || []).forEach((idx) => { const pn = P.calc.paragonNode(b, bi, idx, d); if (pn && pn.k !== 1) (pn.n.stats || []).forEach((st) => { const t = asTpl(st.text); if (t) put(t.tpl, exact(st, t.n) * (pn.k - 1)); }); });
