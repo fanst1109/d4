@@ -534,6 +534,16 @@
         line('ci', 'Resource Cost Increase', '+' + pct(rc.inc), srcLines(res, 'resource_cost_inc')),
         line('cr', 'Resource Cost Reduction', '-' + pct(rc.red), srcLines(res, 'resource_cost_red'))], { cls: 'd4-color-resource' }) : null;
       const bp = cl ? null : P.calc.breakpoint(v, id, res);
+      // Cooldown sau Upgrade + CDR
+      const cd = P.calc.cooldown(sk.s, b.rank, res, v), sec = (x) => String(+x.toFixed(2)) + 's';
+      const cdKids = cd && [line('cdb', 'Base', sec(cd.base)),
+        ...cd.flat.map((x, i) => line('cdf' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value))),
+        cd.all.length ? line('cda', 'Cooldown Reduction', '-' + pct(cd.all.reduce((a, x) => a + x.value, 0)), cd.all.map((x, i) => line('cda' + i, esc(x.label), '-' + pct(x.value)))) : null,
+        ...cd.own.map((x, i) => line('cdo' + i, esc(x.label), '-' + pct(x.value))),
+        ...Object.entries(cd.tag).map(([t, l]) => line('cdt' + t, esc(t) + ' Cooldown Reduction', '-' + pct(l.reduce((a, x) => a + x.value, 0)), l.map((x, i) => line('cdt' + t + i, esc(x.label), '-' + pct(x.value))))),
+        cd.charges > 1 ? line('cdc', 'Charges', String(cd.charges), cd.charge.map((x, i) => line('cdc' + i, esc(sk.s.name + ' — ' + x.label), '+' + x.value))) : null,
+        ...cd.onCast.map((x, i) => line('cdn' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value) + ' <span class="d4-color-lightgray">mỗi lần tung</span>'))].filter(Boolean);
+      const cdLine = cd ? line('cd', cd.charges > 1 ? 'Charge Cooldown' : 'Cooldown', sec(cd.value) + ` <span class="d4-color-lightgray">${[cd.charges > 1 ? cd.charges + ' Charges' : '', cd.now !== cd.value ? 'thực tế ' + sec(cd.now) : ''].filter(Boolean).map((x) => '· ' + x).join(' ')}</span>`, cdKids) : null;
       const gray = (t) => ` <span class="d4-color-lightgray">${t}</span>`;
       const perSec = (n) => num(60 / n, 2) + ' lần / giây';
       // nhóm đã đầy 100% thì cộng thêm vô ích → ghi đúng loại còn tác dụng
@@ -550,6 +560,7 @@
         params,
         h('div.sk-tree',
           costLine,
+          cdLine,
           bpLine,
           line('dmg', 'Hit', num(b.hitFinal), hitKids, { cls: 'd4-color-green' }),
           dotLines,

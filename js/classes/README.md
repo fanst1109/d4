@@ -7,6 +7,7 @@
 | `name`, `ready` | Tên hiển thị; `ready: true` thì class hiện trong ô chọn Class |
 | `mainStat`, `mainStatRate`, `baseStats` | FORMULA §2, §3 |
 | `resource` | Tài nguyên chính (Energy, Mana…) |
+| `baseCooldown` | Cooldown gốc của skill mà mô tả trong data không ghi |
 | `tags` | Tag skill riêng của class |
 | `slots` | Bố cục trang bị (cột trái / phải) |
 | `pickWeapons(sk, ws)` | Vũ khí nào tính damage cho skill. Không có thì dùng mọi vũ khí |

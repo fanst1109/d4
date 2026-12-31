@@ -845,24 +845,58 @@
     return { base, items, mods, total: base + items.reduce((x, r) => x + r.n, 0) };
   }
 
-  // Cooldown sau giảm hồi chiêu (như maxroll kx()): gốc × (1 − CDR chung) × Π(1 − CDR theo tag skill), tối thiểu 25% gốc.
+  // Cooldown gốc + số Charge của skill sau các Upgrade đã học / được set cho miễn phí. Chỉ tính phần luôn có tác dụng;
+  // giảm theo tình huống ("per enemy", "each time", "Lucky Hit"…) không tính. Skill không còn cooldown → null
+  function cooldownBase(s, rank, mods) {
+    const t = P.plain(rankText(s.desc, s.rk, rank));
+    const m = t.match(/Cooldown:\s*([\d.]+)/), ch = t.match(/Charges:\s*(\d+)/);
+    const o = { base: m ? parseFloat(m[1]) : (clsDef().baseCooldown || {})[s.id] || 0, charges: ch ? +ch[1] : 1, flat: [], onCast: [], charge: [] };
+    for (const md of mods) {
+      for (const x of sentences(rankText(md.desc, md.rk, rank))) {
+        let q;
+        if (/no longer has a Cooldown/i.test(x)) return null;
+        if ((q = x.match(/^Casting [\w ]+ reduces its Cooldown by ([\d.]+) seconds?/i))) { o.onCast.push({ label: md.name, value: +q[1] }); continue; }
+        const trig = /\b(per|each time|when|whenever|after|chance|Killing|for each|every)\b/i;
+        // "has an additional Charge and refunds a Charge when it kills…": Charge cộng thêm luôn có, điều kiện chỉ của vế sau
+        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (?:additional )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const n = +q[1] || 1; o.charges += n; o.charge.push({ label: md.name, value: n }); }
+        if (trig.test(x)) continue;
+        if ((q = x.match(/Cooldown is increased to ([\d.]+) seconds?/i) || x.match(/now has an? ([\d.]+) second Cooldown/i))) o.base = +q[1];
+        if ((q = x.match(/Cooldown (?:is )?reduced by ([\d.]+) seconds?/i))) o.flat.push({ label: md.name, value: +q[1] });
+      }
+    }
+    return o.base ? o : null;
+  }
+  // Cooldown như maxroll kx(): (gốc − Σ giây giảm của Upgrade) × (1 − CDR chung) × (1 − CDR riêng skill) × Π(1 − CDR theo tag), tối thiểu 25% (gốc − giây giảm).
   // CDR chung = tổng các dòng "X% Cooldown Reduction" (gear, temper, charm, seal…); tag: "+X% Marksman Skill Cooldown Reduction"…
-  function cooldown(s, rank, res) {
-    const m = P.plain(rankText(s.desc, s.rk, rank)).match(/Cooldown:\s*([\d.]+)/);
-    if (!m) return null;
-    const base = parseFloat(m[1]);
-    const tags = [s.category, ...(s.tags || [])];
-    let all = 0;
-    const tag = {};
+  function cooldown(s, rank, res, v) {
+    v = v || P.variant();
+    const data = P.data(), setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
+    const mods = rankFor(s, v, data, []).mods;
+    if (freeSides(data, setSt).has(s.id)) (s.mods || []).filter((m) => /^Side/.test(m.key) && !mods.includes(m)).forEach((m) => mods.push(m));
+    const o = cooldownBase(s, rank, mods);
+    if (!o) return null;
+    const tags = skillTags(v, data, s);
+    const all = [], tag = {}, own = [];
     ((res && res.raw) || []).forEach((r) => {
       let x;
-      if ((x = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/))) all += parseFloat(x[1]) / 100;
-      else if ((x = r.text.match(/\+?([\d.]+)% (\w+)(?: Skill)? Cooldown Reduction$/)) && tags.includes(x[2])) tag[x[2]] = (tag[x[2]] || 0) + parseFloat(x[1]) / 100;
+      if ((x = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/))) all.push({ label: r.label, value: parseFloat(x[1]) / 100 });
+      else if ((x = r.text.match(/\+?([\d.]+)% (\w+)(?: Skill)? Cooldown Reduction$/)) && tags.includes(x[2])) (tag[x[2]] = tag[x[2]] || []).push({ label: r.label, value: parseFloat(x[1]) / 100 });
     });
-    let value = base * (1 - all);
-    Object.values(tag).forEach((t) => { value *= 1 - t; });
-    value = Math.max(value, base * 0.25);
-    return { base, value, all, tag };
+    // aspect / unique giảm % cho đúng skill này: "Poison Trap's Cooldown is reduced by 50%"
+    Object.entries(v.gear || {}).forEach(([slot, g]) => {
+      if (!g) return;
+      const u = g.kind === 'unique' && data.uniques[g.unique];
+      [...aspectIds(slot, g, data).map(([, id]) => data.aspects[id]), ...(u ? [u] : [])].forEach((a) => {
+        const i = plainBr(a.desc).split(s.name + "'s Cooldown is reduced by ")[1], q = i && i.match(/^([\d.]+)%/);
+        if (q) own.push({ label: a.name, value: parseFloat(q[1]) / 100 });
+      });
+    });
+    const add = (l) => l.reduce((a, x) => a + x.value, 0);
+    const start = Math.max(0.25, o.base - add(o.flat));
+    let value = start * (1 - add(all));
+    [...own.map((x) => [x]), ...Object.values(tag)].forEach((l) => { value *= 1 - add(l); });
+    value = Math.max(value, start * 0.25);
+    return { ...o, start, value, all, tag, own, now: Math.max(0, value - add(o.onCast)) };
   }
 
   // §6.4c resource cost: base (mô tả skill "Energy Cost: N") × (1 + Σ tăng cost, đã × max stack) × (1 − Σ Resource Cost Reduction)
@@ -1415,7 +1449,7 @@
     BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, cooldownBase, resourceCost, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

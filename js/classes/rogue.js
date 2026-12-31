@@ -22,6 +22,7 @@
     mainStatRate: 0.0011, // FORMULA §3
     baseStats: { str: 80, dex: 110, int: 90, wil: 80 },
     resource: { name: 'Energy', base: 100, regen: 8 },
+    baseCooldown: { Rogue_ShadowStep: 9 }, // mô tả trong data không ghi Cooldown (giá trị: maxroll)
     // tag skill riêng của class (tag chung: xem TAGS trong calc.js)
     tags: ['Agility', 'Subterfuge', 'Imbuement', 'Imbued', 'Cutthroat', 'Marksman', 'Trap', 'Grenade', 'Shade', 'Arrow Storm', 'Shadow Clone'],
     // paperdoll như maxroll: 2 vũ khí cận chiến + 1 tầm xa (null = khoảng trống)

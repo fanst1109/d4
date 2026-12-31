@@ -131,7 +131,13 @@
     const item = r.total - r.base;
     let desc = P.calc.rankText(s.desc, s.rk, rank);
     const cd = P.calc.cooldown(s, rank, res);
-    if (cd && cd.value !== cd.base) desc = desc.replace(/(Cooldown:<\/span>\s*<span class="c-resource">)[\d.]+/, (all, a) => a + fmtNum(cd.value));
+    // đầu mô tả: Charges / Cooldown sau Upgrade + CDR (viết như game: có từ 2 Charge thì là "Charge Cooldown")
+    const cdRe = /(?:<span class="c-label">Charges:<\/span>\s*<span class="c-resource">\d+<\/span>\s*<br>)?<span class="c-label">(?:Charge )?Cooldown:<\/span>\s*<span class="c-resource">[\d.]+<\/span> seconds\s*<br>/;
+    desc = desc.replace(cdRe, '');
+    if (cd) {
+      const lab = (t, n) => `<span class="c-label">${t}:</span> <span class="c-resource">${n}</span>`;
+      desc = (cd.charges > 1 ? lab('Charges', cd.charges) + '<br>' : '') + lab(cd.charges > 1 ? 'Charge Cooldown' : 'Cooldown', fmtNum(cd.value)) + ' seconds<br>' + desc;
+    }
     // resource cost sau tăng (× max stack) / giảm (FORMULA §6.4c)
     const rc = P.calc.resourceCost(s, rank, res);
     if (rc && Math.abs(rc.value - rc.base) > 1e-9) {

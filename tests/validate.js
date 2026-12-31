@@ -1721,6 +1721,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Overpower: mặc định 4 stack, +15% [+] mỗi stack (4 stack = +60%, thêm temper 4.5% = +78%), hiện trong Damage Modifiers',
     op.def === 4 && [1, 1.6, 1.78].every((x, i) => Math.abs(op.f[i] - x) < 1e-9) && Math.abs(op.diff - op.want) < 1e-9 && /60(\.0)?%/.test(opTxt), JSON.stringify(op) + ' ' + opTxt);
 
+  // ---- Cooldown của skill sau Upgrade + CDR (maxroll: (gốc − giây giảm) × (1 − CDR) × Π(1 − CDR theo tag)) ----
+  const cds = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), saved = JSON.stringify([v.gear, v.skills, v.calc, v.talisman, v.paragon]), T = d.skillTree.nodes;
+    const nd = (p, m) => T.findIndex((n) => n.power === p && (m ? n.kind === 'mod' && n.mod === m : n.kind === 'skill'));
+    v.gear = {}; v.paragon = { boards: [] }; v.talisman = { seal: null, charms: [null, null, null, null, null, null] }; v.calc = {};
+    const go = (id, ms, raw) => { v.skills = { tree: Object.fromEntries([[nd(id), 1], ...ms.map((m) => [nd(id, m), 1])]), bar: [id, null, null, null, null, null] }; const c = P.calc.cooldown(d.skills[id], 1, { raw: (raw || []).map((text) => ({ label: 'q', text })) }, v); return c && [+c.value.toFixed(3), c.charges, +c.now.toFixed(3)]; };
+    const SC = 'Rogue_ShadowClone';
+    const r = [go(SC, []), go(SC, ['Side4']), go(SC, ['UpgradeC']), go(SC, ['Side4', 'UpgradeC']), go(SC, ['Side4', 'UpgradeC'], ['10% Cooldown Reduction', '1.5% Trap Cooldown Reduction']), go(SC, ['Side4'], ['10% Cooldown Reduction', '1.5% Trap Cooldown Reduction']),
+      go(SC, ['Side4'], ['90% Cooldown Reduction']), go('Rogue_Dash', ['Side3']), go('Rogue_ShadowStep', ['UpgradeA']), go('Rogue_SmokeBomb', ['UpgradeC']), go('Rogue_RainofArrows', ['Side1'])];
+    go(SC, ['Side4', 'UpgradeC']); P.changed('all');
+    const tip = P.plain(P.skillTip(SC)).replace(/\s+/g, ' '), line = (document.querySelector('.sk-line[data-id="cd"] > .sk-head') || {}).textContent;
+    [v.gear, v.skills, v.calc, v.talisman, v.paragon] = JSON.parse(saved); P.changed('all');
+    return { r, tip, line };
+  });
+  check('Cooldown skill: Shadow Clone 60s → −10s → Sentry −20s (30s, 3 Charges), nhân CDR chung + CDR Trap (chỉ khi Sentry), tối thiểu 25%; Dash, Shadow Step, Smoke Grenade, Rain of Arrows; hiện trong tooltip và Calculations',
+    JSON.stringify(cds.r) === JSON.stringify([[60, 1, 60], [50, 1, 50], [40, 3, 40], [30, 3, 30], [26.595, 3, 26.595], [45, 1, 45], [12.5, 1, 12.5], [9, 3, 9], [9, 2, 9], null, [40, 1, 40]]) &&
+    /Charges: 3 ?Charge Cooldown: 30 seconds/.test(cds.tip) && /^Charge Cooldown30s · 3 Charges/.test(cds.line), JSON.stringify(cds).slice(0, 900));
+
   // ---- Attack Speed Breakpoint: đúng bảng đo của maxroll, Cast Speed chỉ dùng để tìm mốc ----
   const bpt = await page.evaluate((flurry) => {
     const keep = JSON.parse(JSON.stringify(P.build));
