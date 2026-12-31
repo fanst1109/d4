@@ -251,7 +251,7 @@ select.input { cursor: pointer; }
 .tm-none { padding: 8px 4px 0; color: #9a9a9a; }
 
 /* Cơ chế riêng của từng class (js/mechanic.js) — số đo chép từ maxroll: RogueBar, PaladinBar, SorcererBar, DruidBar, NecromancerBar, SpiritbornBar, WarlockBar */
-.eq-mechanic { color: var(--grey-1); font-size: 14px; }
+.eq-mechanic { overflow: hidden; color: var(--grey-1); font-size: 14px; }
 .mech-slot { position: absolute; cursor: pointer; }
 .mech-icon { position: absolute; inset: 0; background: center / 60px auto no-repeat; }
 .mech-name { text-align: center; font-family: DiabloSerif; font-size: 15px; min-height: 18px; margin-top: 4px; }
@@ -261,7 +261,7 @@ select.input { cursor: pointer; }
 .paladin-bar.empty { background-position: 0 0; }
 .paladin-bar::after { content: ''; position: absolute; inset: 0; background: url(../assets/ui/spec-paladin.webp) -132px 0; pointer-events: none; }
 .paladin-bar .mech-slot { inset: 0; }
-.sorc-bar { position: relative; width: 320px; height: 69px; margin: 12px auto 0; background-image: url(../assets/ui/spec-sorcerer.webp); }
+.sorc-bar { position: relative; width: 320px; height: 69px; margin: 12px 0 0 calc(50% - 160px); background-image: url(../assets/ui/spec-sorcerer.webp); }
 .sorc-bar .mech-slot { width: 40px; height: 40px; top: 12px; left: 103px; border-radius: 50%; background: center / contain no-repeat; }
 .sorc-bar .mech-slot:nth-child(2) { left: 177px; }
 .druid-bar { display: flex; flex-direction: column; align-items: center; margin-top: 10px; }

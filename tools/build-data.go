@@ -991,6 +991,7 @@ var reSpecialTag = regexp.MustCompile(`(?i)^(payload|dot|buffduration|fortified)
 
 func (s *Stats) eval(expr string, env Env) (v float64) {
 	expr = strings.ReplaceAll(strings.TrimSpace(expr), "? :", "?") // lỗi gõ trong data game (Ravens: "SF_35 ? : SF_37 : 6")
+	expr = reSwapTernary.ReplaceAllString(expr, "$1 ? $2 : $3")    // Command Ae'grom: "SF_25 : 0 ? SF_1"
 	expr = strings.ReplaceAll(expr, "+{}", "")                     // "({SF_0}+{})*100"
 	// Affix.Static_Value_0, Affix."Static Value  1", Affix."Static Value 3*100" → Affix."Static Value N"
 	if fixed := reStaticTypo.ReplaceAllString(expr, `Affix.${1}"Static Value ${2}"`); fixed != expr {
@@ -1316,7 +1317,7 @@ func (s *Stats) render(tpl string, env Env) string {
 	for strings.HasSuffix(out, "<br>") {
 		out = strings.TrimSpace(strings.TrimSuffix(out, "<br>"))
 	}
-	return out
+	return fixPlural(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -1393,6 +1394,7 @@ func (e *PowerEnv) sf(i int) float64 {
 	return v
 }
 
+var reSwapTernary = regexp.MustCompile(`^(\w+) : (\w+) \? (\w+)$`)
 var reSF = regexp.MustCompile(`^(?:SF_|Script Formula )(\d+)$`)
 var rePowerTag = regexp.MustCompile(`^PowerTag\.([A-Za-z0-9_]+)\."Script Formula (\d+)"$`)
 var reAffixStatic = regexp.MustCompile(`^Affix\.(?:([A-Za-z0-9_]+)\.)?"Static[ _]Value[ _](\d+)"$`)
@@ -1403,7 +1405,7 @@ func (e *PowerEnv) Var(name string) (float64, bool) {
 		return e.sf(i), true
 	}
 	switch name {
-	case "sLevel":
+	case "sLevel", "slevel":
 		return e.level, true
 	case "ADVANCED_TOOLTIP":
 		return 0, true

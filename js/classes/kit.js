@@ -55,18 +55,31 @@
         return GRANT.some(([a, who, k]) => k === kind && (who === s.name || (s.tags || []).includes(who)) && e.wears(a));
       },
       // cost sau nhánh đã học
-      cost(base, txts) {
-        const R = def.resource.name;
-        let c = base;
-        txts.forEach((t) => {
-          let m;
-          if ((m = t.match(new RegExp('costs ([\\d.]+) additional ' + R, 'i')))) c += +m[1];
-          if ((m = t.match(new RegExp('(?:Skill )?(?:which|that|and) (?:now )?costs ([\\d.]+) ' + R, 'i')))) c = +m[1];
-          if ((m = t.match(new RegExp(R + ' Cost (?:is |now )?(?:reduced|increased) to ([\\d.]+)(?!%)', 'i')))) c = +m[1];
-          if ((m = t.match(new RegExp(R + ' Cost is reduced by ([\\d.]+)(?![\\d.]*%)', 'i')))) c -= +m[1];
-          if ((m = t.match(new RegExp(R + ' Cost is reduced by ([\\d.]+)%', 'i')))) c *= 1 - +m[1] / 100;
-          if (new RegExp('no longer costs? ' + R + '|no ' + R + ' Cost', 'i').test(t)) c = 0;
-        });
+      // COSTS[id][nhánh] = cost mà mô tả nhánh không ghi (đối chiếu công thức cost của maxroll)
+      cost(base, txts0, id, keys) {
+        const txts = txts0.filter((t) => !/for each stack|for every|your next|cost is reduced by [\d.]+% while/i.test(t)); // giảm theo tình huống: không tính
+        const R = '(?:Mana|Spirit|Essence|Vigor|Faith|Wrath|Dominance)';
+        const num = (t, re) => { const m = t.match(new RegExp(re.replace(/RES/g, R), 'i')); return m && +m[1]; };
+        const own = (def.COSTS || {})[id] || {};
+        let c = base, x;
+        // đổi hẳn cost → cộng trừ → nhân %
+        (keys || []).forEach((k) => { if (own[k] != null) c = own[k]; });
+        for (const t of txts) {
+          if ((x = num(t, '\\bcosts? (?:is )?(?:costs )?([\\d.]+) RES')) != null && !/additional/i.test(t.match(/costs.{0,30}/i)[0])) c = x;
+          if ((x = num(t, 'RES Cost (?:is |now )?(?:reduced|increased) to ([\\d.]+)')) != null) c = x;
+          if (new RegExp(`(?:no longer (?:costs?|has an?)|costs?(?: \\S+)? no|with no|costs [\\d.]+%(?:\\[x\\])? Maximum Life instead of) ${R}`, 'i').test(t)) return 0;
+        }
+        for (const t of txts) {
+          if ((x = num(t, 'costs ([\\d.]+) additional RES')) != null) c += x;
+          if ((x = num(t, 'costs ([\\d.]+) less RES')) != null) c -= x;
+          if ((x = num(t, 'RES Cost (?:is )?increased by ([\\d.]+)(?![\\d.]*%)')) != null) c += x;
+          if ((x = num(t, 'RES Cost is reduced by ([\\d.]+)(?![\\d.]*%)')) != null) c -= x;
+          if ((x = num(t, '^Reduces? the RES cost (?:of|for) [^.]*? by ([\\d.]+)(?![\\d.]*%)')) != null) c -= x;
+        }
+        for (const t of txts) {
+          if ((x = num(t, '\\bcost is reduced by ([\\d.]+)%')) != null) c *= 1 - x / 100;
+          if ((x = num(t, 'costs ([\\d.]+)% more RES')) != null) c *= 1 + x / 100;
+        }
         return Math.max(0, c);
       },
 

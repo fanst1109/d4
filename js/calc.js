@@ -921,25 +921,32 @@
   // giảm theo tình huống ("per enemy", "each time", "Lucky Hit"…) không tính. Skill không còn cooldown → null
   function cooldownBase(s, rank, mods) {
     const t = P.plain(rankText(s.desc, s.rk, rank));
-    const m = t.match(/Cooldown:\s*([\d.]+)/), ch = t.match(/Charges:\s*(\d+)/);
-    const o = { base: m ? parseFloat(m[1]) : (clsDef().baseCooldown || {})[s.id] || 0, charges: ch ? +ch[1] : 1, flat: [], onCast: [], charge: [] };
+    const m = t.match(/Cooldown:\s*\d+ per ([\d.]+)/) || t.match(/Cooldown:\s*([\d.]+)/), ch = t.match(/Charges:\s*(\d+)/);
+    const o = { base: m ? parseFloat(m[1]) : (clsDef().baseCooldown || {})[s.id] || 0, charges: ch ? +ch[1] : 1, flat: [], onCast: [], charge: [], pct: 1 };
     const own = clsDef().cooldownOf ? clsDef().cooldownOf(s.id, mods.map((x) => x.key)) : null;
     if (own === 0) return null;
     if (own) o.base = own;
+    const ch0 = o.charges, name = s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cut = new RegExp(`\\b(?:reduces?|decreases?) (?:the |its |[\\w ]+(?:'|&#39;)s )?Cooldown (?:of ${name} )?by ([\\d.]+)( seconds?|%)`, 'i');
     for (const md of mods) {
       for (const x of sentences(rankText(md.desc, md.rk, rank))) {
         let q;
         if (/no longer has a Cooldown|\bhas no Cooldown/i.test(x)) return null;
         if ((q = x.match(/^Casting [\w ]+ reduces its Cooldown by ([\d.]+) seconds?/i))) { o.onCast.push({ label: md.name, value: +q[1] }); continue; }
-        const trig = /\b(per|each time|when|whenever|after|chance|Killing|for each|every)\b/i;
+        const trig = /^[A-Z]\w+ing (?:your|an?|the)\b|\b(per|each time|when|whenever|after|chance|Killing|killed|Hitting|Critical Strikes with|for each|every)\b/i;
         // "has an additional Charge and refunds a Charge when it kills…": Charge cộng thêm luôn có, điều kiện chỉ của vế sau
         // "now has 3 Charges" (skill chỉ có 1): tổng số Charge
-        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (additional )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const n = +q[1] ? +q[1] - (!q[2] && +q[1] > 1 && o.charges === 1 ? 1 : 0) : 1; o.charges += n; o.charge.push({ label: md.name, value: n }); }
+        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (additional |Maximum )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const all = +q[1] > 1 && !/additional/i.test(q[2] || '') && (ch0 === 1 || /has/i.test(q[0])); // "has 12 Maximum Charges": tổng, không phải thêm
+          const n = +q[1] ? +q[1] - (all ? ch0 : 0) : 1; o.charges += n; o.charge.push({ label: md.name, value: n }); }
         if (trig.test(x)) continue;
-        if ((q = x.match(/Cooldown is (?:increased|reduced) to ([\d.]+) seconds?/i) || x.match(/with an? ([\d.]+) second Cooldown/i) || x.match(/now has an? ([\d.]+) second Cooldown/i))) o.base = +q[1];
+        if ((q = x.match(/Cooldown (?:is )?(?:increased|reduced) to ([\d.]+) seconds?/i) || x.match(/(?:with|has) an? ([\d.]+) second (?:Charge )?Cooldown/i))) o.base = +q[1];
         if ((q = x.match(/Cooldown (?:is )?reduced by ([\d.]+) seconds?/i))) o.flat.push({ label: md.name, value: +q[1] });
+        else if ((q = x.match(cut)) && / sec/.test(q[2])) o.flat.push({ label: md.name, value: +q[1] });
+        else if (q || (q = x.match(/Cooldown(?: and Costs?)? (?:is |are )?reduced by ([\d.]+)%/i))) o.pct *= 1 - q[1] / 100;
+        if ((q = x.match(/Cooldown is increased by ([\d.]+) seconds?/i))) o.base += +q[1];
       }
     }
+    o.base *= o.pct;
     return o.base ? o : null;
   }
   // Cooldown như maxroll kx(): (gốc − Σ giây giảm của Upgrade) × (1 − CDR chung) × (1 − CDR riêng skill) × Π(1 − CDR theo tag), tối thiểu 25% (gốc − giây giảm).
@@ -982,7 +989,7 @@
     const own = clsDef().cost && res && res.env;
     if (!m && !own) return null;
     let base = m ? parseFloat(m[2]) : 0;
-    if (own) { base = clsDef().cost(base, res.env.modKeys(s.id).map((k) => res.env.mod(s.id, k))); if (!base) return null; } // nhánh có thể thêm / bỏ hẳn cost
+    if (own) { base = clsDef().cost(base, res.env.modKeys(s.id).map((k) => res.env.mod(s.id, k)), s.id, res.env.modKeys(s.id)); if (!base) return null; } // nhánh có thể thêm / bỏ hẳn cost
     else if (res && res.src) { // nhánh đã học: "Energy Cost is reduced to 20"
       const env = classEnv(P.variant(), P.data());
       env.modKeys(s.id).forEach((k) => { const q = env.mod(s.id, k).match(/ Cost is reduced to ([\d.]+)/i); if (q) base = parseFloat(q[1]); });
