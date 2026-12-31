@@ -290,13 +290,18 @@
     const ctx = ctxOf();
     members.forEach((x) => { delete ctx.off[x.key]; delete ctx.on[x.key]; if (want !== !!autoOf(x)) (want ? ctx.on : ctx.off)[x.key] = true; });
   }
+  // Tooltip của Damage Modifiers dùng font như tooltip skill (DiabloSerif). Font này không có dấu tiếng Việt → chữ trong tooltip viết tiếng Anh như game
+  const TIP_EN = [[/cần ([\d.,]+) (\w+) trong bán kính, có ([\d.,]+)/g, 'needs $1 $2 in range, has $3'], [/ trong bán kính/g, ' in range'], [/cần ([^,()]+), có ([\d.,]+)/g, 'needs $1, has $2'],
+    [/bộ chưa đủ 2 món/g, 'set needs 2 pieces'], [/chỉ đòn Crit/g, 'critical hits only'], [/khi Crit/g, 'on Crit'], [/đòn đánh/g, 'hits only'], [/chưa đủ điều kiện/g, 'requirement not met'],
+    [/bar có /g, 'on bar: '], [/trừ /g, 'except '], [/miễn phí/g, 'free'], [/Nhập tay/g, 'Manual']];
+  const tipEn = (t) => TIP_EN.reduce((x, [re, to]) => x.replace(re, to), String(t));
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
     if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of }); // clone dùng các nguồn của skill nó bắt chước
     const { out, src } = res;
     const nameOf = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
-    const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
-    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(title)}: <span class="d4-color-number">${value}</span></span>` +
+    const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(tipEn(s.nameN || s.label))}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(tipEn(condText(s.cond)))}${s.on ? '' : ' · off'})</span>` : ''}</li>`;
+    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(tipEn(title))}${value ? `: <span class="d4-color-number">${value}</span>` : ''}</span>` +
       (desc ? `<ul class="hero-desc"><li>${desc}</li></ul>` : '') + (items.length ? `<div class="gtip-sep"></div><ul class="hero-src">${groupSrc(items).map((s) => srcLi(s, pre)).join('')}</ul>` : '') + '</div>';
     const row = (name, value, t, off) => { const li = h('li' + (off ? '.zero' : ''), h('span', name), h('span', value)); if (t) P.tip(li, t); return li; };
     const xv = (x) => '×' + num(x, 2);
@@ -334,7 +339,7 @@
       if (!items.length) return null;
       const tr = h('tr.dm-row', h('td', h('span.dm-name', n), note ? h('span.dm-note', ' · ' + note) : null),
         cols.map((c) => { const v = items.filter((x) => onIn(c, x)).reduce((t, x) => t + x.value, 0); return cell(v ? '+' + pct(v) : '—', !!v && bkt !== 'gear_crit_mult_list'); }));
-      P.tip(tr, tip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân ${note ? '(' + note + ')' : ''}`, items, 'x'));
+      P.tip(tr, tip(n + ' [x]', '', `Gear multiplier: sources add together, then multiply your damage${{ gear_crit_mult_list: ' (critical hits only)', gear_vuln_mult_list: ' (Vulnerable enemies only)', gear_dot_mult_list: ' (Damage Over Time only)' }[bkt] || ''}.`, items, 'x'));
       return tr;
     }).filter(Boolean);
 
@@ -352,7 +357,7 @@
       const tr = h('tr.dm-row.dm-add-row' + (on ? '' : '.off'),
         h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
-      P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
+      P.tip(tr, tip(n, '', 'Additive: added together with every other [+] source.', byName[n], '+'));
       return tr;
     });
 
@@ -369,8 +374,8 @@
       return tr;
     };
     const baseRows = [
-      baseRow('Vulnerable', 'mặc định của game', 'Quái Vulnerable nhận ×1.2 sát thương: áp cho Hit và mọi Overtime (cả Imbuement). Đã nhân vào sát thương cuối', (p) => p.vuln || 1),
-      baseRow('Critical Strike', 'mặc định của game · chỉ đòn Crit', 'Đòn Crit ×1.5. Không nhân vào sát thương cuối (tính không Crit), xem dòng "Khi Crit" ở cuối bảng. Overtime không Crit', (p, i) => (i ? 1 : P.calc.CRIT_FACTOR), true),
+      baseRow('Vulnerable', 'mặc định của game', 'Vulnerable enemies take 20%[x] increased damage. Applies to Hit and every Overtime, Imbuements included. Already part of the final damage.', (p) => p.vuln || 1),
+      baseRow('Critical Strike', 'mặc định của game · chỉ đòn Crit', 'Critical Strikes deal 50%[x] increased damage. Not part of the final damage, which is for a non-critical hit: see the last row of the table. Overtime cannot Critically Strike.', (p, i) => (i ? 1 : P.calc.CRIT_FACTOR), true),
     ];
     const indRows = ind.map((x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit, không vào tích Multiplicative
@@ -380,8 +385,8 @@
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
             h('span.dm-name', x.nameN + (x.cond && !x.auto ? ' · ' + condText(x.cond) : '')), crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
         cols.map((c, i) => cell(has(c, i) ? 'x' + pct(x.value) : '—', has(c, i) && !crit)));
-      P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `${esc(P.calc.BUCKETS[x.bucket].label)} — nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}: ${esc(x.text || '')}` +
-        (cols.length > 1 ? '<br>Cột "—": nguồn không áp cho phần đó (vd "Imbued Skills deal …" chỉ cho đòn của skill, không cho overtime của Imbuement)' : ''), x.members, 'x'));
+      P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(tipEn(P.calc.BUCKETS[x.bucket].label))}, multiplied separately${x.n > 1 ? ` (${x.n} sources)` : ''}</span><br>${esc(tipEn(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&')))}` +
+        (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Does not apply to the columns without a value.</span>' : ''), x.members, 'x'));
       return tr;
     });
     const indOf = (p) => p.ind * (p.vuln || 1);

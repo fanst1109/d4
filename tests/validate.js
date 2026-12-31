@@ -1142,17 +1142,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const get = (re) => (rows().find((r) => re.test(r.textContent)) || {}).textContent || '';
     const res = { n: n0.length, bad, cc: get(/Crowd Controlled/), healthy: get(/Healthy/), elite: get(/Elites/) };
     const r = rows().find((x) => x.classList.contains('dm-add-row')); r.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
-    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /Cộng vào rổ/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : '';
+    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /^Additive: added/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : '';
     // mọi chữ trong tooltip của mọi dòng: đúng 1 font, 1 cỡ
     res.fonts = [...new Set([].concat(...[...document.querySelectorAll('#sec-dmg .dm-row')].map((x) => {
       x.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
-      return [...document.querySelectorAll('.tooltip.show .dm-tip, .tooltip.show .dm-tip *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map((e) => { const c = getComputedStyle(e); return c.fontFamily + ' ' + c.fontSize; });
+      return [...document.querySelectorAll('.tooltip.show .dm-tip, .tooltip.show .dm-tip *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map((e) => { const c = getComputedStyle(e); if (/[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01B0\u1EA0-\u1EF9]/.test(e.textContent)) res.viText = e.textContent; return c.fontFamily + ' ' + c.fontSize; });
     })))]; P.hideTip();
+    const st = document.createElement('div'); st.className = 'tooltip'; st.innerHTML = '<div class="gtip sktip"><div class="sk-desc">x</div></div>'; document.body.append(st);
+    const sc = getComputedStyle(st.querySelector('.sk-desc')); res.skill = sc.fontFamily + ' ' + sc.fontSize; st.remove();
     [v.paragon, v.skills.bar, v.calc] = JSON.parse(saved); P.changed('stats');
     return res;
   });
-  check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip chỉ dùng 1 font Source Sans 3',
-    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^"?Source Sans 3/.test(dmTog.font) && dmTog.fonts.length === 1, JSON.stringify(dmTog));
+  check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip chỉ dùng 1 font, giống tooltip skill',
+    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^DiabloSerif/.test(dmTog.font) && dmTog.fonts.length === 1 && dmTog.fonts[0] === dmTog.skill && !dmTog.viText, JSON.stringify(dmTog));
 
   // ---- Tag thêm từ nâng cấp (Shadow Clone + Sentry = Marksman + Trap) · Versatility cho Overtime của Imbuement · Transfiguration [x] nhân riêng · thanh báo gọn ----
   const upd = await page.evaluate(() => {

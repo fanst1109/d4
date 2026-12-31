@@ -991,9 +991,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-fixed { display: inline-flex; gap: 8px; align-items: center; padding-left: 21px; }
 .tooltip .vi { font-family: 'Source Sans 3', sans-serif; font-size: .88em; line-height: 1.4; }
 .tooltip .vi .vi { font-size: 1em; }
-/* tooltip của Damage Modifiers: cả khối 1 font, 1 cỡ (không trộn DiabloSerif với Source Sans 3) */
-.gtip.hero-tip.dm-tip { width: 450px; font: 16px/1.4 'Source Sans 3', sans-serif; }
-.tooltip .dm-tip .vi { font-size: 1em; }
+/* tooltip của Damage Modifiers: cùng font, cỡ với tooltip skill (.sktip); chữ trong đó viết tiếng Anh (tipEn trong stats.js) */
+.gtip.hero-tip.dm-tip { width: 400px; font-size: 16px; }
 .dm-table .dm-foot td { color: #dba864; font-weight: 600; border-bottom: 1px solid #333; }
 .dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }
 .dm-table .dm-crit .dm-note { color: var(--grey-3); font-size: 12px; font-weight: 400; margin-left: 4px; }
