@@ -14,7 +14,7 @@
 (function (P) {
   'use strict';
   const { h } = P;
-  const CELL = 30;
+  const CELL = 64; // px / ô (= EM khi vẽ) — dùng cho tâm board khi animate xoay
   const DEFAULT_MAX = 328; // tổng điểm paragon tối đa (user chốt 2026-12-31)
 
   const pdata = () => (P.data() || {}).paragon;
@@ -173,7 +173,7 @@
     if (!pd || pv().boards.length) return;
     const ids = Object.keys(pd.boards);
     const startId = ids.find((id) => /_0+$/.test(id)) || ids[0];
-    pv().boards.push({ id: startId, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc: [], parent: null, dir: null });
+    pv().boards.push({ id: startId, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 150, alloc: [], parent: null, dir: null });
   }
 
   // ---------- thao tác ----------
@@ -194,7 +194,7 @@
       desc: legendaryDescOf(d) || '',
     }));
     P.picker('Gắn board vào gate (' + dir + ')', items, (it) => {
-      const child = { id: it.id, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc: [], parent: bi, dir, gateIdx };
+      const child = { id: it.id, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 150, alloc: [], parent: bi, dir, gateIdx };
       for (let k = 0; k < 4; k++) {
         child.rot = k;
         if (placeChild(child, globalRC(parent, gateIdx), dir) && !overlaps(child)) {
@@ -336,27 +336,73 @@
     return n ? `<b>${P.esc(n.name)}</b>: ${n.desc || ''}` : '';
   }
 
+  // Tooltip node như maxroll (.d4t-GameTooltip .d4t-tip-magic / -rare): "Magic Node" / "Rare Node" + tên (Rare / Legendary),
+  // chỉ số được glyph khuếch đại hiện màu xanh; node Rare: dòng chính đã cộng Bonus nếu đủ stat, rồi
+  // "Bonus: Another +X if requirements met:" + "<có> / <cần> <Stat>"
   function cellTooltip(b, idx) {
-    const n = nodeAt(boardDef(b), idx);
+    const def = boardDef(b);
+    const n = nodeAt(def, idx);
     if (!n) return '';
-    let html = `<div class="tt-title r-${n.rarity}">${P.esc(n.name)}</div><div class="tt-sub">${n.rarity}</div>`;
-    (n.stats || []).forEach((s) => { html += `<div class="tt-affix">• ${s.text}</div>`; });
-    if (n.bonus) html += `<div class="tt-desc">${n.bonus.text}<div class="tt-sub">${P.esc(n.bonus.reqText || '')}</div></div>`;
-    if (n.desc) html += `<div class="tt-desc">${n.desc}</div>`;
-    if (n.rarity === 'socket' && b.glyph) {
-      const g = pdata().glyphs[b.glyph];
-      if (g) html += `<div class="tt-desc r-glyph"><b>${P.esc(g.name)}</b><br>${g.desc}${g.bonus ? '<br>' + g.bonus : ''}</div>`;
+    const pd = pdata(), d = P.data();
+    const bi = pv().boards.indexOf(b);
+    const core = n.bonus ? P.calc.coreTotals(P.calc.collect(P.variant(), d).raw, P.build.cls) : null;
+    const pn = P.calc.paragonNode(b, bi, idx, d, core) || { stats: [], bonus: null, k: 1 };
+    const ic = n.sprite != null ? `<div class="pg-tip-ic r-${n.rarity}"><div class="pg-ic" style="background-position-x:-${n.sprite}em"></div></div>` : '';
+    const sub = { normal: 'Normal Node', magic: '<span class="d4-color-magic">Magic Node</span>', rare: '<span class="d4-color-rare">Rare Node</span>',
+      legendary: '<span class="d4-color-legendary">Legendary Node</span>', socket: 'Glyph Socket', start: 'Starting Node' }[n.rarity];
+    let html = `<div class="gtip sktip pgtip pg-${n.rarity}">${ic}`;
+    if (sub) html += `<div class="sk-center pg-sub">${sub}</div>`;
+    if (['rare', 'legendary', 'gate'].includes(n.rarity) || !sub) html += `<div class="sk-title">${P.esc(n.rarity === 'gate' ? 'Board Attachment Gate' : n.name)}</div>`;
+    html += '<div class="gtip-sep"></div>';
+    const bo = pn.bonus;
+    if (pn.stats.length) {
+      html += '<ul class="pg-stats">' + pn.stats.map((st, j) => {
+        // dòng được cộng Bonus = dòng có cùng text gốc với bonus
+        const isBonus = bo && bo.met && (n.stats[j] || {}).text === n.bonus.text;
+        const text = isBonus ? P.calc.paragonNode(b, bi, idx, d).stats[j].text.replace(/[\d.]+/, (x) => { const v = parseFloat(x) * 2; return Number.isInteger(v) ? String(v) : v.toFixed(1); }) : st.text;
+        return `<li class="${st.amp || isBonus ? 'd4-color-green' : 'd4-color-white'}">${text}</li>`;
+      }).join('') + '</ul>';
     }
-    if (n.rarity === 'gate') html += '<div class="tt-hint">Gate đã cộng: click để gắn board mới</div>';
-    else html += '<div class="tt-hint">Click trái cộng · Click phải bỏ</div>';
+    if (n.desc) html += `<div class="sk-desc">${n.desc}</div>`;
+    // nguồn gốc số (data 3.3): giá trị gốc của node · × glyph khuếch đại · + Bonus khi đủ stat
+    if ((pn.k !== 1 || (bo && bo.met)) && (n.stats || []).length) {
+      const g = b.glyph && pd.glyphs[b.glyph];
+      const why = [`Gốc: ${n.stats.map((st) => P.plain(st.text)).join(' · ')}`];
+      if (pn.k !== 1) why.push(`× ${Math.round(pn.k * 1000) / 1000} (glyph ${P.esc(g ? g.name : '')} lv ${g && g.maxLevel || 150}: node ${n.rarity === 'rare' ? 'Rare' : 'Magic'} trong bán kính)`);
+      if (bo && bo.met) why.push('Đủ yêu cầu → dòng chính cộng thêm Bonus (×2)');
+      html += `<div class="pg-why">${why.join('<br>')}</div>`;
+    }
+    if (bo) {
+      html += `<div class="pg-bonus"><span class="d4-color-label">Bonus:</span> Another <span class="${bo.amp ? 'd4-color-green' : ''}">${P.plain(bo.text)}</span> if requirements met:</div>` +
+        `<ul class="pg-req"><li><span class="${bo.met ? 'd4-color-green' : 'd4-color-red'}">+${Math.round(bo.have || 0)}</span> / ${bo.need} ${P.esc(bo.attr || '')}</li></ul>`;
+    }
+    if (n.rarity === 'socket' && b.glyph && pd.glyphs[b.glyph]) {
+      const g = pd.glyphs[b.glyph];
+      html += `<div class="sk-header">${P.esc(g.name)} · Level ${g.maxLevel || 150}</div><div class="sk-desc">${g.desc}${g.bonus ? '<br>' + g.bonus : ''}</div>`;
+    }
+    // xem trước % sát thương: cộng ô này (chỉ ô này, chưa tính đường đi) / bỏ ô này
+    if (P.whatIfTip && bi >= 0 && !isStart(n) && n.rarity !== 'gate') {
+      const has = (b.alloc || []).includes(idx);
+      html += P.whatIfTip(has ? 'Nếu bỏ ô này' : 'Nếu cộng ô này', () => { const o = b.alloc; b.alloc = has ? o.filter((x) => x !== idx) : [...(o || []), idx]; return () => { b.alloc = o; }; });
+    }
+    html += `<div class="sk-foot">${n.rarity === 'gate' ? 'Gate đã cộng: click để gắn board mới' : n.rarity === 'socket' ? 'Click để chọn glyph · Click phải bỏ' : 'Click trái cộng · Click phải bỏ'}</div></div>`;
     return html;
   }
 
-  // ---------- render ----------
-  let pz = null;
+  // ---------- render (DOM như maxroll: .d4t-ParagonScroll > .d4t-boards > .d4t-ParagonBoard > .d4t-grid > .d4t-node) ----------
+  const EM = 64;                    // 1 ô = 64px (maxroll .d4t-grid font-size)
+  const ZMIN = 0.06, ZMAX = 2.5;    // giới hạn zoom (lăn chuột / nút + −)
+  const RCLS = { normal: 'd4t-r1', magic: 'd4t-r2', rare: 'd4t-r3', legendary: 'd4t-r4', start: 'd4t-start', gate: 'd4t-gate', socket: 'd4t-socket' };
+  const CORE = { Strength_Core: 'Str', Intelligence_Core: 'Int', Willpower_Core: 'Will', Dexterity_Core: 'Dex' };
+  // ô vừa cộng / vừa bỏ: loé xanh / đỏ rồi mờ dần (như maxroll .d4t-glow-green / .d4t-glow-red)
+  const prevAlloc = new Map();
+  // chỉ số chính glyph cần: "For every 5 Dexterity purchased within range" / "Requires 25 Dexterity"
+  const glyphAttr = (g) => { const m = g && (P.plain(g.desc).match(/For every \d+ (Strength|Intelligence|Willpower|Dexterity)/) || P.plain(g.req || '').match(/(Strength|Intelligence|Willpower|Dexterity)/)); return m ? m[1] + '_Core' : null; };
+  let view = null;                  // { x, y, s } — giữ qua các lần render
+  let fitView = null;
   let selectedBoard = 0;
 
-  P.paragon = { spent };
+  P.paragon = { spent, view: () => view && Object.assign({}, view) };
 
   P.renderParagon = function renderParagon(root) {
     const pd = pdata();
@@ -367,28 +413,20 @@
     ensureStart();
     const boards = pv().boards;
     const grid = buildGrid();
+    if (selectedBoard >= boards.length) selectedBoard = 0;
 
-    // Vùng glyph: các ô trong bán kính quanh socket có glyph
-    const glyphCells = new Set();
+    // ô đang sáng (đã cộng / start) theo toạ độ toàn cục → vẽ đường nối (edge) s / e như maxroll
+    const lit = new Set();
     boards.forEach((b, bi) => {
-      if (!b.glyph) return;
-      const g = pd.glyphs[b.glyph];
       const def = boardDef(b);
-      const sIdx = def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket');
-      if (sIdx < 0 || !g) return;
-      const [sy, sx] = globalRC(b, sIdx);
-      const R = g.radius || 3;
-      def.cells.forEach((k, idx) => {
-        if (!k) return;
-        const [y, x] = globalRC(b, idx);
-        if (Math.abs(y - sy) + Math.abs(x - sx) <= R) glyphCells.add(bi + ':' + idx);
-      });
+      if (!def) return;
+      def.cells.forEach((k, idx) => { if (k && ((b.alloc || []).includes(idx) || isStart(pd.nodes[k]))) { const [y, x] = globalRC(b, idx); lit.add(y + ',' + x); } });
     });
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    const layer = P.svg('g');
-    const groups = new Map(); // board → <g> (để animate khi xoay)
+    const boardEls = new Map();
     const draw = pending ? [...boards, pending] : boards;
+    const inner = h('div.d4t-boards');
     draw.forEach((b, bi) => {
       const def = boardDef(b);
       if (!def) return;
@@ -396,62 +434,148 @@
       const isPending = b === pending;
       minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
       maxX = Math.max(maxX, b.x + W); maxY = Math.max(maxY, b.y + W);
-      const bg = P.svg('g', { class: 'pb' + (isPending ? ' pending' : '') });
-      groups.set(b, bg);
-      layer.append(bg);
-      bg.append(P.svg('rect', {
-        class: 'pb-bg' + (bi === selectedBoard ? ' sel' : ''), x: b.x * CELL, y: b.y * CELL, width: W * CELL, height: W * CELL, rx: 4,
-        onclick: () => { selectedBoard = bi; P.changed('paragon-select'); },
-      }));
-      bg.append(P.svg('image', { class: 'pb-img', href: 'assets/ui/board-bg.webp', x: b.x * CELL, y: b.y * CELL, width: W * CELL, height: W * CELL, preserveAspectRatio: 'none' }));
-      bg.append(P.svg('text', { class: 'pb-name', x: b.x * CELL + 10, y: b.y * CELL + 20 }, def.name + (b.glyph && pd.glyphs[b.glyph] ? ' — ' + pd.glyphs[b.glyph].name : '')));
       const alloc = new Set(b.alloc || []);
+      const gkey = bi + ':' + b.id, prev = isPending ? null : prevAlloc.get(gkey);
+      if (!isPending) prevAlloc.set(gkey, new Set(alloc));
+      const glowOf = (idx) => (!prev ? '' : alloc.has(idx) && !prev.has(idx) ? '.d4t-glow.d4t-glow-green' : !alloc.has(idx) && prev.has(idx) ? '.d4t-glow.d4t-glow-red' : '');
+      const gridEl = h('div.d4t-grid', { style: { width: W + 'em', height: W + 'em' } });
+      const sIdx = def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket');
+      const glyph = b.glyph && pd.glyphs[b.glyph];
+      // bán kính glyph: mọi ô trong bán kính quanh socket (khoảng cách Manhattan, như calc), viền đỏ ở mép vùng
+      if (glyph && sIdx >= 0) {
+        const R = glyph.radius || 3;
+        const [sr, sc] = rotRC(Math.floor(sIdx / W), sIdx % W, b.rot || 0, W);
+        const inR = (r, c) => r >= 0 && c >= 0 && r < W && c < W && Math.abs(r - sr) + Math.abs(c - sc) <= R;
+        for (let r = 0; r < W; r++) for (let c = 0; c < W; c++) {
+          if (!inR(r, c)) continue;
+          const e = [!inR(r - 1, c) && 'd4t-edge-top', !inR(r + 1, c) && 'd4t-edge-bottom', !inR(r, c - 1) && 'd4t-edge-left', !inR(r, c + 1) && 'd4t-edge-right'].filter(Boolean);
+          gridEl.append(h('div.d4t-glyph-radius' + e.map((x) => '.' + x).join(''), { style: { left: c + 'em', top: r + 'em' } }));
+        }
+      }
       def.cells.forEach((key, idx) => {
         if (!key) return;
         const n = pd.nodes[key];
         if (!n) return;
-        const [y, x] = globalRC(b, idx);
+        const [r, c] = rotRC(Math.floor(idx / W), idx % W, b.rot || 0, W);
+        const [gy, gx] = [b.y + r, b.x + c];
         const on = alloc.has(idx) || isStart(n);
-        const avail = !on && !isPending && hasAllocNeighbor(bi, idx, grid);
-        const big = n.rarity === 'legendary' || n.rarity === 'socket' || n.rarity === 'start';
-        const pad = big ? 2 : n.rarity === 'normal' ? 7 : 5;
-        const cls = ['pn', 'r-' + n.rarity, on ? 'on' : '', avail ? 'avail' : '', glyphCells.has(bi + ':' + idx) ? 'in-glyph' : ''].join(' ');
-        // icon: socket có glyph → icon glyph; node khác → icon mask của node
-        const glyphIcon = n.rarity === 'socket' && b.glyph && pd.glyphs[b.glyph] ? pd.glyphs[b.glyph].icon : null;
-        const ic = glyphIcon || (n.rarity !== 'gate' && n.rarity !== 'start' ? n.icon : null);
-        const ip = glyphIcon ? pad : pad + (n.rarity === 'normal' ? 1 : 2);
-        const g = P.svg('g', { class: cls },
-          P.svg('rect', { x: x * CELL + pad, y: y * CELL + pad, width: CELL - pad * 2, height: CELL - pad * 2, rx: n.rarity === 'socket' ? CELL : 3 }),
-          P.hasIcon(ic) ? P.svg('image', { class: glyphIcon ? 'pn-glyph' : 'pn-ic', href: P.iconUrl(ic), x: x * CELL + ip, y: y * CELL + ip, width: CELL - ip * 2, height: CELL - ip * 2 }) : null);
-        if (!isPending) {
-          g.addEventListener('click', () => { selectedBoard = bi; clickCell(bi, idx, grid); });
-          g.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx); });
+        const kids = [h('div.d4t-frame')];
+        if (n.rarity === 'socket') kids.push(glyph && P.hasIcon(glyph.icon) ? h('div.d4t-glyph', { style: { backgroundImage: `url(${P.iconUrl(glyph.icon)})` } }) : h('div.d4t-empty-socket'));
+        else if (n.sprite != null) kids.push(h('div.d4t-icon', { style: { backgroundPositionX: -n.sprite + 'em' } }));
+        if (on && lit.has((gy + 1) + ',' + gx)) kids.push(h('div.d4t-edge.d4t-s'));
+        if (on && lit.has(gy + ',' + (gx + 1))) kids.push(h('div.d4t-edge.d4t-e'));
+        const el = h('div.d4t-node.' + (RCLS[n.rarity] || 'd4t-r1') + (on ? '.d4t-active' : '') + glowOf(idx), { style: { left: c + 'em', top: r + 'em' }, 'data-idx': idx }, kids);
+        if (n.rarity === 'socket' && glyph && !isPending) {
+          // hover socket đã gắn glyph → sáng các ô trong bán kính có chỉ số chính glyph cần
+          el.addEventListener('mouseenter', () => markAttr(glyphAttr(glyph)));
+          el.addEventListener('mouseleave', () => markAttr(null));
         }
-        P.tip(g, () => cellTooltip(b, idx));
-        bg.append(g);
+        if (!isPending) {
+          el.addEventListener('click', () => { if (dragged) return; selectedBoard = bi; clickCell(bi, idx, grid); });
+          el.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx); });
+        }
+        P.tip(el, () => cellTooltip(b, idx));
+        gridEl.append(el);
       });
-      // board chờ gắn: nút ⟲ ⟳ ✓ ✕ giữa board (như maxroll)
+      // nhãn trái: số thứ tự · tên board / glyph (như maxroll .d4t-labels, phóng ×2 cho dễ đọc khi thu nhỏ)
+      const labels = h('div.d4t-labels',
+        h('div.d4t-index', { title: 'Chọn board', onclick: () => { selectedBoard = bi; P.changed('paragon-select'); } }, isPending ? '+' : String(bi + 1)),
+        h('div.d4t-name', def.name),
+        glyph ? h('div', '/') : null,
+        glyph ? h('div.d4t-glyph-name.d4-color-legendary', glyph.name) : null);
+      // nhãn phải: tổng chỉ số chính của board + nút xoay / glyph / xoá
+      // như maxroll: tổng Str / Int / Will / Dex của các ô ĐÃ CỘNG trong bán kính glyph (chưa gắn glyph: bán kính 5),
+      // đã khuếch đại; số đủ ngưỡng (main stat ≥ 40, còn lại ≥ 25) mới tô màu. Hover 1 chỉ số → sáng các ô có chỉ số đó
+      const R0 = glyph ? glyph.radius || 3 : 5;
+      const sr0 = sIdx >= 0 ? Math.floor(sIdx / W) : -1, sc0 = sIdx >= 0 ? sIdx % W : -1;
+      const inRad = (idx) => sIdx >= 0 && Math.abs(Math.floor(idx / W) - sr0) + Math.abs((idx % W) - sc0) <= R0;
+      const sum = {};
+      alloc.forEach((idx) => {
+        if (!inRad(idx)) return;
+        const pn = !isPending && P.calc.paragonNode ? P.calc.paragonNode(b, bi, idx, P.data()) : null;
+        ((pn && pn.stats) || (nodeAt(def, idx) || {}).stats || []).forEach((st) => { if (CORE[st.attr]) sum[st.attr] = (sum[st.attr] || 0) + (+st.value || 0); });
+      });
+      const mainAttr = (P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'] || 'Dexterity') + '_Core';
+      const marked = [];
+      const markAttr = (attr) => {
+        marked.splice(0).forEach((el) => el.classList.remove('d4t-search'));
+        if (!attr) return;
+        gridEl.querySelectorAll('.d4t-node[data-idx]').forEach((el) => {
+          const idx = +el.dataset.idx, n = nodeAt(def, idx);
+          if (inRad(idx) && n && (n.stats || []).some((st) => st.attr === attr)) { el.classList.add('d4t-search'); marked.push(el); }
+        });
+      };
+      const btn = (label, title, fn) => h('div.d4t-button', { title, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
+      const right = h('div.d4t-right-labels',
+        h('div.d4t-stats', Object.entries(CORE).map(([a, l]) => {
+          const val = Math.round(sum[a] || 0);
+          return h('span.d4t-stat', { 'data-attr': a, onmouseenter: () => markAttr(a), onmouseleave: () => markAttr(null) }, l + ': ', h('span' + (val >= (a === mainAttr ? 40 : 25) ? '.d4-color-number' : ''), val), ' ');
+        })),
+        isPending ? null : h('div.d4t-buttons',
+          bi > 0 ? btn('⟲', 'Xoay ngược 90°', () => rotateBoard(bi, -1)) : null,
+          bi > 0 ? btn('⟳', 'Xoay thuận 90°', () => rotateBoard(bi, 1)) : null,
+          btn('◈', 'Glyph', () => pickGlyph(bi)),
+          bi > 0 ? btn('✕', 'Xoá board (và board con)', () => { if (confirm('Xoá board ' + def.name + '?')) removeBoard(bi); }) : null));
+      const boardEl = h('div.d4t-ParagonBoard' + (isPending ? '.d4t-pending' : '') + (bi === selectedBoard && !isPending ? '.d4t-selected' : ''),
+        { style: { left: b.x * EM + 'px', top: b.y * EM + 'px' } }, labels, right, gridEl);
+      // board chờ gắn: nút ⟲ ⟳ ✓ ✕ giữa board
       if (isPending) {
-        const cx = (b.x + W / 2) * CELL, cy = (b.y + W / 2) * CELL;
-        const btn = (dx, label, cls, fn, title) => {
-          const g = P.svg('g', { class: 'pb-btn ' + cls, transform: `translate(${cx + dx},${cy})` },
-            P.svg('circle', { r: 34 }), P.svg('text', { 'text-anchor': 'middle', dy: '.35em' }, label));
-          g.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
-          P.tip(g, () => `<div class="tt-sub">${title}</div>`);
-          return g;
-        };
-        layer.append(P.svg('g', { class: 'pb-ctl' },
-          btn(-130, '⟲', '', () => { if (turn(pending, -1)) P.changed('paragon'); }, 'Xoay ngược chiều kim đồng hồ'),
-          btn(-44, '⟳', '', () => { if (turn(pending, 1)) P.changed('paragon'); }, 'Xoay thuận chiều kim đồng hồ'),
-          btn(44, '✓', 'ok', confirmPending, 'Gắn board'),
-          btn(130, '✕', 'no', cancelPending, 'Huỷ')));
+        const pbtn = (label, cls, title, fn) => h('button.pb-btn' + cls, { title, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
+        boardEl.append(h('div.pb-ctl',
+          pbtn('⟲', '', 'Xoay ngược chiều kim đồng hồ', () => { if (turn(pending, -1)) P.changed('paragon'); }),
+          pbtn('⟳', '', 'Xoay thuận chiều kim đồng hồ', () => { if (turn(pending, 1)) P.changed('paragon'); }),
+          pbtn('✓', '.ok', 'Gắn board', confirmPending),
+          pbtn('✕', '.no', 'Huỷ', cancelPending)));
       }
+      boardEls.set(b, boardEl);
+      inner.append(boardEl);
+      // loé rồi tắt: bỏ class glow sau khi trình duyệt đã vẽ → box-shadow mờ dần theo transition
+      if (boardEl.querySelector('.d4t-glow')) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => boardEl.querySelectorAll('.d4t-glow').forEach((el) => el.classList.remove('d4t-glow', 'd4t-glow-green', 'd4t-glow-red')), 120)));
     });
 
-    const svg = P.svg('svg', { class: 'pg-svg' }, layer);
-    const vb = { x: minX * CELL - 60, y: minY * CELL - 60, w: (maxX - minX) * CELL + 120, h: (maxY - minY) * CELL + 120 };
+    // ---- pan / zoom (kéo để di chuyển, lăn chuột để zoom quanh con trỏ) ----
+    const scroll = h('div.d4t-ParagonScroll', inner);
+    const apply = () => { inner.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`; inner.style.setProperty('--scale', view.s); };
+    const fit = () => {
+      const r = scroll.getBoundingClientRect();
+      if (!r.width) return;
+      const bw = (maxX - minX) * EM, bh = (maxY - minY) * EM;
+      const s = Math.max(ZMIN, Math.min(ZMAX, Math.min(r.width / bw, r.height / bh) * 0.92));
+      view = { s, x: (r.width - bw * s) / 2 - minX * EM * s, y: (r.height - bh * s) / 2 - minY * EM * s };
+      apply();
+    };
+    fitView = fit;
+    const zoomAt = (f, cx, cy) => {
+      const ns = Math.max(ZMIN, Math.min(ZMAX, view.s * f));
+      const k = ns / view.s;
+      view.x = cx - (cx - view.x) * k;
+      view.y = cy - (cy - view.y) * k;
+      view.s = ns;
+      apply();
+    };
+    let dragged = false;
+    scroll.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = scroll.getBoundingClientRect();
+      zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    scroll.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.button !== 1) return;
+      const sx = e.clientX, sy = e.clientY, ox = view.x, oy = view.y;
+      dragged = false;
+      const move = (ev) => {
+        if (!dragged && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 5) return;
+        dragged = true;
+        view.x = ox + ev.clientX - sx;
+        view.y = oy + ev.clientY - sy;
+        apply();
+      };
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); setTimeout(() => { dragged = false; }, 0); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+    const center = () => { const r = scroll.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
 
-    if (selectedBoard >= boards.length) selectedBoard = 0;
     const side = h('div.pg-side',
       pending ? h('div.panel.pb-pending',
         h('h4', 'Gắn board: ' + boardDef(pending).name),
@@ -464,7 +588,7 @@
       h('div.panel',
         h('h4', 'Điểm paragon'),
         h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } })),
-        h('div.muted.sm', 'Click ô kề ô đã cộng để cộng điểm. Cộng tới gate ở mép board rồi click gate để gắn board mới.')),
+        h('div.muted.sm', 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới.')),
       h('div.panel',
         h('h4', 'Board'),
         boards.map((b, bi) => {
@@ -472,7 +596,7 @@
           const g = b.glyph && pd.glyphs[b.glyph];
           return h('div.pb-row' + (bi === selectedBoard ? '.sel' : ''), { onclick: () => { selectedBoard = bi; P.changed('paragon-select'); } },
             h('div.pb-row-main',
-              h('b', def ? def.name : b.id),
+              h('b', (bi + 1) + '. ' + (def ? def.name : b.id)),
               h('div.muted.sm', (b.alloc || []).length + ' điểm' + (g ? ' · ' + g.name : ''))),
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay ngược 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, -1); } }, '⟲') : null,
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay thuận 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, 1); } }, '⟳') : null,
@@ -486,34 +610,32 @@
         })()
         : null);
 
-    const prev = pz && pz.get();
     const max = pv().max || DEFAULT_MAX;
     root.replaceChildren(
       h('div.sec-sub',
         h('span', 'Points: ', h('span.num-box.orange', spent())),
         h('span', 'Remaining: ', h('span.num-box' + (spent() >= max ? '.red' : ''), max - spent())),
-        h('span.muted.sm', boards.length + ' board'),
         h('span.grow'),
-        h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ paragon?')) { pv().boards = []; P.changed('paragon'); } } }, 'Reset')),
+        h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ paragon?')) { pv().boards = []; view = null; P.changed('paragon'); } } }, 'Reset')),
       h('div.pg-layout',
-        h('div.tree-wrap', svg,
+        h('div.tree-wrap.pg-wrap', scroll,
           h('div.zoom-ctl',
-            h('button.btn', { title: 'Phóng to', onclick: () => pz.zoom(1 / 1.3) }, '+'),
-            h('button.btn', { title: 'Thu nhỏ', onclick: () => pz.zoom(1.3) }, '−'),
-            h('button.btn', { title: 'Vừa khung', onclick: () => pz.reset() }, '⤢'))),
+            h('button.btn', { title: 'Phóng to', onclick: () => zoomAt(1.3, ...center()) }, '+'),
+            h('button.btn', { title: 'Thu nhỏ', onclick: () => zoomAt(1 / 1.3, ...center()) }, '−'),
+            h('button.btn', { title: 'Vừa khung', onclick: fit }, '⤢')),
+          h('button.pg-used', { type: 'button', title: 'Danh sách board ở cột bên phải' }, 'Boards Used', h('span.pg-used-n', boards.length))),
         side));
-    pz = P.panZoom(svg, vb, { minW: 300, maxW: vb.w * 4 });
-    if (prev && prev.w && boards.length && !refit) pz.reset(prev);
+    if (view && !refit) apply(); else requestAnimationFrame(fit);
     refit = false;
     // hoạt ảnh xoay: vẽ ở vị trí mới, bắt đầu từ vị trí + góc cũ rồi chuyển về 0
-    if (anim && groups.get(anim.b)) {
-      const g = groups.get(anim.b);
+    if (anim && boardEls.get(anim.b)) {
+      const el = boardEls.get(anim.b);
       const [nx, ny] = boardCenter(anim.b);
-      g.style.transformOrigin = `${nx}px ${ny}px`;
-      g.style.transition = 'none';
-      g.style.transform = `translate(${anim.cx - nx}px, ${anim.cy - ny}px) rotate(${-90 * anim.step}deg)`;
-      g.getBoundingClientRect();
-      requestAnimationFrame(() => { g.style.transition = 'transform .28s cubic-bezier(.2,.7,.2,1)'; g.style.transform = 'none'; });
+      el.style.transformOrigin = `${nx - anim.b.x * EM}px ${ny - anim.b.y * EM}px`;
+      el.style.transition = 'none';
+      el.style.transform = `translate(${anim.cx - nx}px, ${anim.cy - ny}px) rotate(${-90 * anim.step}deg)`;
+      el.getBoundingClientRect();
+      requestAnimationFrame(() => { el.style.transition = 'transform .28s cubic-bezier(.2,.7,.2,1)'; el.style.transform = 'none'; });
     }
     anim = null;
   };

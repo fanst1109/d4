@@ -9,6 +9,8 @@
     { id: 'gear', title: 'Equipment', render: (el) => P.renderGear(el) },
     { id: 'skills', title: 'Skills', render: (el) => P.renderSkillTree(el) },
     { id: 'paragon', title: 'Paragon', render: (el) => P.renderParagon(el) },
+    // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
+    { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
   ];
   const TABS = ['gear', 'skills', 'paragon'];          // chung 1 card, chọn bằng tab
   const TAB_KEY = 'd4planner.tab';
@@ -16,11 +18,11 @@
   const visible = (id) => !TABS.includes(id) || id === tab;
   // loại thay đổi → section cần vẽ lại (side = sidebar stats)
   const AFFECTS = {
-    gear: ['gear', 'side'],
-    skills: ['skills', 'gear', 'side'],
-    paragon: ['paragon', 'side'],
+    gear: ['gear', 'side', 'dmg'],
+    skills: ['skills', 'gear', 'side', 'dmg'],
+    paragon: ['paragon', 'side', 'dmg'],
     'paragon-select': ['paragon'],
-    stats: ['side'],
+    stats: ['side', 'dmg'],
   };
   const bodies = {};   // id section → element body
   let sideEl = null;
@@ -45,6 +47,21 @@
         h('button.btn.primary.sm', { onclick: share }, '🔗 Share')));
   }
 
+  // Data: nhiều version (data/versions.js) → chọn được; đổi version = lưu build + tải lại trang với data mới
+  function dataPicker(data) {
+    const list = P.dataVersions();
+    const cur = data ? data.meta.gameVersion : window.D4DATA_VERSION;
+    const label = (x) => x.id + (x.season ? ' · Season ' + x.season : '');
+    if (list.length < 2) return h('span.cb-val', { title: list[0] ? label(list[0]) : '' }, cur || '—');
+    return h('select.input.sm.cb-data', {
+      title: 'Version data game',
+      onchange: (e) => {
+        if (!confirm('Đổi sang data ' + e.target.value + '? Build hiện tại được lưu rồi mở lại với data mới (dòng / aspect không còn trong bản mới sẽ bị bỏ).')) { e.target.value = cur; return; }
+        P.setDataVersion(e.target.value);
+      },
+    }, list.map((x) => h('option', { value: x.id, selected: x.id === cur }, label(x))));
+  }
+
   function classBar() {
     const b = P.build;
     const data = P.data();
@@ -65,7 +82,7 @@
           onchange: (e) => { P.variant().level = Math.max(1, Math.min(P.MAX_LEVEL, parseInt(e.target.value, 10) || P.MAX_LEVEL)); P.changed('all'); },
         })),
       h('span.cb-sep'),
-      h('div.cb-item', h('span.cb-label', 'Data'), h('span.cb-val', data ? data.meta.gameVersion : '—'), h('span.badge-live', 'LIVE')),
+      h('div.cb-item', h('span.cb-label', 'Data'), dataPicker(data), h('span.badge-live', 'LIVE')),
       h('span.grow'),
       h('button.btn.link', { onclick: myBuilds }, '◎ Build của tôi'),
       h('button.btn.link', { onclick: () => { if (confirm('Tạo build trống mới? (build hiện tại vẫn còn nếu đã lưu)')) { P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } } }, '＋ Build mới'));
@@ -117,17 +134,17 @@
         href: '#sec-' + s.id,
         onclick: (e) => { e.preventDefault(); if (TABS.includes(s.id)) setTab(s.id); P.$(TABS.includes(s.id) ? '#sec-build' : '#sec-' + s.id).scrollIntoView({ behavior: 'smooth', block: 'start' }); },
       }, h('span', String(i + 1).padStart(2, '0')), s.title))));
-    const profile = h('div.card',
-      h('div.side-head', '◎ Profile'),
+    // Profile: dock nổi (sticky đáy cột phải) như maxroll ._Dock — luôn thấy nút Lưu dù cuộn tới đâu
+    const profile = h('div.card.dock',
+      h('div.side-head', '◎ Profile', h('span.dock-name', { title: 'Build đang mở' }, P.build.name || '')),
       h('div.side-actions',
-        h('button.btn.sm', { onclick: myBuilds }, 'Build của tôi'),
-        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); renderAll(); } }, 'Lưu bản mới')),
+        h('button.btn.primary', { onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); renderAll(); } }, '💾 Lưu build'),
+        h('button.btn.sm', { onclick: myBuilds }, 'Build của tôi')),
       h('div.side-actions', { style: { paddingTop: 0 } },
-        h('button.btn.primary', { onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); renderAll(); } }, '💾 Lưu build')),
-      h('div.side-actions', { style: { paddingTop: 0 } },
-        h('button.btn.sm', { onclick: () => P.store.exportFile() }, '⬇ Export JSON'),
-        h('button.btn.sm', { onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import JSON')));
-    return [toc, P.calcCard(), P.sideStats(), profile];
+        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); renderAll(); } }, 'Lưu bản mới'),
+        h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
+        h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
+    return [h('div.side-scroll', toc, P.calcCard(), P.sideStats()), profile];
   }
 
   // ---------- dialog ----------
@@ -174,7 +191,7 @@
       if (!P.data()) {
         app.replaceChildren(h('div.page', classBar(), h('div.panel.notice.big',
           h('b', 'Chưa có data cho class "' + P.build.cls + '".'),
-          h('p', 'Chạy ', h('code', 'go run tools/build-data.go'), ' ở thư mục gốc repo để sinh ', h('code', 'data/' + P.build.cls + '.js'), '.'))));
+          h('p', 'Chạy ', h('code', 'go run tools/build-data.go'), ' ở thư mục gốc repo để sinh ', h('code', 'data/' + (window.D4DATA_VERSION || '<version>') + '/' + P.build.cls + '.js'), '.'))));
         return;
       }
       sideEl = h('aside.side-col', sidebar());
@@ -185,6 +202,8 @@
           h('main.main-col', tabCard(), SECTIONS.filter((s) => !TABS.includes(s.id)).map(section)),
           sideEl)));
       window.scrollTo(0, y);
+      fitSide();
+      if (P.dmgNow) P._lastDmg = P.dmgNow(); // mốc so sánh % sát thương (mở / đổi build)
     } finally {
       rendering = false;
     }
@@ -195,7 +214,14 @@
     if (!list || !sideEl) return renderAll();
     P.hideTip();
     list.forEach((id) => {
-      if (id === 'side') { sideEl.replaceChildren(...sidebar()); return; }
+      if (id === 'side') {
+        // giữ vị trí cuộn của cột phải (Contents / Calculations / Stats) khi vẽ lại — không nhảy lên đầu
+        const SCROLL = ['.side-scroll', '.st-list', '.calc-side'];
+        const keep = SCROLL.map((q) => { const el = sideEl.querySelector(q); return el ? el.scrollTop : 0; });
+        sideEl.replaceChildren(...sidebar());
+        SCROLL.forEach((q, i) => { const el = sideEl.querySelector(q); if (el && keep[i]) el.scrollTop = keep[i]; });
+        return;
+      }
       const sec = SECTIONS.find((s) => s.id === id);
       if (sec && bodies[id] && visible(id)) sec.render(bodies[id]);
     });
@@ -208,7 +234,34 @@
     saveTimer = setTimeout(() => { P.store.autosave(); P.store.syncHash(); }, 300);
   }
 
-  P.on('change', (what) => { renderPart(what); scheduleSave(); });
+  // % sát thương thay đổi sau mỗi lần sửa (mọi nguồn) — so với lần trước
+  const trackDmg = (what) => {
+    if (what === 'paragon-select' || !P.dmgNow || !P.data()) return;
+    const last = P._lastDmg, now = P.dmgNow();
+    if (last) P.showDmgChange(what, last, now);
+    P._lastDmg = now;
+  };
+  P.on('change', (what) => { trackDmg(what); renderPart(what); scheduleSave(); fitSide(); });
+
+  // Cột phải (như maxroll đo --sb-dock-h): phần trên (Contents / Calculations / Stats) chỉ cao tới chỗ còn trống
+  // phía trên Profile dock → dock dính đáy không bao giờ đè lên Stats. Đo lại khi cuộn / đổi cỡ / render.
+  let fitRaf = 0;
+  function fitSide() {
+    cancelAnimationFrame(fitRaf);
+    fitRaf = requestAnimationFrame(() => {
+      const sc = sideEl && sideEl.querySelector('.side-scroll'), dock = sideEl && sideEl.querySelector('.dock');
+      if (!sc || !dock) return;
+      if (matchMedia('(max-width: 1100px)').matches) { sc.style.maxHeight = ''; return; }
+      const GAP = 12;
+      const r = sideEl.getBoundingClientRect();
+      const top = Math.max(GAP, r.top);
+      // dock dính đáy màn hình, nhưng cuộn tới cuối trang thì bị đáy cột phải đẩy lên → lấy đáy nào cao hơn
+      const dockBottom = Math.min(innerHeight - GAP, r.bottom);
+      sc.style.maxHeight = Math.max(160, dockBottom - dock.offsetHeight - GAP - top) + 'px';
+    });
+  }
+  window.addEventListener('scroll', fitSide, { passive: true });
+  window.addEventListener('resize', fitSide);
 
   P.app = { render: renderAll, setTab, scrollTo: (id) => { if (TABS.includes(id)) setTab(id); const el = P.$(TABS.includes(id) ? '#sec-build' : '#sec-' + id); if (el) el.scrollIntoView({ block: 'start' }); } };
 
@@ -217,6 +270,8 @@
     const saved = P.store.loadAutosave(); // set currentId của build đang mở
     // Link khác build đang mở → coi là build mới chưa lưu
     if (fromHash && JSON.stringify(fromHash) !== JSON.stringify(saved)) P.store.currentId = null;
+    // build dùng version data khác bản đang nạp → tải lại với version của build (link share của season cũ)
+    if (P.ensureDataVersion(fromHash || saved)) return;
     try {
       P.setBuild(fromHash || saved || P.newBuild('rogue'));
     } catch (e) {

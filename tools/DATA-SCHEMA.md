@@ -1,4 +1,4 @@
-# Schema data — `data/<class>.js`
+# Schema data — `data/<version>/<class>.js`
 
 File sinh tự động bởi `go run tools/build-data.go` từ datamine
 [DiabloTools/d4data](https://github.com/DiabloTools/d4data). **Không sửa tay.**
@@ -128,7 +128,13 @@ Quy ước chung:
 - Paragon stat `value: null` khi không tính được. **Mọi node magic/rare và glyph rare dùng hàm
   `ParagonPowerBudgetMultiplier*()` — hằng số nằm trong code game, không có trong datamine → hiện `?`.**
   Khi biết giá trị: điền vào map `builtinConst` đầu `tools/build-data.go` rồi chạy lại. Node normal (+5 stat), legendary, rare minor stat (+10) có số đầy đủ.
-- Glyph: `radius` = 4 (giả định ở level max), giá trị tính ở level 100; `req` từ threshold của affix power.
+- Glyph: giá trị tính ở level 150 (maxroll `glyphMaxLevel`); `req` từ threshold của affix power.
+  Số trong `desc` nhân hệ số hiển thị `unk_12a5abd` (100 = %, 500 = "For every 5 …").
+- `paragon.glyphs[].amp: [{ rarity: "normal"|"magic"|"rare", value }]` (affix `eBonusOperation` 1 = NodeAmplification):
+  node đúng độ hiếm trong bán kính có mọi chỉ số × (1 + value). Vd Efficacy: rare 3.975 (= 0.001 × (250 + 25 × 149)).
+- Node Rare: dòng ở `ptBonusAttributeIndices` nằm trong `stats` (dòng chính) VÀ là `bonus.text` (cộng thêm 1 lần khi đủ yêu cầu).
+- `aspects[].desc`, `uniques[].desc`: số bị làm tròn khi hiển thị kèm giá trị gốc
+  `<span class="rv" data-v="9.75">9.8</span>` (chỉ khi lệch ≥ 0.01). JS tính bằng giá trị gốc (`P.calc.rawVals`).
 - Aspect `slots` suy ra từ item label; có thể chứa `Offhand` (Rogue bỏ qua). Trùng tên giữa bản cũ/mới → giữ bản mới.
 - Affix: gồm affix rơi đồ thường + affix tempering (`tags: ["tempered"]`, chỉ tier cao nhất); `tags` có thể có `"greater"`.
   Affix có nhiều attribute → `text` nối bằng `<br>`.
@@ -184,3 +190,26 @@ Slot ID chuẩn dùng trong UI và build:
   - Giáp / vũ khí: pool là affix seal `Talisman_SealAffix_Set_<Class>_*` có field `hslots` (slot được roll, suy từ itemLabels: 14 giáp, 0 / 8 vũ khí) và `set` (từ `arEnableCondition` `X2_Talisman_Set_<Class>_NN_Equipped`). Dòng chỉ có tác dụng khi bộ `set` có ≥ 2 món (charm + Set count); dòng seal "Set" trên Horadric Seal cũng theo điều kiện này.
 - `skillTree.paths[i]`: góc bo của `connections[i]`, lấy từ `arCustomPathPositions`. Mảng rỗng nghĩa là đường thẳng.
 - `skillTree.roots`: các nhánh xếp theo level (Basic, Core, Agility, Subterfuge, Imbuements, Ultimate), mỗi nhánh có icon tag lấy từ maxroll `skillTags`.
+
+## Bổ sung (2026-12-31, tách data theo version)
+
+- File: `data/<gameVersion>/<class>.js` + `data/<gameVersion>/version.json` (`{ id, season, generatedAt, classes }`).
+  `data/versions.js`: `window.D4VERSIONS = { default, list: [version.json…] }` (mới nhất đứng đầu). `js/loader.js` đọc file này.
+- `meta.season: number` (**thêm**): số season (bảng `seasonOf` trong build-data hoặc `-season N`).
+- `skills[id].rk`, `skills[id].mods[].rk` (**thêm**): `{ "<i>": number[50] }`, số thứ i trong phần text của `desc`
+  (bỏ thẻ HTML) → giá trị ở rank 1..50. Chỉ ghi số có đổi theo rank. JS: `P.calc.rankText(desc, rk, rank)`.
+- `affixes[id].gscale` (**thêm**, nay cả affix / temper / transfig): công thức có `GetTotalAffixBonus()` →
+  `Round(gốc × (1 + Greater + Quality% + Masterwork))` rồi mới × hệ số slot (vd +Skill trên Amulet Q25: Round(2 × 1.25) = 3).
+
+## Bổ sung (2026-12-31, Torment / Amulet 2 aspect)
+
+- `torment` (**thêm**, top-level): `[{ level, name, tier, armor, res, hp, damage }]`, Torment I..XII.
+  `tier` = bậc độ khó lấy từ chuỗi `WT<n>_Unlock` ("Conquer The Pit of the Artificer Tier N") của StringList `DifficultyLevels`;
+  `armor` / `res` / `hp` / `damage` = `flPlayerIdealArmorModifier` / `flPlayerIdealResistanceModifier` / `flMonsterHPScalar` /
+  `flMonsterDamageScalar` của dòng đó trong `GameBalance/DifficultyTiers`. JS: `P.calc.tormentOf(ctx, data)` (FORMULA §5).
+  `armor` / `res` chỉ là hệ số Ideal (chỉnh damage quái); Season 16 không trừ Armor / kháng của nhân vật.
+- `meta.defense` (**thêm**): `{ level: 70, armorScalar, armorDamping, resScalar, resDamping }` từ `GameBalance/LevelScaling`
+  (flArmorDamageReductionScalar, nArmorDampingFactor, flResistanceDamageReductionScalar, nResistanceDampingFactor).
+  DR = scalar × (1 − 1 / (1 + giá trị / damping)). JS: `P.calc.armorDR`, `P.calc.resDR` (FORMULA §5).
+- Build: gear có thêm `aspect2` = ô aspect thêm của Amulet (season ≥ 13, như maxroll `mP`: Legendary Amulet 2 aspect,
+  Unique Amulet 1). JS: `P.calc.extraAspectSlot(slot, data)`, `P.calc.aspectIds(slot, g, data)`.

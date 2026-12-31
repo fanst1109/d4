@@ -143,7 +143,9 @@ select.input { cursor: pointer; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
 .main-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.side-col { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.side-col { align-self: stretch; display: flex; flex-direction: column; gap: 12px; }
+/* phần trên cột phải dính đầu màn hình và tự cuộn; chừa chỗ cho Profile dock dính đáy */
+.side-scroll { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 24px - 136px); overflow: auto; }
 
 /* section header kiểu maxroll: EQUIPMENT | VARIANTS (1) [Variant 1] */
 .sec-head { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -191,6 +193,17 @@ select.input { cursor: pointer; }
 .eq-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .eq-spacer { height: 81px; }
 .eq-block { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 28px; }
+.eq-block + .eq-block { gap: 8px; margin-top: 24px; }
+/* Runes (maxroll .equipment_Equipment__runewords / __runeword / __rune) */
+.runewords { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.runeword { position: relative; display: flex; gap: 14px; }
+.runeword::before { content: ""; position: absolute; top: 27px; left: 28px; right: 28px; height: 2px; background-color: rgb(43, 44, 44); }
+.rune { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.rune-icon { position: relative; width: 56px; height: 56px; border: 1px solid rgb(43, 44, 44); border-radius: 8px; background-color: rgb(28, 28, 28);
+  background-position: center center; background-repeat: no-repeat; background-size: 44px auto; cursor: pointer; }
+.rune-name { color: rgb(218, 218, 218); font-size: 14px; font-weight: 600; line-height: 1; text-shadow: 0 0 3px #000; }
+.c-transfigured { color: #48ac95; }
+.slot-title.slot-aspect { font-size: 14px; }
 .eyebrow { color: var(--grey-1); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-align: center; }
 .eq-side { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 .eq-side-sec { padding: 16px 18px; border-bottom: 1px solid var(--line); }
@@ -565,7 +578,8 @@ details.src summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; }
-  .side-col { position: static; max-height: none; }
+  .side-col { align-self: auto; }
+  .side-scroll { position: static; max-height: none; }
   .eq-wrap { grid-template-columns: 1fr; }
   .eq-side { border-left: 0; border-top: 1px solid var(--line); }
   .pg-layout, .stats-layout { grid-template-columns: 1fr; }
@@ -698,6 +712,11 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4-color-number { color: #dba864; }
 .d4-color-lightgray { color: #9b9b9b; }
 .d4-color-green { color: #0f0; }
+.d4-color-magic { color: #7c7cfb; }
+.d4-color-rare { color: #ff0; }
+.d4-color-legendary { color: #ff8000; }
+.d4-color-red { color: #ba1916; }
+.d4-color-white { color: #e3e0d9; }
 .d4-color-resource { color: #ffff74; }
 .d4-color-set { color: #0f0; }
 
@@ -720,6 +739,9 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 
 /* ---- Stats (maxroll stats_Stats / stats_StatSection) ---- */
 .stats-card { display: flex; flex-direction: column; max-height: 640px; }
+.stats-card > .side-head { flex: 0 0 auto; } /* không để flex co header (46px → 26px, mất padding) */
+/* trong cột phải: card Stats co lại vừa chỗ trống phía trên Profile dock, chỉ .st-list cuộn (1 thanh cuộn) */
+.side-scroll > .stats-card { flex: 0 1 auto; min-height: 0; }
 .st-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 12px; font-size: 14px; }
 .st-version { display: flex; align-items: center; gap: 2px; height: 25px; padding: 1px 6px; color: var(--grey-1); }
 .st-version span:first-child { flex-grow: 1; }
@@ -775,3 +797,236 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .sk-children:before { content: ''; position: absolute; left: 5px; top: 0; bottom: 10px; border-left: 1px solid #444; }
 .sk-children > .sk-line > .sk-head:before { content: ''; position: absolute; left: -11px; top: calc(50% - 1px); width: 11px; border-top: 1px solid #444; }
 .set-flags label { break-inside: avoid; }
+
+/* ---- Tooltip skill (maxroll .d4t-GameTooltip.d4t-tip-skill) ---- */
+.gtip.sktip { font-size: 16px; margin-top: 2.6em; }
+.sktip .sk-frame { font-size: 5em; position: absolute; width: 1em; height: 1em; left: 50%; margin-left: -.5em; top: -.54em; z-index: 1;
+  background: url(../assets/ui/skill-frames.webp) 0 0 / 6em 2em; }
+.sktip .sk-frame .sk-ic { position: absolute; inset: .22em; background-size: 100%; }
+.sktip .sk-frame.passive { background-position: -2em 0; }
+.sktip .sk-frame.passive .sk-ic { inset: .19em; }
+.sktip .sk-frame.upgrade { background-position: -1em 0; }
+.sktip .sk-frame.upgrade .sk-ic { -webkit-mask: url(../assets/ui/skill-frames.webp) -3.22em -.22em / 6em 2em; mask: url(../assets/ui/skill-frames.webp) -3.22em -.22em / 6em 2em; }
+.sktip .sk-title { font-family: DiabloOldFenris, Exocet, serif; text-align: center; font-size: 1.2em; letter-spacing: .05em; color: #fff; margin: 1.6em 0 .42em; }
+.sktip .sk-header { background: url(../assets/ui/headers.webp) 0 0 / 100% auto; height: 1.78em; margin: .33em 0; font-family: DiabloOldFenris, Exocet, serif;
+  text-align: center; font-size: .9em; line-height: 1.67em; color: #fff; text-transform: uppercase; letter-spacing: .05em; }
+.sktip .sk-title + .sk-header { margin-top: -.2em; }
+.sktip .sk-center { text-align: center; color: #9b9b9b; }
+.sktip .sk-tags { text-align: center; }
+.sktip .sk-tag { display: inline-block; padding: .1em .4em; background: #4446; border: 1px solid #444a; margin: .3em .3em 0 0; color: #ffd; }
+.sktip .sk-tag.primary { background: #1516; border-color: #151a; }
+.sktip .sk-desc { color: var(--d4-tooltip); }
+.sktip ul.sk-mods li { color: var(--d4-tooltip); }
+.sktip ul.sk-src li:before { display: none; }
+.sktip ul.sk-src { padding-left: .2em; }
+.sktip .sk-foot { margin-top: .5em; font: 12px/1.4 var(--font, sans-serif); color: #8f877b; text-align: center; }
+.sktip .c-magic { color: #6969ff; }
+.sktip .c-blue { color: #6cb6ff; }
+.sktip .c-green { color: #0f0; }
+.sktip .c-grey { color: #9b9b9b; }
+
+/* ---- Profile dock (maxroll ._Dock: sticky, luôn thấy) ---- */
+.side-col > .dock { position: sticky; bottom: 12px; z-index: 3; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); margin-top: auto; }
+.dock .side-head { padding: 10px 14px; }
+.dock .dock-name { margin-left: auto; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--ink-2); }
+.dock .side-actions { padding: 8px 14px; }
+
+/* ---- Paragon (DOM như maxroll: .d4t-ParagonScroll / .d4t-ParagonBoard / .d4t-node, sprite tiles + icon) ---- */
+.pg-wrap { position: relative; }
+.d4t-ParagonScroll { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; cursor: grab;
+  background: url(../assets/ui/paragon-bg.webp) center / cover; }
+.d4t-ParagonScroll:active { cursor: grabbing; }
+.d4t-ParagonScroll .d4t-boards { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.d4t-ParagonBoard { position: absolute; }
+.d4t-ParagonBoard.d4t-pending { opacity: .72; }
+.d4t-ParagonBoard .d4t-grid { position: relative; font-size: 64px; width: 21em; height: 21em; background: url(../assets/ui/board-bg.webp) 0 0 / 100% 100%; box-shadow: inset 0 0 10px #f008; }
+.d4t-ParagonBoard.d4t-selected .d4t-grid { box-shadow: inset 0 0 10px #f008, 0 0 0 3px #ff800055; }
+.d4t-ParagonBoard .d4t-node { position: absolute; width: 1em; height: 1em; background: url(../assets/ui/paragon-tiles.webp) 0 0; cursor: pointer; transition: box-shadow .8s ease-out; }
+/* như maxroll: ô vừa cộng loé xanh, vừa bỏ loé đỏ (transition none lúc bật, mờ dần khi bỏ class) · ô được highlight khi hover chỉ số (.d4t-search) */
+.d4t-ParagonBoard .d4t-glow { transition: none; }
+.d4t-ParagonBoard .d4t-glow-red { box-shadow: inset 0 0 0 64px #f005; }
+.d4t-ParagonBoard .d4t-glow-green { box-shadow: inset 0 0 0 64px #0f05; }
+.d4t-ParagonBoard .d4t-search:after { content: ""; position: absolute; inset: 0; z-index: 9; background: #00ff0026; pointer-events: none; }
+.d4t-ParagonBoard .d4t-right-labels .d4t-stat { cursor: default; }
+.d4t-ParagonBoard .d4t-frame { position: absolute; inset: 0; z-index: 2; background: url(../assets/ui/paragon-tiles.webp) 0 -136px; }
+.d4t-ParagonBoard .d4t-r2 .d4t-frame { background-position-x: -68px; }
+.d4t-ParagonBoard .d4t-r3 .d4t-frame { background-position-x: -136px; }
+.d4t-ParagonBoard .d4t-r4 .d4t-frame { background-position-x: -204px; }
+.d4t-ParagonBoard .d4t-start .d4t-frame { background-position: -340px 0 !important; }
+.d4t-ParagonBoard .d4t-gate .d4t-frame { background-position-x: -272px; }
+.d4t-ParagonBoard .d4t-socket .d4t-frame { background-position-x: -408px; }
+.d4t-ParagonBoard .d4t-node:before { position: absolute; inset: 0; z-index: 1; background: url(../assets/ui/paragon-tiles.webp) -136px 0; }
+.d4t-ParagonBoard .d4t-start:before, .d4t-ParagonBoard .d4t-gate:before, .d4t-ParagonBoard .d4t-r3:before, .d4t-ParagonBoard .d4t-r4:before { content: ''; }
+.d4t-ParagonBoard .d4t-r4:before { background-position-x: -204px; }
+.d4t-ParagonBoard .d4t-node .d4t-icon { position: absolute; inset: 12px; z-index: 3; font-size: 40px; background: url(../assets/ui/paragon-icons.webp) 0 0 / auto 5em; }
+.d4t-ParagonBoard .d4t-glyph { position: absolute; inset: 0; z-index: 8; background: center / contain no-repeat; }
+.d4t-ParagonBoard .d4t-empty-socket { position: absolute; inset: 0; z-index: 8; background: url(../assets/ui/paragon-tiles.webp) -408px 0; }
+.d4t-ParagonBoard .d4t-node.d4t-active .d4t-frame { z-index: 6; background-position-y: -68px; }
+.d4t-ParagonBoard .d4t-node.d4t-active .d4t-icon { z-index: 7; background-position-y: -1em; }
+.d4t-ParagonBoard .d4t-node.d4t-active.d4t-r2 .d4t-icon { background-position-y: -2em; }
+.d4t-ParagonBoard .d4t-node.d4t-active.d4t-r3 .d4t-icon { background-position-y: -3em; }
+.d4t-ParagonBoard .d4t-node.d4t-active.d4t-r4 .d4t-icon { background-position-y: -4em; }
+@media (hover: hover) and (pointer: fine) {
+  .d4t-ParagonBoard .d4t-node:hover .d4t-frame { z-index: 6; background-position-y: -68px; }
+  .d4t-ParagonBoard .d4t-node:hover .d4t-icon { z-index: 7; background-position-y: -1em; }
+  .d4t-ParagonBoard .d4t-node:hover.d4t-r2 .d4t-icon { background-position-y: -2em; }
+  .d4t-ParagonBoard .d4t-node:hover.d4t-r3 .d4t-icon { background-position-y: -3em; }
+  .d4t-ParagonBoard .d4t-node:hover.d4t-r4 .d4t-icon { background-position-y: -4em; }
+}
+.d4t-ParagonBoard .d4t-edge { position: absolute; pointer-events: none; width: 16px; height: 16px; z-index: 5; background-image: url(../assets/ui/paragon-edge.webp); }
+.d4t-ParagonBoard .d4t-edge.d4t-s { left: 24px; top: 56px; }
+.d4t-ParagonBoard .d4t-edge.d4t-e { background-position: -16px 0; left: 56px; top: 24px; }
+.d4t-ParagonBoard .d4t-glyph-radius { position: absolute; width: 1em; height: 1em; background: url(../assets/ui/paragon-tiles.webp) -68px 0; z-index: 4; pointer-events: none; }
+.d4t-ParagonBoard .d4t-glyph-radius.d4t-edge-top { border-top: 2px solid #f00a; }
+.d4t-ParagonBoard .d4t-glyph-radius.d4t-edge-bottom { border-bottom: 2px solid #f00a; }
+.d4t-ParagonBoard .d4t-glyph-radius.d4t-edge-left { border-left: 2px solid #f00a; }
+.d4t-ParagonBoard .d4t-glyph-radius.d4t-edge-right { border-right: 2px solid #f00a; }
+.d4t-ParagonBoard .d4t-glyph-radius[class*=d4t-edge] { box-sizing: border-box; }
+.d4t-ParagonBoard .d4t-labels { position: absolute; left: 0; top: 0; display: flex; align-items: center; z-index: 8; font: 32px DiabloSerif, Georgia, serif; transform: scale(max(1, calc(.3 / var(--scale, .15)))); transform-origin: top left; white-space: nowrap; }
+.d4t-ParagonBoard .d4t-labels .d4t-index { box-shadow: inset 0 0 10px red; width: 64px; height: 64px; text-align: center; font: 48px/64px Exocet, serif; color: #fff; margin-right: 8px; cursor: pointer; background: #000a; }
+.d4t-ParagonBoard .d4t-labels .d4t-name { color: #ff8000; margin: 0 8px; }
+.d4t-ParagonBoard .d4t-labels .d4t-glyph-name { margin: 0 4px; }
+.d4t-ParagonBoard .d4t-right-labels { position: absolute; top: 0; right: 0; z-index: 9; display: flex; align-items: center; }
+.d4t-ParagonBoard .d4t-right-labels .d4t-stats { margin-top: 2px; color: #9b9b9b; font: 32px DiabloSerif, Georgia, serif; white-space: nowrap; }
+.d4t-ParagonBoard .d4t-buttons { display: flex; padding: 2px; }
+.d4t-ParagonBoard .d4t-button { margin: 2px; width: 60px; height: 60px; background: #2a2a2e; color: #ddd; font-size: 32px; line-height: 60px; text-align: center; cursor: pointer; }
+.d4t-ParagonBoard .d4t-button:hover { background: #3a3a40; color: #fff; }
+.d4t-ParagonBoard .pb-ctl { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; gap: 40px; }
+.d4t-ParagonBoard .pb-btn { width: 140px; height: 140px; border-radius: 50%; border: 4px solid #c8963e; background: #111c; color: #fff; font-size: 70px; cursor: pointer; }
+.d4t-ParagonBoard .pb-btn.ok { border-color: #3c9; }
+.d4t-ParagonBoard .pb-btn.no { border-color: #d44; }
+.pg-used { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid #333; background: #111; color: #fff; font: 700 12px/1 var(--font, sans-serif); }
+.pg-used-n { min-width: 20px; padding: 3px 6px; border-radius: 6px; background: #222; text-align: center; }
+/* tooltip node paragon */
+.pgtip .pg-tip-ic { width: 3em; height: 3em; margin: 0 auto -.6em; border-radius: 50%; position: relative; background: #000; box-shadow: 0 0 0 2px #555; overflow: hidden; }
+.pgtip .pg-tip-ic.r-magic { box-shadow: 0 0 0 2px #6969ff; }
+.pgtip .pg-tip-ic.r-rare { box-shadow: 0 0 0 2px #ff0; }
+.pgtip .pg-tip-ic.r-legendary { box-shadow: 0 0 0 2px #ff8000; }
+.pgtip .pg-ic { position: absolute; inset: .4em; font-size: 2.2em; width: 1em; height: 1em; inset: auto; left: calc(50% - .5em); top: calc(50% - .5em); background: url(../assets/ui/paragon-icons.webp) 0 -1em / auto 5em; }
+.gtip.pgtip { margin-top: 0; }
+.pgtip .sk-title { margin-top: .2em; }
+.pgtip .pg-sub { margin-top: .8em; }
+.pgtip ul.pg-stats, .pgtip ul.pg-req { margin: .3em 0; }
+.pgtip .pg-bonus { margin-top: .4em; }
+.pgtip .pg-why { margin-top: .4em; font-family: var(--font, inherit); font-size: 12px; line-height: 1.4; color: #9b9b9b; }
+
+/* ---- Stats: Damage Modifiers (tách [+] additive / [x] gear / × multiplicative) ---- */
+/* section Damage Modifiers (dưới card Equipment): 3 cột */
+.dm-sec { padding: 14px 18px 12px; }
+.dm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 900px) { .dm-grid { grid-template-columns: 1fr; } }
+.dm-sec .dm-grp { margin: 0; border-left: 3px solid var(--dm, #666); padding-left: 10px; min-width: 0; }
+.dm-sec ul { margin: 0; padding: 0; list-style: none; }
+.dm-sec li { display: flex; align-items: center; gap: 2px; height: 25px; padding: 1px 6px; border-radius: 4px; color: var(--grey-1); cursor: default; }
+.dm-sec li span:first-of-type { flex: 1 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dm-sec li span:last-of-type { flex: 0 0 auto; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: #fff; }
+.dm-sec li.zero, .dm-sec li.zero span:last-of-type { color: var(--grey-3); }
+.dm-sec li:hover { background: #232326; color: #fff; }
+.dm-sec li.dm-src label { flex: 1 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.dm-sec li.dm-src .dm-name { flex: 1 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; color: inherit; }
+.dm-sec li.dm-src .dm-val { flex: 0 0 auto; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; color: #fff; }
+.dm-sec li.dm-src.off { color: var(--grey-3); }
+.dm-sec li.dm-src.off .dm-val { color: var(--grey-3); text-decoration: line-through; }
+.dm-sec .dm-chk { margin: 0; accent-color: #8fdf6f; cursor: pointer; }
+.dm-grp.dm-add { --dm: #4caf50; }
+.dm-grp.dm-gear { --dm: #ff9800; }
+.dm-grp.dm-ind { --dm: #b48cff; }
+.dm-head { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-weight: 700; color: #fff; }
+.dm-badge { min-width: 26px; padding: 1px 4px; border-radius: 4px; background: var(--dm); color: #111; font-size: 11px; text-align: center; font-weight: 800; }
+.dm-title { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.dm-total { margin-left: auto; color: var(--dm); font-variant-numeric: tabular-nums; }
+.dm-final { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dm-fin-head { padding: 0 6px 6px; font-weight: 700; color: var(--grey-1); }
+.dm-fin-row { display: flex; align-items: baseline; gap: 10px; padding: 3px 6px; color: var(--grey-1); }
+.dm-fin-label { flex: 0 0 110px; color: #fff; }
+.dm-fin-formula { flex: 1 1; min-width: 0; color: var(--grey-3); font-size: 13px; }
+.dm-fin-val { flex: 0 0 auto; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+.dm-steps { margin: 6px 0 10px; }
+.dm-imbue { margin: 6px 6px 0; padding: 6px 10px; border-left: 3px solid #6fae5a; background: #1c211b; color: var(--grey-1); font-size: 13px; }
+.dm-dots { margin: 0 0 10px; }
+.dm-dot { display: grid; grid-template-columns: 220px 1fr 90px; gap: 8px; padding: 3px 6px 3px 30px; align-items: baseline; }
+.dm-dot .dm-sname { color: #fff; }
+.dm-dot .dm-snote { color: var(--grey-3); font-size: 13px; }
+.dm-dot .dm-sval { text-align: right; font-weight: 600; color: #dba864; font-variant-numeric: tabular-nums; }
+.dm-steps-head { padding: 4px 6px; color: #fff; font-weight: 700; }
+.dm-step { display: grid; grid-template-columns: 16px 130px 80px 1fr 110px; align-items: baseline; gap: 8px; padding: 3px 6px; color: var(--grey-1); border-radius: 4px; }
+.dm-step:hover { background: #232326; }
+.dm-step.head { color: var(--grey-3); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.dm-step .dm-op { color: var(--grey-3); text-align: center; }
+.dm-step .dm-sname { color: #fff; }
+.dm-step .dm-sfac { font-variant-numeric: tabular-nums; color: #dba864; }
+.dm-step .dm-snote { color: var(--grey-3); font-size: 13px; min-width: 0; }
+.dm-step .dm-sval { text-align: right; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .dm-step { grid-template-columns: 16px 110px 70px 1fr 90px; } .dm-step .dm-snote { font-size: 12px; } }
+.dm-fin-row.total { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.dm-fin-row.total .dm-fin-val { color: #8fdf6f; font-weight: 800; }
+.dm-total-row { display: flex; justify-content: space-between; margin-top: 12px; padding: 10px 6px 2px; border-top: 1px solid var(--line); font-weight: 800; color: #fff; }
+.hero-src li.off { opacity: .55; }
+/* tooltip skill: số damage thật (1 hit không Crit) sau "N% damage" */
+.sktip .sk-dmg { color: #9b9b9b; white-space: nowrap; }
+
+/* dialog item: % sát thương thay đổi khi sửa dòng (so với lúc mở / lần đổi vừa rồi) */
+.dmg-delta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding: 8px 16px; border-top: 1px solid #2a2a2e; background: #151517; font-size: 13px; color: var(--grey-1); }
+.dmg-delta .dd-title { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; color: var(--grey-3); }
+.dmg-delta .dd-cell { display: inline-flex; gap: 6px; align-items: baseline; }
+.dmg-delta .dd-lab { color: var(--grey-3); }
+.dmg-delta .dd-val { color: #fff; font-variant-numeric: tabular-nums; }
+.dmg-delta .dd-pct { font-variant-numeric: tabular-nums; }
+.dmg-delta .dd-pct.up { color: #6fdc6f; }
+.dmg-delta .dd-pct.down { color: #ff6b6b; }
+.dmg-delta .dd-pct.zero { color: var(--grey-3); }
+
+/* Damage Modifiers dạng bảng: cột Hit (skill) · Overtime (DoT của skill / DoT của Imbuement) */
+.dm-tablewrap { overflow-x: auto; margin: 4px 0 10px; }
+.dm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dm-table th, .dm-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid #222226; }
+.dm-table .dm-c { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; min-width: 110px; }
+.dm-table .dm-colh th { color: var(--grey-3); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; vertical-align: bottom; border-bottom: 1px solid #333; }
+.dm-table .dm-colh .dm-csub { text-transform: none; letter-spacing: 0; font-size: 12px; color: #fff; font-weight: 600; max-width: 220px; white-space: normal; margin-left: auto; }
+.dm-table .dm-gh th { padding-top: 14px; border-bottom: 1px solid #333; font-weight: 400; }
+.dm-table .dm-gh .dm-badge { display: inline-block; min-width: 26px; padding: 1px 4px; margin-right: 8px; border-radius: 3px; font-size: 11px; font-weight: 700; text-align: center; color: #111; }
+.dm-table .dm-gh.dm-gear .dm-badge { background: #f0a020; }
+.dm-table .dm-gh.dm-add .dm-badge { background: #4cbb5c; }
+.dm-table .dm-gh.dm-ind .dm-badge { background: #a88bf0; }
+.dm-table .dm-gh .dm-title { color: #fff; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
+.dm-table .dm-gh .dm-desc { color: var(--grey-3); font-size: 12px; margin-left: 10px; }
+.dm-table .dm-row td { color: var(--grey-1); }
+.dm-table .dm-row:hover td { background: #1c1c1f; }
+.dm-table .dm-row .dm-note { color: var(--grey-3); font-size: 12px; }
+.dm-table .dm-c.no { color: #555; }
+.dm-table .dm-row td.dm-c:not(.no) { color: #6fdc6f; }
+.dm-table .dm-src.off .dm-name { color: #666; text-decoration: line-through; }
+.dm-table .dm-src label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.dm-table .dm-foot td { color: #dba864; font-weight: 600; border-bottom: 1px solid #333; }
+.dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }
+.dm-table .dm-total td { padding-top: 10px; color: #fff; font-weight: 700; border-bottom: 0; }
+/* % sát thương thay đổi sau mỗi lần sửa build (mọi nguồn) */
+.dmg-chip { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 10050; padding: 8px 16px; border-radius: 8px; background: #1b1b1e; border: 1px solid #333; box-shadow: 0 4px 18px #000a; color: var(--grey-1); font-size: 14px; transition: opacity .25s, transform .25s; pointer-events: none; }
+.dmg-chip.show { opacity: 1; transform: translate(-50%, 0); }
+.dmg-chip b.up, .calc-last b.up { color: #6fdc6f; } .dmg-chip b.down, .calc-last b.down { color: #ff6b6b; }
+.calc-last { margin: 6px 0 0; font-size: 13px; color: var(--grey-3); max-height: 120px; overflow-y: auto; }
+.dd-tip { margin-top: .5em; padding-top: .4em; border-top: 1px solid #333; font-family: var(--font, inherit); font-size: 13px; color: #bbb; }
+
+/* Damage Modifiers: chọn skill trên bar (kèm sát thương cuối của từng skill) */
+.dm-skills { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.dm-skill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid #2c2c30; border-radius: 6px; background: #19191b; color: var(--grey-1); cursor: pointer; font: inherit; font-size: 13px; }
+.dm-skill:hover { border-color: #444; }
+.dm-skill.on { border-color: var(--blue, #3b82f6); background: #16213a; color: #fff; }
+.dm-skill .sk-ic { width: 26px; height: 26px; border-radius: 4px; background-size: cover; background-color: #000; }
+.dm-skill b { color: #6fdc6f; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.dmg-delta .dd-rows { display: grid; gap: 2px; flex: 1 1 100%; }
+.dmg-delta .dd-row { display: grid; grid-template-columns: 220px 150px 1fr 1fr; gap: 10px; align-items: baseline; }
+.dmg-delta .dd-name { color: #fff; }
+
+/* báo % theo rổ: mỗi rổ 1 dòng */
+.dd-part { display: block; line-height: 1.5; }
+.dd-tip .dd-part, .calc-last .dd-part { padding-left: 8px; }
+.dmg-chip { text-align: left; min-width: 320px; max-width: 640px; }
+.dmg-chip .dd-what { font-weight: 600; color: #fff; margin-bottom: 2px; }
+.dd-tip b.up, .dd-pools b.up { color: #6fdc6f; } .dd-tip b.down, .dd-pools b.down { color: #ff6b6b; }
+.dd-tot { color: #fff; }
+.dmg-delta .dd-pools { flex: 1 1 100%; font-size: 13px; color: #bbb; }
+.dmg-delta .dd-pools .dd-part { display: inline-block; margin-right: 14px; }
+.dmg-delta .dd-pools > .dd-lab { margin-right: 10px; }

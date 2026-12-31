@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -76,7 +77,8 @@ func collect(v any, out map[uint32]bool) {
 }
 
 func main() {
-	cls := flag.String("class", "rogue", "class (đọc data/<class>.js)")
+	cls := flag.String("class", "rogue", "class (đọc data/<version>/<class>.js)")
+	ver := flag.String("data", "", "version data (thư mục trong data/); trống = bản mặc định trong data/versions.js")
 	workers := flag.Int("workers", 4, "số request song song")
 	refresh := flag.Bool("refresh-data", false, "tải lại maxroll data dù đã có")
 	flag.Parse()
@@ -94,10 +96,14 @@ func main() {
 		}
 	}
 
-	// 2. đọc data/<class>.js
-	raw, err := os.ReadFile(filepath.Join("data", *cls+".js"))
+	// 2. đọc data/<version>/<class>.js
+	if *ver == "" {
+		*ver = defaultDataVersion()
+	}
+	dataPath := filepath.Join("data", *ver, *cls+".js")
+	raw, err := os.ReadFile(dataPath)
 	if err != nil {
-		die("không đọc được data/" + *cls + ".js — chạy tools/build-data.go trước")
+		die("không đọc được " + dataPath + " — chạy tools/build-data.go trước")
 	}
 	s := string(raw)
 	i := strings.Index(s, "="+"{")
@@ -173,4 +179,17 @@ func main() {
 		die(err.Error())
 	}
 	fmt.Printf("manifest.js: %d icon\n", len(have))
+}
+
+// defaultDataVersion: "default" trong data/versions.js (do tools/build-data.go sinh)
+func defaultDataVersion() string {
+	raw, err := os.ReadFile(filepath.Join("data", "versions.js"))
+	if err != nil {
+		die("không đọc được data/versions.js — chạy tools/build-data.go trước")
+	}
+	m := regexp.MustCompile(`"default":"([^"]+)"`).FindStringSubmatch(string(raw))
+	if m == nil {
+		die("data/versions.js không có default")
+	}
+	return m[1]
 }

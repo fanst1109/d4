@@ -8,7 +8,7 @@
  * Luật cộng điểm:
  *  - Node chỉ học được khi nối (links) với node root hoặc node đã học.
  *  - Node cùng exclusiveGroup (>=0) chỉ chọn 1.
- *  - Không vượt maxRank, không vượt giới hạn điểm (người dùng đặt).
+ *  - Không vượt maxRank, không vượt tổng điểm skill (như maxroll: min(70, level) − 1 + 14 điểm Renown = 83 ở level 70).
  *  - Root mở theo level; cluster là node trung chuyển, đi xuyên qua được.
  *  - Bỏ điểm không được làm đứt kết nối của node khác (nếu đứt → chặn).
  */
@@ -16,8 +16,9 @@
   'use strict';
   const { h } = P;
 
-  // Giới hạn điểm: người dùng tự đặt (0 = không giới hạn). TODO: theo FORMULA.md nếu có luật.
-  const maxPoints = () => P.variant().skills.max || 0;
+  // Tổng điểm skill như maxroll Ru(): điểm theo level (1 điểm / level từ level 2, tối đa level 70) + điểm Renown
+  const RENOWN_SKILL_POINTS = 14;
+  const maxPoints = () => Math.max(Math.min(70, P.variant().level || 70) - 1, 0) + RENOWN_SKILL_POINTS;
 
   const tree = () => (P.data() || {}).skillTree;
   const alloc = () => P.variant().skills.tree;
@@ -61,7 +62,7 @@
     if (n.kind === 'root' || isPass(n)) return 'Node này không cộng điểm';
     if (n.reqLevel && n.reqLevel > P.variant().level) return 'Cần level ' + n.reqLevel;
     if ((a[i] || 0) >= (n.maxRank || 1)) return 'Đã max rank';
-    if (maxPoints() && spent() >= maxPoints()) return 'Hết điểm skill (' + maxPoints() + ')';
+    if (spent() >= maxPoints()) return 'Hết điểm skill (' + maxPoints() + ')';
     if (!(a[i] > 0)) {
       const ok = reachable(a);
       if (![...neighbors(i)].some((j) => ok.has(j))) return 'Chưa nối với node đã học';
@@ -103,9 +104,82 @@
     return (cats[0] || 'Nhánh') + (n.reqLevel ? ' · Lv ' + n.reqLevel : '');
   }
 
+  // ---------- tooltip skill như maxroll (.d4t-GameTooltip.d4t-tip-skill) ----------
+  // Rank X/15 · (Item Contribution: N) · tag · mô tả theo rank (cooldown sau CDR) · Modifiers đã học · nguồn rank
+  const fmtNum = (x) => String(+x.toFixed(2));
+  // "dealing 40% damage" → "dealing 40% [12,345] damage": số = Weapon × N% × Main Stat (chưa nhân các rổ —
+  // Additive / Gear / Multiplicative + overtime tính riêng ở section Damage Modifiers)
+  function dmgNumbers(html, b) {
+    if (!b || !(b.base1 > 0)) return html;
+    const fmt = (x) => Math.round(x).toLocaleString('en-US');
+    const toks = P.calc.skillDamageTokens(html);
+    let out = String(html);
+    toks.slice().reverse().forEach((t) => {
+      const at = t.off + t.len;
+      const title = `Weapon ${fmt(b.weapon)} × ${t.pct}% × Main Stat ×${b.main.toFixed(3)}${t.dot ? ' (overtime)' : ''} — chưa nhân Additive / Gear / Multiplicative`;
+      out = out.slice(0, at) + ` <span class="sk-dmg${t.dot ? ' dot' : ''}" title="${title}">[${fmt(b.base1 * t.pct)}]</span>` + out.slice(at);
+    });
+    return out;
+  }
+
+  function skillTip(id, foot) {
+    const d = P.data(), v = P.variant(), s = d && d.skills[id];
+    if (!s) return '';
+    const res = P.calc.collect(v, d);
+    const r = P.calc.rankFor(s, v, d, res.rankBonus);
+    const rank = Math.max(1, r.total);
+    const item = r.total - r.base;
+    let desc = P.calc.rankText(s.desc, s.rk, rank);
+    const cd = P.calc.cooldown(s, rank, res);
+    if (cd && cd.value !== cd.base) desc = desc.replace(/(Cooldown:<\/span>\s*<span class="c-resource">)[\d.]+/, (all, a) => a + fmtNum(cd.value));
+    // resource cost sau tăng (× max stack) / giảm (FORMULA §6.4c)
+    const rc = P.calc.resourceCost(s, rank, res);
+    if (rc && Math.abs(rc.value - rc.base) > 1e-9) {
+      desc = desc.replace(/(Cost:<\/span>\s*<span class="c-resource">)[\d.]+/, (all, a) => a + `<span class="sk-cost" title="Gốc ${fmtNum(rc.base)} × (1 + ${fmtNum(rc.inc * 100)}%) × (1 − ${fmtNum(rc.red * 100)}%)">${fmtNum(Math.round(rc.value * 10) / 10)}</span>`);
+    }
+    // số damage gốc (Weapon × N% × Main Stat) sau mỗi "N% damage"
+    if (!s.isPassive) desc = dmgNumbers(desc, P.calc.skillBreakdown(v, id));
+    const tags = (s.tags || []).map((t) => `<div class="sk-tag">${P.esc(t)}</div>`).join('');
+    const mods = r.mods.map((m) => `<li>${P.calc.rankText(m.desc, m.rk, rank)}</li>`).join('');
+    const src = [`<li><span class="c-grey">Base</span>: <span class="c-grey">${r.base}</span></li>`]
+      .concat(r.items.map((x) => `<li><span class="c-blue">${P.esc(x.label)}</span>: <span class="c-green">${x.n}</span></li>`)).join('');
+    return `<div class="gtip sktip"><div class="sk-frame${s.isPassive ? ' passive' : ''}"><div class="sk-ic" style="background-image:url(${P.iconUrl(s.icon)})"></div></div>
+      <div class="sk-title">${P.esc(s.name)}</div>
+      <div class="sk-header">Rank <span class="c-magic">${r.total}</span>/${s.maxRank || 15}</div>
+      ${item ? `<div class="sk-center">(Item Contribution: <span class="c-magic">${item}</span>)</div>` : ''}
+      <div class="sk-tags">${s.category ? `<div class="sk-tag primary">${P.esc(s.category)}</div>` : ''}${tags}</div>
+      <div class="gtip-sep"></div>
+      <div class="sk-desc">${desc}</div>
+      ${mods ? `<div class="sk-header">Modifiers</div><ul class="sk-mods">${mods}</ul>` : ''}
+      <div class="gtip-sep"></div>
+      <ul class="sk-src">${src}</ul>${foot || ''}</div>`;
+  }
+  P.skillTip = skillTip;
+
+  // tooltip node mod (Upgrade / Side): số theo rank hiện tại của skill gốc
+  function modTip(s, m, foot) {
+    const d = P.data(), v = P.variant();
+    const res = P.calc.collect(v, d);
+    const rank = Math.max(1, P.calc.rankFor(s, v, d, res.rankBonus).total);
+    return `<div class="gtip sktip"><div class="sk-frame upgrade"><div class="sk-ic" style="background-image:url(${P.iconUrl(m.icon || s.icon)})"></div></div>
+      <div class="sk-title">${P.esc(m.name)}</div>
+      <div class="sk-center">${/^Upgrade/.test(m.key) ? 'Upgrade' : 'Modifier'} · <span class="c-important">${P.esc(s.name)}</span> (Rank ${rank})</div>
+      <div class="gtip-sep"></div>
+      <div class="sk-desc">${P.calc.rankText(m.desc, m.rk, rank)}</div>${foot || ''}</div>`;
+  }
+
   function nodeTooltip(i) {
     const d = P.data(), n = tree().nodes[i], a = alloc();
     const s = n.power && d.skills[n.power];
+    const why = canAdd(i);
+    // xem trước % sát thương: cộng 1 điểm (nếu còn cộng được) / bỏ 1 điểm (nếu đã cộng)
+    const tryAdd = !why && (a[i] || 0) < (n.maxRank || 1);
+    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip('Nếu cộng 1 điểm', () => { const o = a[i]; a[i] = (o || 0) + 1; return () => { if (o) a[i] = o; else delete a[i]; }; }) : '') +
+      (a[i] > 0 ? P.whatIfTip('Nếu bỏ 1 điểm', () => { const o = a[i]; if (o > 1) a[i] = o - 1; else delete a[i]; return () => { a[i] = o; }; }) : '') : '';
+    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Điểm: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(why)}</span> · ` : ''}Click trái +1 · Click phải −1</div>`;
+    if (s && n.kind === 'skill') return skillTip(s.id, foot);
+    const mod = s && n.kind === 'mod' && (s.mods || []).find((x) => x.key === n.mod);
+    if (mod) return modTip(s, mod, foot);
     let desc = s ? s.desc : '';
     let sub = n.kind;
     if (n.kind === 'mod' && s) {
@@ -113,7 +187,6 @@
       desc = m ? m.desc : '';
       sub = 'Nâng cấp của ' + s.name;
     } else if (s) sub = s.category + (s.tags && s.tags.length ? ' · ' + s.tags.join(', ') : '');
-    const why = canAdd(i);
     return `<div class="tt-title">${P.esc(nodeName(n))}</div>
       <div class="tt-sub">${P.esc(sub)} · Rank ${a[i] || 0}/${n.maxRank || 1}${n.reqLevel ? ' · Cấp ' + n.reqLevel : ''}</div>
       <div class="tt-desc">${desc || ''}</div>
@@ -237,6 +310,7 @@
         }
         P.changed('skills');
       });
+      el.dataset.i = i;
       P.tip(el, () => nodeTooltip(i));
       graph.append(el);
     });
@@ -333,9 +407,8 @@
     root.replaceChildren(
       h('div.sec-sub',
         h('span', 'Level: ', h('span.num-box', lvl)),
-        h('span', 'Points: ', h('span.num-box.orange', spent())),
-        h('span', 'Remaining: ', h('span.num-box' + (max && spent() >= max ? '.red' : ''), max ? max - spent() : '∞')),
-        h('label.muted.sm', 'Giới hạn ', h('input.input.sm.num', { type: 'number', min: 0, value: max || '', placeholder: '∞', title: '0 hoặc trống = không giới hạn', onchange: (e) => { P.variant().skills.max = parseInt(e.target.value, 10) || 0; P.changed('skills'); } })),
+        h('span', { title: `min(70, level) − 1 + ${RENOWN_SKILL_POINTS} điểm Renown` }, 'Points: ', h('span.num-box.orange.sk-total', max)),
+        h('span', 'Remaining: ', h('span.num-box.sk-remain' + (spent() > max ? '.red' : ''), max - spent())),
         h('span.grow'),
         h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ điểm skill tree?')) { P.variant().skills.tree = {}; P.variant().skills.talents = {}; P.changed('skills'); } } }, 'Reset')),
       h('div.tree-wrap.st-wrap', scroll,

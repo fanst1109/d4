@@ -14,6 +14,17 @@
 
   // FORMULA.md §2 — base stat Level 70
   const BASE_LIFE = 400;
+  const BASE_CRIT = 0.05;          // base Critical Strike Chance 5% (user xác nhận; FORMULA.md chưa ghi)
+  // Resource chính của class (maxroll f.resources + classes[].primaryResource): base Resource_Max, hồi mỗi giây
+  const CLASS_RESOURCE = {
+    rogue: { name: 'Energy', base: 100, regen: 8 },
+    barbarian: { name: 'Fury', base: 100, regen: 0 },
+    sorcerer: { name: 'Mana', base: 100, regen: 10 },
+    necromancer: { name: 'Essence', base: 100, regen: 3 },
+    druid: { name: 'Spirit', base: 100, regen: 0 },
+    spiritborn: { name: 'Vigor', base: 100, regen: 0 },
+    paladin: { name: 'Faith', base: 100, regen: 1.5 },
+  };
   const BASE_STATS = {
     rogue: { str: 80, dex: 110, int: 90, wil: 80 },
     barbarian: { str: 110, dex: 90, int: 80, wil: 80 },
@@ -25,10 +36,40 @@
   };
   const MAIN_STAT = { rogue: 'dex', barbarian: 'str', sorcerer: 'int', necromancer: 'int', druid: 'wil', spiritborn: 'dex', paladin: 'str' };
   const STAT_NAME = { str: 'Strength', dex: 'Dexterity', int: 'Intelligence', wil: 'Willpower' };
-  const ARMOR_CAP = 1000;          // §5
+  // §5: DR = scalar × (1 − 1 / (1 + giá trị / damping)) — data meta.defense (GameBalance/LevelScaling, level 70)
+  const DEFENSE_DEFAULT = { level: 70, armorScalar: 0.9, armorDamping: 5100, resScalar: 0.9, resDamping: 1020 };
+  const defenseOf = (data) => Object.assign({}, DEFENSE_DEFAULT, (data && data.meta && data.meta.defense) || {});
+  const drCurve = (x, scalar, damping) => (x > 0 ? scalar * (1 - 1 / (1 + x / damping)) : 0);
+  const armorDR = (armor, def = DEFENSE_DEFAULT) => drCurve(armor, def.armorScalar, def.armorDamping);
+  const resDR = (res, def = DEFENSE_DEFAULT) => drCurve(res, def.resScalar, def.resDamping);
   const MONSTER_DR = 0.80;         // §0 / §1
   const CRIT_FACTOR = 1.50;        // §4.1
   const VULN_FACTOR = 1.20;        // §4.2
+
+  // Hiệu ứng Invocation Rune (runeword = 1 Ritual + 1 Invocation trong cùng món), số như maxroll, lấy MAX (đủ stack).
+  // Bật mặc định, tắt được ở Calculations. Cùng 1 rune ở 2 món không cộng dồn (cùng 1 buff).
+  //   b: các dòng vào rổ calc · raw: dòng hiển thị ở bảng Stats · rank: +N rank mọi skill
+  const RUNE_FX = {
+    Rune_Effect_Barbarian_WarCry: { b: [['misc_mult_list', 0.075]], note: 'War Cry: +7.5%[x] damage' },
+    Rune_Effect_ResourceToDamage: { b: [['misc_mult_list', 1]], note: 'tiêu hết Primary Resource: tối đa +100%[x] damage trong 1s' },
+    Rune_Effect_BonusToAllSkills: { rank: 1, note: '+1 rank mọi skill' },
+    Rune_Effect_CritBuff: { b: [['crit_chance', 0.10]], raw: ['+10% Critical Strike Chance'], note: '+2% Crit Chance × 5 stack' },
+    Rune_Effect_MaxHPIncrease: { b: [['life_pct', 0.20]], raw: ['+20% Maximum Life'] },
+    S15_Rune_Effect_Ith: { b: [['weapon_flat', 125]], raw: ['+125 Weapon Damage'], note: '+5 Weapon Damage × 25 stack' },
+    S15_Rune_Effect_Sol: { b: [['dr_sources_list', 0.15]], raw: ['+15% Damage Reduction'] },
+    Rune_Effect_Barbarian_ChallengingShout: { b: [['dr_sources_list', 0.40]], raw: ['+40% Damage Reduction'] },
+    Rune_Effect_Rogue_DarkShroud: { b: [['dr_sources_list', 0.20]], raw: ['+40% Resistance to All Elements', '+20% Damage Reduction'], note: '5 shadow: +8% kháng mỗi shadow, đủ 5 → +20% DR' },
+    Rune_Effect_Rogue_Concealment: { raw: ['+60% Movement Speed'] },
+    Rune_Effect_MobilityBuff: { raw: ['+50% Movement Speed'], note: '+10% × 5 stack' },
+    Rune_Effect_Paladin_Rally: { raw: ['+20% Movement Speed'] },
+    S15_Rune_Effect_Lo: { raw: ['+25% Deadly Strike Chance'], note: 'Deadly Strike chưa có trong FORMULA' },
+  };
+  const runesOf = (g, data) => (g.gems || []).map((id) => id && (data.runes || {})[id]).filter(Boolean);
+  function runewordOf(g, data) {
+    const rs = runesOf(g, data);
+    const c = rs.find((r) => r.kind === 'condition'), e = rs.find((r) => r.kind === 'effect');
+    return c && e ? { c, e } : null;
+  }
 
   // Tên các list (rổ) đúng như FORMULA.md §1
   const BUCKETS = {
@@ -53,11 +94,37 @@
     misc_mult_list: { label: 'Misc (Merc/Ultimate/Buff) [x]', unit: '%' },
     total_armor: { label: 'Armor', unit: 'flat' },
     max_life: { label: 'Maximum Life', unit: 'flat' },
+    life_pct: { label: 'Maximum Life %', unit: '%' },
+    armor_pct: { label: 'Total Armor %', unit: '%' },
     dr_sources_list: { label: 'Damage Reduction', unit: '%' },
+    resource_cost_inc: { label: 'Resource Cost Increase', unit: '%' },
+    imbue_potency_list: { label: 'Imbuement Potency [x]', unit: '%' },
+    imbue_potency_add: { label: 'Imbuement Potency [+]', unit: '%' },
+    resource_cost_red: { label: 'Resource Cost Reduction', unit: '%' },
   };
   const DAMAGE_TYPES = ['Physical', 'Poison', 'Cold', 'Shadow', 'Fire', 'Lightning', 'Holy'];
 
   const plainBr = (html) => P.plain(String(html || '').replace(/<br\s*\/?>/gi, ' '));
+  // số đã làm tròn trong data kèm giá trị gốc: <span class="rv" data-v="9.75">9.8</span> → 9.75 (tính toán dùng giá trị gốc)
+  const rawVals = (html) => String(html || '').replace(/<span class="rv" data-v="([\d.]+)">[^<]*<\/span>/g, '$1');
+  // §6.4c: số stack tối đa của câu chứa vị trí i trong text t (luôn tính max stack)
+  //   "…, stacking up to 6 times." → 6 · "For each stack of Momentum…" + "…stack of Momentum, up to 10" → 10
+  // stack tối đa của cơ chế mà mô tả không ghi số (maxroll: Ferocity = power Spiritborn_Plains_Passive, max 4 + MaxStacks)
+  const KNOWN_MAX_STACKS = { Ferocity: 4 };
+  function maxStacks(t, i) {
+    const a = t.lastIndexOf('. ', i) + 1;
+    const e = t.indexOf('. ', i);
+    const sent = t.slice(a, e < 0 ? t.length : e);
+    let m = sent.match(/stack(?:ing|s)? up to (\d+) times/i);
+    if (m) return +m[1];
+    m = sent.match(/(?:for each|per) stack of (\w+)/i);
+    if (m) {
+      const n = t.match(new RegExp('stacks? of ' + m[1] + '[^.]*?up to (\\d+)', 'i')) || t.match(new RegExp(m[1] + '[^.]*?(?:maximum|max|up to) (?:of )?(\\d+)', 'i'));
+      if (n) return +n[1];
+      if (KNOWN_MAX_STACKS[m[1]]) return KNOWN_MAX_STACKS[m[1]];
+    }
+    return 1;
+  }
   // tách câu: ". " hoặc "." dính chữ hoa (không cắt số thập phân 1.7)
   const sentences = (html) => plainBr(html).split(/(?<=\.)\s+|(?<=\.)(?=[A-Z])/).map((x) => x.trim()).filter(Boolean);
   const firstNumber = (text) => {
@@ -90,6 +157,23 @@
     const b = (data.bases || {})[g.base] || Object.values(data.bases || {}).find((x) => (x.slots || []).includes(slot));
     return (b && b.itemType) || '';
   }
+  // Affix có `types` (chỉ roll trên một số loại vũ khí): đổi sang bản cùng dạng dòng của đúng loại item
+  // (vd Dagger cầm dòng "+157 Weapon Damage" của Sword → "+143.9" của Dagger, như maxroll).
+  const lineShape = (t) => P.plain(t).replace(/[+\-]?\d[\d.,]*/g, '#').replace(/\s+/g, ' ').trim();
+  function fixAffixTypes(slot, g, data) {
+    data = data || P.data();
+    if (!g || !data) return g;
+    const it = itemType(slot, g, data);
+    ['affixes', 'tempers', 'transfig'].forEach((k) => (g[k] || []).forEach((l) => {
+      const a = l && data.affixes[l.id];
+      if (!a || !a.types || a.types.includes(it)) return;
+      const sh = lineShape(a.text);
+      const alt = Object.values(data.affixes).find((x) => x.kind === a.kind && lineShape(x.text) === sh && (!x.types || x.types.includes(it))
+        && (!x.slots.length || x.slots.includes(slot)));
+      if (alt) l.id = alt.id;
+    }));
+    return g;
+  }
   const slotMult = (slot, g, data) => (TWO_HAND.test(itemType(slot, g, data)) ? 2 : 1);
   // Quality của item: g.quality (0–25) + "+X Item Quality" từ transfiguration (maxroll: Item_Refinement_Bonus)
   function itemQuality(g, data) {
@@ -116,14 +200,17 @@
     if (dec) return x.toFixed(dec);
     return String(Math.round(x * 10) / 10);
   }
-  function scaleText(html, k, isInt) {
+  // pre: hệ số GetTotalAffixBonus() nằm TRONG công thức của affix (gscale) → Round(gốc × pre) rồi mới × k (như maxroll)
+  function scaleText(html, k, isInt, pre) {
     let first = null;
     const out = String(html).split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part
       : part.replace(/\d+(?:\.\d+)?/g, (tok) => {
-        let v = parseFloat(tok) * k;
+        let v = parseFloat(tok);
+        if (pre) v = Math.round(v * pre);
+        v *= k;
         if (isInt) v = Math.floor(v + 1e-9);
         if (first == null) first = v;
-        return k === 1 ? tok : `<span class="v">${fmtVal(v, tok)}</span>`;
+        return k === 1 && !pre ? tok : `<span class="v">${fmtVal(v, tok)}</span>`;
       }))).join('');
     return { html: out, value: first == null ? 0 : first };
   }
@@ -142,9 +229,12 @@
       if (!def) return null;
       const greater = kind === 'temper' ? true : !!l.greater; // tempering luôn Greater (user chốt)
       const upgrade = !!l.upgrade && q >= MAX_QUALITY;
-      const mw = def.nomod ? 0 : q / 100 + (upgrade ? UPGRADE_BONUS : 0);
-      const k = mult * (def.nomod ? 1 : 1 + (greater ? GREATER_BONUS : 0) + mw);
-      const sc = scaleText(def.text, k, def.int);
+      // gscale (vd +Skill Rank: Round(rand × GetTotalAffixBonus())): Greater / Quality / Masterwork nằm trong công thức,
+      // dù attribute có ignoreModifiers → Round(gốc × (1 + Greater + Quality% + Masterwork)) × hệ số slot
+      const mw = def.nomod && !def.gscale ? 0 : q / 100 + (upgrade ? UPGRADE_BONUS : 0);
+      const bonus = 1 + (greater ? GREATER_BONUS : 0) + mw;
+      const k = def.gscale ? mult : mult * (def.nomod ? 1 : bonus);
+      const sc = scaleText(def.text, k, def.int, def.gscale ? bonus : 0);
       let cls = kind === 'temper' ? 'l-tempered' : kind === 'transfig' ? 'l-cube l-transfig' : 'l-affix';
       if (kind !== 'transfig' && kind !== 'temper') {
         if (greater && upgrade) cls = 'l-greater-crit';
@@ -211,7 +301,7 @@
     o.expected_dps = o.expected_hit_damage * o.actual_aps;
     // §5
     o.effective_armor = Math.max(0, (inp.total_armor || 0) - (inp.torment_armor_penalty || 0));
-    o.dr_armor = Math.min(o.effective_armor / ARMOR_CAP, 1) * 0.85;
+    o.dr_armor = armorDR(o.effective_armor, inp.defense || DEFENSE_DEFAULT);
     o.total_dr = 1 - ((1 - o.dr_armor) * (inp.dr_sources_list || []).reduce((s, x) => s * (1 - (+x || 0)), 1));
     o.effective_hp = o.total_dr < 1 ? (inp.max_life || 0) / (1 - o.total_dr) : Infinity;
     return o;
@@ -236,10 +326,14 @@
     if (/^\+?[\d.]+ All Stats$/.test(t)) return [{ bucket: 'main_stat', value: n }];
     if ((m = t.match(/^x[\d.]+% (\w+) and (\w+) Damage Multiplier$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: 'type:' + m[1] }];
     if (/^\+?[\d.]+ Maximum Life$/.test(t)) return [{ bucket: 'max_life', value: n }];
+    if (/^\+?[\d.]+% Maximum Life$/.test(t)) return [{ bucket: 'life_pct', value: pct }];
+    if (/^\+?[\d.]+% Total Armor$/.test(t)) return [{ bucket: 'armor_pct', value: pct }];
     if (/^\+?[\d.]+ Armor$/.test(t)) return [{ bucket: 'total_armor', value: n }];
     if (/^\+?[\d.]+% Critical Strike Chance$/.test(t)) return [{ bucket: 'crit_chance', value: pct }];
     if (/^\+?[\d.]+% Attack Speed$/.test(t)) return [{ bucket: 'as_bucket_1_list', value: pct }];
     if (/^\+?[\d.]+% Damage Reduction$/.test(t)) return [{ bucket: 'dr_sources_list', value: pct }];
+    if (/^\+?[\d.]+% Resource Cost Reduction$/.test(t)) return [{ bucket: 'resource_cost_red', value: pct }];
+    if (/^\+?[\d.]+% Imbuement Potency$/.test(t)) return [{ bucket: 'imbue_potency_add', value: pct }]; // temper: cộng chung (FORMULA §6.4d)
     // 4 rổ gear [x]
     if (/^x[\d.]+% Critical Strike Damage Multiplier$/.test(t)) return [{ bucket: 'gear_crit_mult_list', value: pct, cond: 'crit' }];
     if (/^x[\d.]+% Vulnerable Damage Multiplier$/.test(t)) return [{ bucket: 'gear_vuln_mult_list', value: pct, cond: 'vuln' }];
@@ -248,6 +342,8 @@
     if ((m = t.match(/^x[\d.]+% (\w+) Damage Multiplier$/)) || (m = t.match(/^[\d.]+%\[x\] (\w+) Damage$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: 'type:' + m[1] }];
     // [x] theo tag skill / điều kiện (seal, Horadric): FORMULA không có rổ gear riêng → misc; nguồn talisman đổi sang charm_mult_list
     if ((m = t.match(/^x[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage Multiplier$/)) && TAGS.includes(m[1])) return [{ bucket: 'misc_mult_list', value: pct, cond: 'tag:' + m[1] }];
+    // "20%[x] Damage" (seal): ×Damage chung → nhân độc lập (nguồn talisman → charm_mult_list, FORMULA §6.4b)
+    if (/^x[\d.]+% Damage$/.test(t)) return [{ bucket: 'misc_mult_list', value: pct }];
     if (/^x[\d.]+% Damage (to|vs\.?) Close/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'close' }];
     if (/^x[\d.]+% Damage (to|vs\.?) Distant/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'distant' }];
     if (/^x[\d.]+% Damage (to|vs\.?) Crowd Controlled/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'cc' }];
@@ -292,12 +388,17 @@
   // Điều kiện của 1 câu mô tả aspect/unique/glyph: tên skill, tag skill, loại damage, trạng thái quái.
   // Nhiều điều kiện nối bằng '&' (phải thỏa tất cả).
   let skillNames = null;
-  function condFor(sentence, near) {
+  // focus: các cụm sát con số (sau số đến " and " / ",", trước số từ dấu "," gần nhất) — tag skill tìm ở đây trước,
+  // vd "When you Cast a Marksman Basic Skill, … 15%[x] increased damage for your Marksman Skills" → chỉ Marksman
+  function condFor(sentence, near, focus) {
     const c = [];
     if (!skillNames) skillNames = Object.values((P.data() || {}).skills || {}).filter((x) => !x.isPassive).map((x) => x.name).sort((a, b) => b.length - a.length);
     const sk = skillNames.find((n) => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b(?!\\s+Skills)').test(sentence));
     if (sk) c.push('skill:' + sk);
-    const tags = TAGS.filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*Skills?\\b').test(sentence) && !(sk && sk === g));
+    const tagIn = (txt) => TAGS.filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*Skills?\\b').test(txt) && !(sk && sk === g));
+    let tags = [];
+    for (const f of focus || []) { tags = tagIn(f); if (tags.length) break; }
+    if (!tags.length) tags = tagIn(sentence);
     if (!sk && tags.length) c.push('tags:' + tags.join(','));
     const types = DAMAGE_TYPES.filter((d) => new RegExp('\\b' + d + '\\b').test(near));
     if (/Non-physical/i.test(near)) c.push('type:Non-Physical');
@@ -318,11 +419,23 @@
   // Chỉ nhận số đi với "damage" (bỏ "35%[x] increased Lucky Hit Chance", "Resistance"…).
   function classifyPower(html, multBucket, k) {
     const out = [];
-    const t = plainBr(html).replace(/,(?=\d)/g, '').replace(/\s+/g, ' ');
+    const t = plainBr(rawVals(html)).replace(/,(?=\d)/g, '').replace(/\s+/g, ' ');
     const re = /([\d.]+)%(\[x\]|\[\+\])?/g;
     let m;
+    // "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade):
+    // mỗi loại 1 debuff riêng → N%[x] mỗi loại, luôn tính đủ (max stack) nếu bar có skill loại đó (FORMULA §6.4c)
+    const each = t.match(/Enemies damaged by your ([\w ,]+?) Skills take ([\d.]+)%\[x\] increased damage each/i);
+    if (each) {
+      each[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean)
+        .forEach((tag) => out.push({ bucket: multBucket, value: parseFloat(each[2]) * (k || 1) / 100, cond: 'bar:' + tag, part: tag }));
+      return out;
+    }
     while ((m = re.exec(t))) {
-      const v = parseFloat(m[1]) * (k || 1) / 100;
+      const stacks = maxStacks(t, m.index);
+      const v = parseFloat(m[1]) * (k || 1) / 100 * stacks;
+      // "… now grants an additional 250%[x]": cộng dồn vào hiệu ứng cũ (vd bonus set 5 món cộng vào bonus 2 món)
+      const addl = /\badditional\s*\+?$/i.test(t.slice(Math.max(0, m.index - 14), m.index));
+      const outPush = (o) => out.push(Object.assign({}, o, stacks > 1 ? { stacks } : null, addl ? { addl: true, subject: t.slice(t.lastIndexOf('. ', m.index) + 1, m.index) } : null));
       // mệnh đề: tách theo ". " và ", and " (vd Malice: "…Vulnerable enemies, and 40%[x] … Knocked Down enemies")
       const sStart = Math.max(t.lastIndexOf('. ', m.index) + 1, t.lastIndexOf(', and ', m.index) + 1, 0);
       const ends = [t.indexOf('.', re.lastIndex), t.indexOf(', and ', re.lastIndex)].filter((x) => x >= 0);
@@ -330,33 +443,81 @@
       const sentence = t.slice(sStart, sEnd);
       const after = t.slice(re.lastIndex, sEnd);
       const before = t.slice(sStart, m.index);
-      if (/^\s*(increased |bonus )?Attack Speed/i.test(after) || /Attack Speed( bonus)? (by|of)\s*\+?$/i.test(before)) { out.push({ bucket: 'as_bucket_2_list', value: v, cond: condFor(sentence, '') }); continue; }
-      if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { out.push({ bucket: 'crit_chance', value: v, cond: 'other' }); continue; }
-      if (/^\s*(increased )?Damage Reduction/i.test(after)) { out.push({ bucket: 'dr_sources_list', value: v, cond: 'other' }); continue; }
+      const focus = [after.split(/ and |, /)[0], before.split(/, /).pop()];
+      if (/^\s*(increased |bonus )?Attack Speed/i.test(after) || /Attack Speed( bonus)? (by|of)\s*\+?$/i.test(before)) { outPush({ bucket: 'as_bucket_2_list', value: v, cond: condFor(sentence, '') }); continue; }
+      if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: 'other' }); continue; }
+      if (/^\s*(increased )?Damage Reduction/i.test(after)) { outPush({ bucket: 'dr_sources_list', value: v, cond: 'other' }); continue; }
+      // "Resource Cost is increased by +30%" (Crown of Lucion) — × max stack (§6.4c)
+      if (/Resource Cost (is )?increased by\s*\+?$/i.test(before)) { outPush({ bucket: 'resource_cost_inc', value: v }); continue; }
+      // set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x]) → [x] nhân riêng (FORMULA §6.4d)
+      if (!m[2] && /\bdeals?\s*$/i.test(before) && /^\s*increased damage\b/i.test(after)) { outPush({ bucket: multBucket, value: v, cond: condFor(sentence, '') }); continue; }
       if (!m[2]) continue;
+      // damage NHẬN vào ("you … take 200%[x] increased damage", "damage taken") — không phải damage gây ra;
+      // "enemies take X% more damage" (debuff lên quái) vẫn tính
+      const taker = before.slice(-80);
+      if ((/\btak(e|es|ing)\s*$/i.test(before) || /^\s*(increased |more |reduced |less )?damage taken/i.test(after)) && !/enem|target|monster|they\b/i.test(taker)) continue;
       // "… Non-Physical damage by 78%[x]": số đứng sau cụm "<x> damage by"
-      const pre = before.match(/([\w -]*damage)( to [\w ]+)? (by|of)\s*$/i);
-      if (pre && !/Potency|Chance/i.test(pre[1])) { out.push({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(sentence, pre[1]) }); continue; }
+      const pre = before.match(/([\w -]*damage)( to [\w ]+)?( is)?( increased)? (by|of)\s*$/i);
+      // "…, your damage is increased by 8%[x]" (Expectant): mọi damage — vế trước chỉ là điều kiện kích hoạt (luôn tính max)
+      if (pre && /^\s*your damage$/i.test(pre[1])) { outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: null }); continue; }
+      // vế thứ 2 sau "… by 78%[x] and Non-Physical damage by 78%[x]" (Etna): điều kiện chỉ lấy từ chính vế đó
+      if (pre && /%(\[x\]|\[\+\])? and [\w -]*damage( is)?( increased)? (by|of)\s*$/i.test(before) && !/Potency|Chance/i.test(pre[1])) {
+        outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(pre[1], pre[1], [pre[1]]) });
+        continue;
+      }
+      if (pre && !/Potency|Chance/i.test(pre[1])) { outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(sentence, pre[1], focus) }); continue; }
+      // potency của Imbuement ("Imbuements … potency is increased by 200%[x]", "Imbuement Skill effects have 20%[x] increased potency")
+      // → nhân phần sát thương theo thời gian do Imbuement gây ra (vd Poison Imbuement), FORMULA §6.4d
+      // (bỏ potency của vụ nổ riêng: Aspect of Unstable Imbuements, Cowl of the Nameless); "Shadow Imbuement gains …" → chỉ Imbuement đó
+      if (/imbu/i.test(sentence) && !/explosion/i.test(sentence) && (/potency (is )?increased by\s*\+?$/i.test(before) || /potency of (your )?[\w ]*by\s*\+?$/i.test(before) || /^\s*increased potency/i.test(after))) {
+        const tg = sentence.match(/\b(Poison|Shadow|Cold) Imbuement\b/);
+        // "… increased by 5%[x], up to 50%[x]" (Toxic Touch): luôn tính mức tối đa
+        const cap = after.match(/^,?\s*up to ([\d.]+)%/i);
+        outPush(Object.assign({ bucket: 'imbue_potency_list', value: cap ? parseFloat(cap[1]) * (k || 1) / 100 : v }, tg ? { target: tg[0] } : null, cap ? { stacks: Math.round(parseFloat(cap[1]) / parseFloat(m[1])) } : null));
+        if (cap) re.lastIndex += cap[0].length;
+        continue;
+      }
       if (/(Potency|Chance|Cooldown|Duration|Radius)[\w ]*(by|of)\s*$/i.test(before)) continue;
       const near = after.split(/damage/i)[0];
       if (!/damage/i.test(after) || /Chance|Resistance|Movement|Cooldown|Duration|Potency|Healing|Resource|radius|Life\b|Armor/i.test(near)) continue;
-      out.push({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(sentence, near + ' damage') });
+      outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(sentence, near + ' damage', focus) });
     }
     return out;
   }
 
+  // Amulet có thêm 1 ô aspect từ season 13 (như maxroll, hàm mP): Legendary Amulet 2 aspect, Unique Amulet 1 aspect
+  const extraAspectSlot = (slot, data) => slot === 'Amulet' && !(data && data.meta && data.meta.season && data.meta.season < 13);
+  // [field, id] các aspect đang gắn trên món: 'aspect' (ô Legendary) + 'aspect2' (ô thêm của Amulet)
+  function aspectIds(slot, g, data) {
+    if (!g || !data) return [];
+    const out = [];
+    if (g.kind === 'legendary' && g.aspect) out.push(['aspect', g.aspect]);
+    if (g.aspect2 && extraAspectSlot(slot, data)) out.push(['aspect2', g.aspect2]);
+    return out.filter(([, id]) => data.aspects[id]);
+  }
   // Aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (§6.1)
   function aspectFactor(slot, g, data) {
     if (/Amulet/.test(slot)) return 1.5;
     return TWO_HAND.test(itemType(slot, g, data)) ? 2 : 1;
   }
-  // nhân các số % trong mô tả aspect (hiển thị tooltip theo §6.1)
+  // nhân các số % random (Affix_Value) trong mô tả aspect theo §6.1; số cố định (Static Value, c-number) giữ nguyên
+  // như maxroll (vd Exploiter's trên Amulet: "50%[+] increased Crowd Control Duration" · "75%[x] increased damage")
   function scaleAspectDesc(html, k) {
     if (k === 1) return html;
-    return String(html).replace(/(<span class="c-(?:number|random)">)([^<]*?)([\d.]+)(%)/g, (all, a, pre, num, p) => {
-      const v = parseFloat(num) * k;
-      return a + pre + (Number.isInteger(v) ? v : v.toFixed(1)) + p;
+    const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+    return String(html).replace(/(<span class="c-random">)([^<]*?)(?:<span class="rv" data-v="([\d.]+)">[^<]*<\/span>|([\d.]+))(%)/g, (all, a, pre, rv, num, p) => {
+      const v = parseFloat(rv || num) * k;
+      const shown = fmt(v);
+      return a + pre + (rv && Math.abs(parseFloat(shown) - v) >= 0.01 ? `<span class="rv" data-v="${Math.round(v * 1e4) / 1e4}">${shown}</span>` : shown) + p;
     });
+  }
+
+  // Horadric Aspect: như aspect, vũ khí 2 tay ×2 (maxroll lt(): mọi affix có magicType trên 2H nhân 2); "+1 Set count" giữ nguyên
+  function horadricText(slot, g, data) {
+    const hz = P.talisman && P.talisman.horadricOf(g);
+    if (!hz) return '';
+    const k = hz.kind === 'setcount' ? 1 : slotMult(slot, g, data);
+    return k === 1 ? hz.text : scaleText(hz.text, k, /Skills?\s*$/.test(P.plain(hz.text))).html; // rank skill: số nguyên
   }
 
   // Armor gốc của món giáp ở IP 900 (maxroll: 10018 × (1+quality/100) × tỉ lệ slot)
@@ -391,11 +552,85 @@
     return pct ? { armor: Math.round(10018 * k * pct) } : {};
   }
 
+
+  // ======================================================================
+  // Paragon §6.4 (như maxroll): glyph khuếch đại node trong bán kính (NodeAmplification) +
+  // bonus của node Rare khi tổng stat đủ yêu cầu (reqBase + reqPerBoard × thứ tự board)
+  // ======================================================================
+  const CORE_NAMES = ['Strength', 'Dexterity', 'Intelligence', 'Willpower'];
+  // nhóm nguồn Paragon trong tooltip Stats: gộp theo loại node (tổng Normal / Magic / Rare / Legendary)
+  const PG_GROUP = { normal: 'Normal Nodes', magic: 'Magic Nodes', rare: 'Rare Nodes', legendary: 'Legendary Nodes' };
+  function glyphSocket(b, data) {
+    const pd = data && data.paragon, def = pd && pd.boards[b.id];
+    if (!def) return -1;
+    return def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket');
+  }
+  // ô idx có trong bán kính glyph đang gắn (socket đã cộng) không
+  function inGlyphRange(b, idx, data) {
+    const pd = data.paragon, def = pd.boards[b.id], gl = b.glyph && pd.glyphs[b.glyph];
+    const sIdx = glyphSocket(b, data);
+    if (!gl || sIdx < 0 || !(b.alloc || []).includes(sIdx)) return false;
+    const W = def.width;
+    return Math.abs(Math.floor(idx / W) - Math.floor(sIdx / W)) + Math.abs((idx % W) - (sIdx % W)) <= (gl.radius || 5);
+  }
+  // hệ số khuếch đại của glyph cho node (1 = không)
+  function glyphAmp(b, idx, data) {
+    const pd = data.paragon, def = pd.boards[b.id], gl = b.glyph && pd.glyphs[b.glyph];
+    const n = def && pd.nodes[def.cells[idx]];
+    if (!n || !gl || !(gl.amp || []).length || !inGlyphRange(b, idx, data)) return 1;
+    return gl.amp.reduce((k, a) => (a.rarity === n.rarity ? k * (1 + a.value) : k), 1);
+  }
+  // tổng Strength / Dexterity / Intelligence / Willpower (gốc + các dòng "+N <Stat>" / "+N All Stats")
+  // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
+  const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023 };
+  function coreTotals(raw, cls) {
+    const bs = BASE_STATS[cls] || {};
+    const t = { Strength: bs.str || 0, Dexterity: bs.dex || 0, Intelligence: bs.int || 0, Willpower: bs.wil || 0 };
+    (raw || []).forEach((r) => {
+      const m = String(r.text).replace(/,/g, '').match(/^\+?([\d.]+) (Strength|Dexterity|Intelligence|Willpower|All Stats)$/);
+      if (!m) return;
+      if (m[2] === 'All Stats') CORE_NAMES.forEach((k) => { t[k] += +m[1]; });
+      else t[m[2]] += +m[1];
+    });
+    return t;
+  }
+  // số node sau khuếch đại: ≥ 10 làm tròn số nguyên như maxroll (10% × 4.975 → +50% Damage)
+  const scaleNum = (html, k, int) => String(html).split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part
+    : part.replace(/\d+(?:\.\d+)?/, (tok) => { const v = parseFloat(tok) * k; return int || v >= 10 ? String(Math.round(v)) : fmtVal(v, tok.includes('.') ? tok : tok + '.0'); }))).join('');
+  // 1 node đã khuếch đại: { n, k, stats: [{ attr, value, text, amp }], bonus: { text, value, attr, need, have, met } }
+  function paragonNode(b, bi, idx, data, core) {
+    const pd = data.paragon, def = pd && pd.boards[b.id];
+    const n = def && pd.nodes[def.cells[idx]];
+    if (!n) return null;
+    const k = glyphAmp(b, idx, data);
+    const stats = (n.stats || []).map((st) => {
+      const isCore = /_Core$/.test(st.attr || '');
+      return { attr: st.attr, value: (+st.value || 0) * k, text: k === 1 ? st.text : scaleNum(st.text, k, isCore), amp: k !== 1 };
+    });
+    let bonus = null;
+    if (n.bonus && n.bonus.text) {
+      const need = (n.bonus.reqBase || 0) + (n.bonus.reqPerBoard || 0) * bi;
+      const have = core && n.bonus.reqAttr ? core[n.bonus.reqAttr] || 0 : null;
+      bonus = { text: k === 1 ? n.bonus.text : scaleNum(n.bonus.text, k, false), attr: n.bonus.reqAttr, need, have, met: have != null && have >= need, amp: k !== 1 };
+    }
+    return { n, k, stats, bonus };
+  }
+
   // ======================================================================
   // collect(v): gom mọi nguồn → sources [{ key, src, label, text, bucket, value, cond, on }]
   // ======================================================================
+  // §5 Torment (mặc định 12): hệ số Ideal Armor / Resistance của bậc → mức trừ = tổng × m / (1 + m)
+  const TORMENT_DEFAULT = 12;
+  function tormentOf(ctx, data) {
+    const lv = ctx.tormentLevel == null ? TORMENT_DEFAULT : +ctx.tormentLevel;
+    const t = ((data && data.torment) || [])[lv - 1];
+    return t ? { level: lv, name: t.name, tier: t.tier, armor: t.armor, res: t.res } : { level: 0, name: 'Không Torment', tier: 0, armor: 0, res: 0 };
+  }
+  // Season 16: Torment không trừ Armor / kháng (FORMULA §5) — m (Ideal modifier) chỉ chỉnh damage quái
+  const tormentPenalty = () => 0;
+
   const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: false, elite: false, healthy: false, injured: false,
-    dtype: 'auto', overpower: 0, torment: 0, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
+    dtype: 'auto', overpower: 0, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
 
   function skillInfo(v, data, ctx) {
     const bar = (v.skills.bar || []).filter(Boolean);
@@ -422,13 +657,204 @@
     return { id, s, rank, pct, pctFrom, tags };
   }
 
+  // Imbuement áp lên skill chính (FORMULA §6.4d):
+  //   skill phải Imbueable (hoặc Basic khi có "Basic Skills are now Imbueable" — Etna's Lost Dagger);
+  //   Imbuement trên bar · Spellbound Steel 2 món: Shadow Imbued mặc định · 5 món: áp MỌI Imbuement + mọi Upgrade miễn phí
+  //   (điều kiện "While Inner Sight is active" luôn tính đủ)
+  const IMBUES = ['Rogue_ShadowImbue', 'Rogue_PoisonImbue', 'Rogue_ColdImbue'];
+  const IMBUE_ELEM = { Rogue_ShadowImbue: 'Shadow', Rogue_PoisonImbue: 'Poison', Rogue_ColdImbue: 'Cold' };
+  function imbueInfo(v, data, sk, setSt, src) {
+    const ids = IMBUES.filter((id) => data.skills[id]);
+    const setOn = (n) => {
+      if (!setSt) return false;
+      return Object.entries(data.charmSets || {}).some(([sid, cs]) => /Imbue/.test(cs.bonuses.map((b) => b.text).join(' ')) &&
+        cs.bonuses.some((b) => b.n === n && (setSt.count[sid] || 0) >= setSt.need(b)) && (n !== 5 || /apply all Imbuements/i.test(P.plain(cs.bonuses.find((b) => b.n === 5).text))) &&
+        (n !== 2 || /Shadow Imbued by default/i.test(P.plain(cs.bonuses.find((b) => b.n === 2).text))));
+    };
+    const all = setOn(5), shadow = setOn(2);
+    const basicOk = src.some((x) => /Basic Skills are now Imbueable/i.test(x.text || ''));
+    const imbueable = !!sk && (sk.tags.includes('Imbueable') || (basicOk && sk.s.category === 'Basic'));
+    const list = all ? ids.slice() : [...new Set([...(shadow ? ['Rogue_ShadowImbue'] : []), ...(v.skills.bar || []).filter((x) => ids.includes(x))])];
+    return { imbueable, list: imbueable ? list : [], freeUp: all, all, shadow, applied: imbueable && list.length > 0, elem: imbueable && list.length ? IMBUE_ELEM[list[0]] : null };
+  }
+
+  // Số trong mô tả skill / mod theo rank (data rk: số thứ i trong text → giá trị ở rank 1..50), như tooltip maxroll
+  function rankText(html, rk, rank) {
+    if (!rk || !rank || rank <= 1) return html;
+    let i = -1;
+    return String(html).split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part : part.replace(/\d+(?:\.\d+)?/g, (tok) => {
+      i++;
+      const col = rk[i];
+      return col ? String(+col[Math.min(rank, col.length) - 1].toFixed(2)) : tok;
+    }))).join('');
+  }
+
+  // tên nguồn "+N to <Skill>" như maxroll (Amulet, Charm 1, Seal…)
+  function rankSrcLabel(r) {
+    const m = /^tal:(\d+):/.exec(r.key);
+    if (m) return 'Charm ' + (+m[1] + 1);
+    if (/^tal:seal/.test(r.key)) return 'Seal';
+    if (/:horadric$/.test(r.key)) return r.label + ' (Horadric)';
+    return r.label;
+  }
+  const rankHits = (r, s) => { const t = r.target.replace(/ Skills$/, ''); return t === 'All' || t === s.name || s.category === t || (s.tags || []).includes(t); };
+
+  // Rank của 1 skill (như maxroll): điểm skill tree + "+N to …" từ đồ / talisman (chỉ khi skill đã học ≥ 1 điểm),
+  // kèm danh sách mod (Upgrade / Side) đã học
+  function rankFor(s, v, data, rankBonus) {
+    const tree = data.skillTree || { nodes: [] }, a = (v.skills && v.skills.tree) || {};
+    let base = 0;
+    const mods = [];
+    tree.nodes.forEach((n, i) => {
+      if (n.power !== s.id || !(a[i] > 0)) return;
+      if (n.kind === 'skill') base += a[i];
+      else if (n.kind === 'mod') { const m = (s.mods || []).find((x) => x.key === n.mod); if (m) mods.push(m); }
+    });
+    const items = base > 0 ? (rankBonus || []).filter((r) => !r.off && rankHits(r, s)).map((r) => ({ label: rankSrcLabel(r), n: r.n, src: r.src })) : [];
+    return { base, items, mods, total: base + items.reduce((x, r) => x + r.n, 0) };
+  }
+
+  // Cooldown sau giảm hồi chiêu (như maxroll kx()): gốc × (1 − CDR chung) × Π(1 − CDR theo tag skill), tối thiểu 25% gốc.
+  // CDR chung = tổng các dòng "X% Cooldown Reduction" (gear, temper, charm, seal…); tag: "+X% Marksman Skill Cooldown Reduction"…
+  function cooldown(s, rank, res) {
+    const m = P.plain(rankText(s.desc, s.rk, rank)).match(/Cooldown:\s*([\d.]+)/);
+    if (!m) return null;
+    const base = parseFloat(m[1]);
+    const tags = [s.category, ...(s.tags || [])];
+    let all = 0;
+    const tag = {};
+    ((res && res.raw) || []).forEach((r) => {
+      let x;
+      if ((x = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/))) all += parseFloat(x[1]) / 100;
+      else if ((x = r.text.match(/\+?([\d.]+)% (\w+)(?: Skill)? Cooldown Reduction$/)) && tags.includes(x[2])) tag[x[2]] = (tag[x[2]] || 0) + parseFloat(x[1]) / 100;
+    });
+    let value = base * (1 - all);
+    Object.values(tag).forEach((t) => { value *= 1 - t; });
+    value = Math.max(value, base * 0.25);
+    return { base, value, all, tag };
+  }
+
+  // §6.4c resource cost: base (mô tả skill "Energy Cost: N") × (1 + Σ tăng cost, đã × max stack) × (1 − Σ Resource Cost Reduction)
+  function resourceCost(s, rank, res) {
+    const m = P.plain(rankText(s.desc, s.rk, rank)).match(/(\w+) Cost:\s*([\d.]+)(?! per)/);
+    if (!m) return null;
+    const base = parseFloat(m[2]);
+    const on = ((res && res.src) || []).filter((x) => x.on);
+    const inc = on.filter((x) => x.bucket === 'resource_cost_inc').reduce((a, x) => a + x.value, 0);
+    const red = Math.min(on.filter((x) => x.bucket === 'resource_cost_red').reduce((a, x) => a + x.value, 0), 1);
+    return { type: m[1], base, inc, red, value: Math.max(0, base * (1 + inc) * (1 - red)) };
+  }
+  // Token "N% damage" trong mô tả skill (đã theo rank): { pct, dot, off, len } — bỏ "% increased / bonus damage";
+  // dot = phần sát thương theo thời gian ("… damage over 6 seconds", "over time")
+  function skillDamageTokens(html) {
+    const out = [];
+    String(html).replace(/(\d+(?:\.\d+)?)%((?:\[x\])?(?:<\/span>)?)/g, (all, n, tail, off, str) => {
+      const after = P.plain(str.slice(off + all.length, off + all.length + 200)).split(/\.\s/)[0];
+      if (/^\s*(?:(?!increased|reduced|more|bonus|additional|critical|vulnerable|chance)[A-Za-z-]+\s+)?damage/i.test(after)) {
+        const ot = after.match(/^\s*(?:[A-Za-z-]+\s+)?damage[^.]{0,40}?\bover (?:([\d.]+) seconds?|time)/i);
+        out.push({ pct: parseFloat(n), dot: !!ot, sec: ot && ot[1] ? parseFloat(ot[1]) : null, off, len: all.length });
+      }
+      return all;
+    });
+    return out;
+  }
+  // Sát thương skill tách lớp (FORMULA §4):
+  //   base = Weapon × Skill % × Main Stat (Dex)  → số hiện trong tooltip skill
+  //   hit  = base × Additive × Gear × Multiplicative × Vulnerable × (1 − Enemy DR)
+  //   overtime = base_dot × các rổ với điều kiện DoT bật (rổ Gear DoT [x], nguồn "damage over time")
+  //   final = hit + overtime (không Crit)
+  function skillBreakdown(v, id) {
+    const r = run(v, id ? { skill: id, dot: false } : { dot: false });
+    if (!r.sk) return null;
+    const s = r.sk.s, rank = r.inp.skill_rank, o = r.out;
+    const toks = skillDamageTokens(rankText(s.desc, s.rk, rank));
+    const hitTok = toks.find((t) => !t.dot), dotTok = toks.find((t) => t.dot);
+    const custom = /^nâng cấp/.test(r.sk.pctFrom);
+    // skill ghi "Attack Speed increases damage done" (Dance of Knives): % × tốc độ đánh cuối của skill
+    // (maxroll PowerFinalizedAttackSpeed = Attacks/s × (1 + min(1, Attack Speed bonus)) — FORMULA §4)
+    const asK = /Attack Speed increases damage done/i.test(P.plain(s.desc)) ? (o.actual_aps || 0) : 1;
+    const hitPctBase = custom ? o.skill_multiplier * 100 : hitTok ? hitTok.pct : 0;
+    const hitPct = hitPctBase * asK;
+    // phần overtime: token "N% … damage over 6 seconds" của skill + "X% of its / their Base damage as … damage over N seconds"
+    // (mô tả skill, upgrade đã cộng, skill khác trên bar áp lên skill này — vd Poison Imbuement cho skill Imbueable)
+    const dots = [];
+    if (dotTok) dots.push({ label: s.name, pct: dotTok.pct, raw: dotTok.pct, sec: dotTok.sec });
+    const RATIO = /([\d.]+)% of (?:its|their) Base damage as (?:additional )?([\w-]+) damage over ([\d.]+) seconds/i;
+    // potency Imbuement (FORMULA §6.4d): Π(1 + x) nhân vào overtime do skill Imbuement gây ra
+    //   potency = (1 + Σ [+] temper "Imbuement Potency") × Π (1 + [x]) — dòng có target chỉ áp cho Imbuement đó
+    const potParts = (name) => {
+      const parts = [];
+      const add = r.src.filter((x) => x.on && x.bucket === 'imbue_potency_add').reduce((a, x) => a + x.value, 0);
+      if (add) parts.push({ label: 'Temper (cộng)', k: 1 + add });
+      r.src.filter((x) => x.on && x.bucket === 'imbue_potency_list' && (!x.target || x.target === name)).forEach((x) => parts.push({ label: x.label, k: 1 + x.value }));
+      return parts;
+    };
+    const addRatio = (label, html, imbue) => {
+      const pp = imbue ? potParts(imbue) : [];
+      const k = pp.reduce((a, x) => a * x.k, 1);
+      const pot = k !== 1 ? k : null;
+      const m = P.plain(html).match(RATIO);
+      const elem = imbue ? (String(imbue).match(/^(Poison|Shadow|Cold)/) || [])[1] : null;
+      if (m && hitPct) dots.push({ label, pct: hitPct * parseFloat(m[1]) / 100 * k, raw: hitPct * parseFloat(m[1]) / 100, sec: parseFloat(m[3]), ratio: parseFloat(m[1]), kind: m[2], potency: pot, potParts: pp, imbue: elem });
+      // Shadow Imbuement: "If the infection expires before the enemy dies, it will deal 60% damage per stack" (1 stack)
+      const sh = imbue && P.plain(html).match(/infection expires[^.]*?deal ([\d.]+)% damage/i);
+      if (sh) dots.push({ label: label + ' (infection, 1 stack)', pct: parseFloat(sh[1]) * k, raw: parseFloat(sh[1]), sec: null, potency: pot, potParts: pp, imbue: elem });
+    };
+    addRatio(s.name, rankText(s.desc, s.rk, rank));
+    const data = P.data(), tree = data.skillTree || { nodes: [] }, alloc = v.skills.tree || {};
+    tree.nodes.forEach((n, i) => {
+      if (n.kind !== 'mod' || n.power !== s.id || !alloc[i]) return;
+      const mod = (s.mods || []).find((x) => x.key === n.mod);
+      if (mod) addRatio(s.name + ' — ' + mod.name, rankText(mod.desc, mod.rk, rank));
+    });
+    // Imbuement áp lên skill (bar / Spellbound Steel) + Upgrade đã học (5 món: mọi Upgrade miễn phí)
+    (r.imbue ? r.imbue.list : []).forEach((x) => {
+      const o2 = data.skills[x];
+      const rk2 = Math.max(1, rankFor(o2, v, data, r.rankBonus).total);
+      addRatio(o2.name, rankText(o2.desc, o2.rk, rk2), o2.name);
+      const learned = new Set(tree.nodes.filter((n, i) => n.kind === 'mod' && n.power === x && alloc[i] > 0).map((n) => n.mod));
+      (o2.mods || []).filter((md) => learned.has(md.key) || (r.imbue.freeUp && /^Upgrade/.test(md.key))).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name));
+    });
+    // skill khác trên bar áp lên skill này ("your <Tag> Skills … apply …"), trừ Imbuement (đã tính ở trên)
+    (v.skills.bar || []).filter((x) => x && x !== s.id && data.skills[x] && !IMBUES.includes(x)).forEach((x) => {
+      const o2 = data.skills[x], m2 = P.plain(o2.desc).match(/your ([\w-]+) Skills[^.]*?apply/i);
+      if (m2 && r.sk.tags.includes(m2[1])) addRatio(o2.name, o2.desc);
+    });
+    const dotPct = dots.reduce((a, x) => a + x.pct, 0);
+    const dotSecs = [...new Set(dots.map((x) => x.sec).filter(Boolean))];
+    const base1 = o.weapon_avg_damage * o.main_stat_multiplier / 100; // 1% damage của skill
+    const pools = (x) => {
+      const out = x.out, vuln = x.inp.is_vuln ? VULN_FACTOR : 1, dr = 1 - x.inp.monster_dr;
+      const gear = out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket;
+      const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
+      const nInd = x.src.filter((q) => q.on && IND.includes(q.bucket)).length;
+      return { add: out.additive_bucket_multiplier, gear, ind: out.independent_multiplier, nInd, vuln, dr, total: out.additive_bucket_multiplier * gear * out.independent_multiplier * vuln * dr, src: x.src, out };
+    };
+    const ph = pools(r);
+    // rổ cho overtime: DoT của chính skill dùng rổ của skill (rổ DoT bật);
+    // DoT do Imbuement gây ra là damage của Imbuement (hệ Poison / Shadow…), KHÔNG nhận dòng "Imbued Skills deal …" (FORMULA §6.4d)
+    const pd = dotPct ? pools(run(v, { skill: s.id, dot: true })) : null;
+    const pdImb = {};
+    dots.forEach((x) => {
+      x.pools = !x.imbue ? pd : (pdImb[x.imbue] = pdImb[x.imbue] || pools(run(v, { skill: s.id, dot: true, noImbued: true, dtype: x.imbue })));
+      x.final = base1 * x.pct * x.pools.total;
+    });
+    const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
+    const hitFinal = hitBase * ph.total, dotFinal = dots.reduce((a, x) => a + x.final, 0);
+    return { asK, hitPctBase, imbue: r.imbue, id: s.id, name: s.name, rank, weapon: o.weapon_avg_damage, main: o.main_stat_multiplier, base1, hitPct, dotPct, dots, dotSec: dotSecs.length === 1 ? dotSecs[0] : null,
+      hitBase, dotBase, poolsHit: ph, poolsDot: pd, hitFinal, dotFinal, total: hitFinal + dotFinal };
+  }
+
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
     const cls = P.build.cls;
     const main = MAIN_STAT[cls] || 'dex';
     const src = [];
-    const add = (o) => src.push(o);
+    const add = (o) => {
+      if (o.part) { const { part, ...o2 } = o; o = { ...o2, label: `${o2.label} (${part})` }; }
+      src.push(o.stacks > 1 ? { ...o, label: `${o.label} (${o.stacks} stacks)` } : o);
+    };
     // raw: MỌI dòng chỉ số (kể cả dòng không vào rổ damage: kháng, Move Speed, CDR…) → bảng Stats bên phải
     const raw = [];
     const rawAdd = (src2, label, text) => String(text || '').split(/<br\s*\/?>/i).forEach((t) => { t = P.plain(t).trim(); if (t) raw.push({ src: src2, label, text: t }); });
@@ -438,9 +864,11 @@
     const bs = BASE_STATS[cls] || {};
     add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
     add({ key: 'base:life', src: 'Base', label: 'Base Life (Level 70)', bucket: 'max_life', value: BASE_LIFE });
+    add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT });
 
     const sk = skillInfo(v, data, ctx);
     const rankBonus = [];
+    const runeSeen = new Set(); // Invocation Rune đã tính (không cộng dồn 2 món cùng rune)
     // "+3 to Cutthroat Skills" (gear / charm) hoặc "+3 Ultimate Skills" (seal / Horadric)
     const rankOf = (txt) => { const m = txt.match(/^\+?(\d+) to (.+?)(?: Skills)?$/) || txt.match(/^\+?(\d+) (.+?) Skills$/); return m ? { n: +m[1], target: m[2] } : null; };
     const setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
@@ -468,15 +896,15 @@
       const arPct = ARMOR_SLOT[slot] || (/Chest/.test(bt) ? 0.28 : 0);
       if (arPct) add({ key: `${slot}:armor`, src: 'Gear', label: sn, text: 'Armor của món', bucket: 'total_armor', value: Math.round(10018 * (1 + itemQuality(g, data) / 100) * arPct) });
       // aspect / unique power
-      if (g.kind === 'legendary' && g.aspect && data.aspects[g.aspect]) {
-        const a = data.aspects[g.aspect], k = aspectFactor(slot, g, data);
-        classifyPower(a.desc, 'aspect_mult_list', k).forEach((c, j) => add({ key: `${slot}:aspect:${j}`, src: 'Aspect', label: a.name + (k !== 1 ? ` (×${k})` : ''), text: plainBr(a.desc), ...c }));
-      }
+      aspectIds(slot, g, data).forEach(([field, id]) => {
+        const a = data.aspects[id], k = aspectFactor(slot, g, data);
+        classifyPower(scaleAspectDesc(a.desc, k), 'aspect_mult_list', 1).forEach((c, j) => add({ key: `${slot}:${field}:${j}`, src: 'Aspect', label: a.name + (k !== 1 ? ` (×${k})` : ''), text: plainBr(a.desc), ...c }));
+      });
       if (g.kind === 'unique' && data.uniques[g.unique]) {
         const u = data.uniques[g.unique];
         classifyPower(u.desc, 'unique_mult_list', 1).forEach((c, j) => add({ key: `${slot}:unique:${j}`, src: 'Unique', label: u.name, text: plainBr(u.desc), ...c }));
       }
-      // gem: [x] vào gear_elem (§6.3); rune: không tính
+      // gem: [x] vào gear_elem (§6.3); rune: hiệu ứng Invocation (RUNE_FX) khi đủ runeword
       (g.gems || []).forEach((id, i) => {
         const gem = id && (data.gems || {})[id];
         const t = gem && gem.effects[slotGroup(slot)];
@@ -484,11 +912,19 @@
         rawAdd('Gem', sn, t);
         classifyLine(t, main).forEach((c, j) => add({ key: `${slot}:gem:${i}:${j}`, src: 'Gem', label: sn + ': ' + gem.name, text: P.plain(t), ...c }));
       });
+      const rw = runewordOf(g, data), fx = rw && RUNE_FX[rw.e.id];
+      if (fx && !runeSeen.has(rw.e.id)) {
+        runeSeen.add(rw.e.id);
+        const lab = `${rw.e.name} Rune (${sn})`, txt = P.plain(rw.e.desc) + (fx.note ? ` — tính: ${fx.note}` : '');
+        (fx.raw || []).forEach((t) => rawAdd('Rune', lab, t));
+        (fx.b || []).forEach(([bucket, value], j) => add({ key: `rune:${rw.e.id}:${j}`, src: 'Rune', label: lab, text: txt, bucket, value }));
+        if (fx.rank) rankBonus.push({ key: `rune:${rw.e.id}:rank`, src: 'Rune', label: lab, text: txt, n: fx.rank, target: 'All' });
+      }
       // Horadric Aspect (Season 16): dòng seal "Set" — chỉ tính khi bộ đó ≥ 2 món; "+1 Set count" tính ở talisman.setState
       const hz = P.talisman && P.talisman.horadricOf(g);
       if (hz && hz.kind !== 'setcount') {
         const live = P.talisman.setActive(hz.set, setSt);
-        const part = String(hz.text).split(/<br\s*\/?>/i).pop();
+        const part = String(horadricText(slot, g, data)).split(/<br\s*\/?>/i).pop();
         const txt = plainBr(part), lab = sn + ': ' + plainBr(String(hz.text).split(/<br\s*\/?>/i)[0]).replace(/:$/, '') + (live ? '' : ' (bộ chưa đủ 2 món)');
         if (live) rawAdd('Horadric', sn, part);
         const rk = rankOf(txt);
@@ -501,7 +937,18 @@
     if (P.talisman) P.talisman.sources(v).forEach((t) => {
       const txt = plainBr(t.html);
       if (t.kind === 'power') {
-        classifyPower(t.html, 'charm_mult_list', 1).forEach((c, j) => add({ key: `${t.key}:${j}`, src: 'Talisman', label: t.label, text: txt, ...c }));
+        const setM = t.key.match(/^tal:set:(.+):\d+$/);
+        classifyPower(t.html, 'charm_mult_list', 1).forEach((c, j) => {
+          // FORMULA §6.4b: bonus set bậc cao ghi "an additional N%[x]" cho cùng hiệu ứng của bậc thấp → CỘNG vào hệ số đó
+          if (setM && c.addl) {
+            const prev = src.filter((x) => x.key.startsWith(`tal:set:${setM[1]}:`) && x.bucket === c.bucket);
+            const subj = (c.subject || '').replace(/\b(now|grants?|deals?|an|additional|increased|your)\b/gi, ' ').trim().split(/\s+/).filter((w) => w.length > 3);
+            const hit = prev.find((x) => subj.length && subj.every((w) => x.text.toLowerCase().includes(w.toLowerCase()))) || prev[prev.length - 1];
+            if (hit) { hit.value += c.value; hit.label += ' + ' + t.label.replace(/^.*\(/, '(') + ' additional'; hit.text += ' | ' + txt; return; }
+          }
+          const { addl, subject, ...c2 } = c;
+          add({ key: `${t.key}:${j}`, src: 'Talisman', label: t.label, text: txt, ...c2 });
+        });
         return;
       }
       const rk = rankOf(txt);
@@ -514,44 +961,57 @@
       });
     });
 
-    // paragon §6.4
+    // paragon §6.4: glyph khuếch đại node trong bán kính; bonus node Rare khi đủ stat (tính sau khi có đủ gear + paragon)
     const pd = data.paragon;
     if (pd) {
+      const rare = [];
       (v.paragon.boards || []).forEach((b, bi) => {
         const def = pd.boards[b.id];
         if (!def) return;
+        const statIn = {}; // tổng core stat trong bán kính glyph (đã khuếch đại)
         (b.alloc || []).forEach((idx) => {
-          const n = pd.nodes[def.cells[idx]];
-          if (!n) return;
-          (n.stats || []).forEach((st, j) => {
+          const pn = paragonNode(b, bi, idx, data);
+          if (!pn) return;
+          const { n } = pn;
+          const label = def.name + ': ' + n.name + (pn.k !== 1 ? ` (glyph ×${Math.round(pn.k * 1000) / 1000})` : '');
+          const near = inGlyphRange(b, idx, data);
+          pn.stats.forEach((st, j) => {
             const key = `pg:${bi}:${idx}:${j}`;
-            rawAdd('Paragon', 'Paragon', st.text);
+            rawAdd('Paragon', PG_GROUP[n.rarity] || 'Paragon', st.text);
             const sm = (st.attr || '').match(/^(Strength|Dexterity|Intelligence|Willpower)_Core$/);
-            if (sm) { if (STAT_NAME[main] === sm[1]) add({ key, src: 'Paragon', label: def.name + ': ' + n.name, text: P.plain(st.text), bucket: 'main_stat', value: +st.value || 0 }); return; }
-            classifyLine(st.text, main).forEach((c) => add({ key, src: 'Paragon', label: def.name + ': ' + n.name, text: P.plain(st.text), ...c }));
+            if (sm) {
+              if (near) statIn[sm[1]] = (statIn[sm[1]] || 0) + st.value;
+              if (STAT_NAME[main] === sm[1]) add({ key, src: 'Paragon', rar: n.rarity, label, text: P.plain(st.text), bucket: 'main_stat', value: st.value });
+              return;
+            }
+            classifyLine(st.text, main).forEach((c) => add({ key, src: 'Paragon', rar: n.rarity, label, text: P.plain(st.text), ...c }));
           });
-          if (n.rarity === 'legendary' && n.desc) classifyPower(n.desc, 'paragon_mult_list', 1).forEach((c, j) => add({ key: `pg:${bi}:${idx}:L${j}`, src: 'Paragon', label: def.name + ': ' + n.name, text: plainBr(n.desc), ...c }));
+          if (pn.bonus) rare.push({ b, bi, idx, label });
+          if (n.rarity === 'legendary' && n.desc) classifyPower(n.desc, 'paragon_mult_list', 1).forEach((c, j) => add({ key: `pg:${bi}:${idx}:L${j}`, src: 'Paragon', rar: n.rarity, label, text: plainBr(n.desc), ...c }));
         });
         // glyph: "For every 5 <Stat> purchased within range … +X%" (cộng vào additive) + phần [x] (glyph_mult_list)
         const gl = b.glyph && pd.glyphs[b.glyph];
         if (gl) {
-          const W = def.width;
-          const sIdx = def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket');
+          const sIdx = glyphSocket(b, data);
           const per = plainBr(gl.desc).replace(/,/g, '').match(/For every 5 (\w+) purchased within range,? (.+?)\+?([\d.]+)%/);
           if (per && sIdx >= 0 && (b.alloc || []).includes(sIdx)) {
-            const sy = Math.floor(sIdx / W), sx = sIdx % W;
-            let statSum = 0;
-            (b.alloc || []).forEach((idx) => {
-              if (Math.abs(Math.floor(idx / W) - sy) + Math.abs((idx % W) - sx) > (gl.radius || 4)) return;
-              const n = pd.nodes[def.cells[idx]];
-              (n && n.stats || []).forEach((st) => { if (st.attr === per[1] + '_Core') statSum += +st.value || 0; });
-            });
-            const steps = Math.floor(statSum / 5);
-            add({ key: `glyph:${bi}:per`, src: 'Glyph', label: `${gl.name} (${statSum} ${per[1]} trong bán kính → ${steps} × ${per[3]}%)`, text: sentences(gl.desc)[0],
+            const statSum = statIn[per[1]] || 0;
+            const steps = Math.floor(statSum / 5 + 1e-9);
+            add({ key: `glyph:${bi}:per`, src: 'Glyph', label: `${gl.name} (${Math.round(statSum)} ${per[1]} trong bán kính → ${steps} × ${per[3]}%)`, text: sentences(gl.desc)[0],
               bucket: 'dmg_add_list', value: parseFloat(per[3]) * steps / 100, cond: condFromSentence(per[2] + ' ' + sentences(gl.desc)[0].split(per[3] + '%')[1]) });
           }
           classifyPower(sentences(gl.desc).slice(1).join(' ') + ' ' + (gl.bonus || ''), 'glyph_mult_list', 1).forEach((c, j) => add({ key: `glyph:${bi}:${j}`, src: 'Glyph', label: gl.name, text: plainBr(gl.desc + ' ' + (gl.bonus || '')), ...c }));
         }
+      });
+      // bonus node Rare: "Another +X if requirements met" — cần tổng stat (gốc + gear + paragon) ≥ yêu cầu
+      const core = coreTotals(raw, cls);
+      rare.forEach(({ b, bi, idx, label }) => {
+        const bo = paragonNode(b, bi, idx, data, core).bonus;
+        if (bo.met) rawAdd('Paragon', PG_GROUP.rare, bo.text);
+        const lab = label + (bo.met ? ' (Bonus)' : ` (Bonus: cần ${bo.need} ${bo.attr}, có ${Math.round(bo.have)})`);
+        const sm = P.plain(bo.text).match(/^\+?([\d.]+) (Strength|Dexterity|Intelligence|Willpower)$/);
+        if (sm) { if (bo.met && STAT_NAME[main] === sm[2]) add({ key: `pg:${bi}:${idx}:B`, src: 'Paragon', rar: 'rare', label: lab, text: P.plain(bo.text), bucket: 'main_stat', value: +sm[1] }); return; }
+        classifyLine(bo.text, main).forEach((c, j) => add({ key: `pg:${bi}:${idx}:B${j}`, src: 'Paragon', rar: 'rare', label: lab, text: P.plain(bo.text), ...c, cond: bo.met ? c.cond : 'other' }));
       });
     }
 
@@ -560,23 +1020,51 @@
 
     // skill rank: điểm skill tree + "+N to <Skill / Category> Skills"
     if (sk) {
-      add({ key: 'rank:tree', src: 'Skill tree', label: 'Điểm đã cộng', bucket: 'skill_rank', value: sk.rank });
-      rankBonus.forEach((r) => {
-        const hit = r.target === 'All' || r.target === sk.s.name || sk.tags.includes(r.target) || sk.tags.includes(r.target.replace(/ Skills$/, ''));
-        add({ key: r.key, src: r.src, label: r.label, text: r.text, bucket: 'skill_rank', value: r.n, cond: hit && !r.off ? null : 'other' });
-      });
+      // rank luôn tính (không bật / tắt được); chỉ liệt kê "+N to …" áp cho skill này, và chỉ khi skill đã học ≥ 1 điểm (như rankFor / game)
+      add({ key: 'rank:tree', src: 'Skill tree', label: 'Điểm đã cộng', bucket: 'skill_rank', value: sk.rank, manual: true });
+      if (sk.rank > 0) rankBonus.filter((r) => !r.off && rankHits(r, sk.s)).forEach((r) => add({ key: r.key, src: r.src, label: rankSrcLabel(r), text: r.text, bucket: 'skill_rank', value: r.n, manual: true }));
     }
 
-    // điều kiện → bật/tắt
-    const dtype = ctx.dtype === 'auto' ? 'Physical' : ctx.dtype;
+    // nâng cấp skill (Upgrade / Side mod) đã học trong skill tree: dòng [x] → rổ Skill Passive (passive_mult_list),
+    // [+] → additive; số lấy theo rank hiện tại của skill (tree + đồ / talisman)
+    const tr = data.skillTree || { nodes: [] }, al = v.skills.tree || {};
+    const rankCache = {};
+    tr.nodes.forEach((n, i) => {
+      if (n.kind !== 'mod' || !(al[i] > 0)) return;
+      const s = data.skills[n.power];
+      const m = s && (s.mods || []).find((x) => x.key === n.mod);
+      if (!m) return;
+      const rk = rankCache[s.id] || (rankCache[s.id] = rankFor(s, v, data, rankBonus).total);
+      const html = rankText(m.desc, m.rk, Math.max(1, rk));
+      classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
+    });
+
+    // Imbuement: Spellbound Steel 5 món → mọi Upgrade của các Imbuement miễn phí (mod chưa học vẫn tính)
+    const imbue = imbueInfo(v, data, sk, setSt, src);
+    if (imbue.freeUp) IMBUES.forEach((id) => {
+      const s = data.skills[id];
+      if (!s) return;
+      const rk = rankCache[id] || (rankCache[id] = rankFor(s, v, data, rankBonus).total);
+      (s.mods || []).filter((m) => /^Upgrade/.test(m.key)).forEach((m) => {
+        if (src.some((x) => x.key.startsWith(`mod:${id}:${m.key}:`))) return;
+        const html = rankText(m.desc, m.rk, Math.max(1, rk));
+        classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name + ' (Spellbound Steel: miễn phí)', text: plainBr(html), ...c }));
+      });
+    });
+
+    // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
+    const dtype = ctx.dtype === 'auto' ? (imbue.elem || 'Physical') : ctx.dtype;
+    const imbued = !!ctx.imbued || imbue.applied;
+    const barHas = (tag) => (v.skills.bar || []).some((x) => { const b = x && data.skills[x]; return b && (b.category === tag || (b.tags || []).includes(tag)); });
     const condOne = (c) => {
       if (!c) return true;
       if (c.startsWith('skill:')) return !!sk && sk.s.name === c.slice(6);
-      if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => sk.tags.includes(g) || (g === 'Imbued' && !!ctx.imbued));
+      if (c.startsWith('bar:')) return barHas(c.slice(4));
+      if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => (g === 'Imbued' ? imbued && !ctx.noImbued : sk.tags.includes(g)));
       if (c.startsWith('types:')) return c.slice(6).split(',').includes(dtype);
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
-      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && !!ctx.imbued) || (c === 'tag:Non-Basic' && sk.s.category !== 'Basic'));
+      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && sk.s.category !== 'Basic'));
       if (c === 'other') return false;
       return !!ctx[c];
     };
@@ -586,17 +1074,18 @@
       s.on = s.manual ? true : ctx.off[s.key] ? false : ctx.on[s.key] ? true : auto;
       s.auto = auto;
     });
-    return { src, ctx, sk, dtype, rankBonus, raw };
+    return { src, ctx, sk, dtype, rankBonus, raw, imbue };
   }
 
   // run(v): nguồn → input của formula() → kết quả
   function run(v, over) {
     v = v || P.variant();
     const data = P.data();
-    const { src, ctx, sk, dtype, raw } = collect(v, data, over);
+    const { src, ctx, sk, dtype, raw, imbue, rankBonus } = collect(v, data, over);
     const on = src.filter((s) => s.on);
     const list = (b, cond) => on.filter((s) => s.bucket === b && (cond ? cond(s) : true)).map((s) => s.value);
     const total = (b) => sum(list(b));
+    const torment = tormentOf(ctx, data);
     // vũ khí dùng để tung chiêu (§4 bước 1): Marksman → tầm xa; còn lại → 2 vũ khí 1H (dual wield).
     // Như game / maxroll (weaponDamage): sát thương = CỘNG trung bình của từng vũ khí skill dùng,
     // tốc độ đánh = trung bình 2 vũ khí.
@@ -608,10 +1097,12 @@
     const avg = (f) => (use.length ? add(f) / use.length : 0);
     const inp = {
       class: P.build.cls,
-      weapon_min: add((w) => w.min), weapon_max: add((w) => w.max), weapon_base_aps: avg((w) => w.aps),
+      // + Weapon Damage không thuộc món nào (Ith Rune…) cộng 1 lần vào đòn đánh
+      weapon_min: add((w) => w.min) + total('weapon_flat'), weapon_max: add((w) => w.max) + total('weapon_flat'), weapon_base_aps: avg((w) => w.aps),
       as_bucket_1_list: list('as_bucket_1_list'), as_bucket_2_list: list('as_bucket_2_list'),
-      base_skill_pct: ctx.pct != null && ctx.pct !== '' ? ctx.pct / 100 : (sk ? sk.pct : 0),
-      skill_rank: ctx.rank != null && ctx.rank !== '' ? +ctx.rank : Math.max(1, total('skill_rank')),
+      // % skill và rank luôn lấy từ data + skill tree / đồ (không nhập tay) — như tooltip skill
+      base_skill_pct: sk ? sk.pct : 0,
+      skill_rank: Math.max(1, total('skill_rank')),
       main_stat: total('main_stat'),
       dmg_add_list: list('dmg_add_list', (s) => s.cond !== 'crit'),
       crit_add_list: list('dmg_add_list', (s) => s.cond === 'crit'),
@@ -621,9 +1112,22 @@
       aspect_mult_list: list('aspect_mult_list'), unique_mult_list: list('unique_mult_list'), paragon_mult_list: list('paragon_mult_list'),
       glyph_mult_list: list('glyph_mult_list'), passive_mult_list: list('passive_mult_list'), charm_mult_list: list('charm_mult_list'), misc_mult_list: list('misc_mult_list'),
       crit_chance: total('crit_chance'), is_vuln: !!ctx.vuln, is_dot: !!ctx.dot, monster_dr: ctx.monsterDr == null ? MONSTER_DR : +ctx.monsterDr,
-      max_life: total('max_life'), total_armor: total('total_armor'), torment_armor_penalty: +ctx.torment || 0, dr_sources_list: list('dr_sources_list'),
+      max_life: total('max_life'), total_armor: total('total_armor'), torment_armor_penalty: tormentPenalty(total('total_armor'), torment.armor), dr_sources_list: list('dr_sources_list'), defense: defenseOf(data),
     };
+    // Armor / Life như maxroll (FORMULA §5): Armor_Total = (Armor + 2 × Strength) × (1 + Σ % Total Armor)
+    //   Max Life = (Base + Σ Maximum Life) × (1 + Σ % Maximum Life)
+    const core = coreTotals(raw, P.build.cls);
+    inp.core = core;
+    inp.armor_flat = inp.total_armor;
+    inp.armor_str = CORE_MINOR.armorPerStr * core.Strength;
+    inp.armor_pct = total('armor_pct');
+    inp.total_armor = (inp.armor_flat + inp.armor_str) * (1 + inp.armor_pct);
+    inp.torment_armor_penalty = tormentPenalty(inp.total_armor, torment.armor);
+    inp.life_flat = inp.max_life;
+    inp.life_pct = total('life_pct');
+    inp.max_life = inp.life_flat * (1 + inp.life_pct);
     const out = formula(inp);
+    out.torment = torment;
     // dòng "+X% Critical Strike Damage" [+]: chỉ cộng vào rổ additive của đòn Crit
     if (inp.crit_add_list.length) {
       const crit = formula({ ...inp, dmg_add_list: [...inp.dmg_add_list, ...inp.crit_add_list] });
@@ -632,13 +1136,14 @@
       out.expected_hit_damage = out.non_crit_damage * (1 - out.effective_crit_chance) + out.crit_damage * out.effective_crit_chance;
       out.expected_dps = out.expected_hit_damage * out.actual_aps;
     }
-    return { src, ctx, sk, dtype, raw, weapons: use, inp, out };
+    return { src, ctx, sk, dtype, raw, imbue, rankBonus, weapons: use, inp, out };
   }
 
   P.calc = {
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx,
-    formula, classifyLine, classifyPower, collect, run,
-    itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber,
-    aspectFactor, scaleAspectDesc, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT,
+    CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
+    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
+    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

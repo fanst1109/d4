@@ -27,16 +27,17 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
 
 ## Cấu trúc
 
-- `index.html`: tải `css/*.css`, `data/rogue.js`, `js/*.js`. Có tham số `?v=` để phá cache: đổi số này mỗi khi sửa JS / CSS.
+- `index.html`: tải `css/*.css`, `data/versions.js` + `js/loader.js` (nạp `data/<version>/<class>.js`), `js/*.js`. Có tham số `?v=` để phá cache: đổi số này mỗi khi sửa JS / CSS.
+- Data theo version: `go run tools/build-data.go` ghi `data/<gameVersion>/rogue.js` + `version.json` và sinh lại `data/versions.js` (bản mới nhất là mặc định). Season mới: thêm dòng `seasonOf` trong build-data (hoặc `-season N`). Build lưu `dataVersion`; mở build của version khác thì tự nạp đúng data. Code không kiểm tra số season: cơ chế theo mùa (Horadric, Talisman…) bật theo việc data có hay không.
 - `js/`:
   - `state.js`: build trong localStorage và link share.
   - `app.js`: layout, các tab Equipment / Skills / Paragon, mục Stats.
-  - `gear.js`: paperdoll, dialog item, tooltip.
+  - `gear.js`: paperdoll, khối Runes, dialog item, tooltip.
   - `talisman.js`: seal + charm.
   - `skilltree.js`: cây skill theo DOM của maxroll (`.d4t-TreeGraph`).
   - `paragon.js`: board, glyph, gắn / xoay board.
   - `calc.js`: công thức theo FORMULA.md.
-  - `stats.js`: sidebar như maxroll: card Calculations (dialog Effects / Skills, bật tắt nguồn) và card Stats (hover hiện nguồn).
+  - `stats.js`: sidebar như maxroll: card Calculations (dialog Effects / Skills, bật tắt nguồn) và card Stats (hover hiện nguồn); section Damage Modifiers riêng dưới card Equipment (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn, bảng từng bước sát thương cuối); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.
 - `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data.
 - `.cache/` (không commit): datamine, data và JS maxroll, ảnh chụp test.

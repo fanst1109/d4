@@ -72,9 +72,14 @@ var builtinConst = map[string]float64{
 	"SacredAffixScalarOffense":    1,
 	"SacredAffixScalarDefense":    1,
 	"GetTotalAffixBonus":          1,
+	// Tốc độ đánh cuối của skill (maxroll: Attacks_Per_Second_Total × (1 + min(1, AS bonus) + …)).
+	// Mô tả skill hiện số ở tốc độ 1.0 (vd Dance of Knives "each knife dealing 52% damage");
+	// calc.js nhân thêm tốc độ đánh thật cho skill ghi "Attack Speed increases damage done".
+	"PowerFinalizedAttackSpeed": 1,
 }
 
-const glyphMaxLevel = 100
+// glyph tối đa level 150 (maxroll glyphMaxLevel) → mọi giá trị glyph lấy ở 150
+const glyphMaxLevel = 150
 
 var damageTypes = []string{"Physical", "Fire", "Lightning", "Cold", "Poison", "Shadow", "Holy"}
 
@@ -118,6 +123,48 @@ var slotItemLabels = map[string][][]int{
 	"Weapon2": {{6, 8, 4, 0, 54}, {2, 8, 0, 54, 5}},
 	"Ranged":  {{10, 9, 0, 54}, {11, 9, 0, 54}}, // Bow, Crossbow 2H
 	"Offhand": {{6, 8, 4, 0, 54}},
+}
+
+// Label của từng loại vũ khí Rogue (itemType hiển thị) — để lọc affix theo LOẠI vũ khí, không chỉ theo slot
+// (vd "+Weapon Damage" của Dagger là bản VeryFast, khác bản Fast của Sword / Bow).
+var weaponTypeLabels = map[string][]int{
+	"Dagger":   {6, 8, 4, 0, 54},
+	"Sword":    {2, 8, 0, 54, 5},
+	"Bow":      {10, 9, 0, 54},
+	"Crossbow": {11, 9, 0, 54},
+}
+var weaponTypeOrder = []string{"Dagger", "Sword", "Bow", "Crossbow"}
+
+// Loại vũ khí roll được affix; nil nếu không giới hạn (mọi loại, hoặc không phải affix vũ khí).
+func weaponTypesFor(labels []int, every bool) []string {
+	var out []string
+	for _, t := range weaponTypeOrder {
+		set := weaponTypeLabels[t]
+		match := every
+		for _, l := range labels {
+			in := false
+			for _, x := range set {
+				if x == l {
+					in = true
+				}
+			}
+			if every && !in {
+				match = false
+				break
+			}
+			if !every && in {
+				match = true
+				break
+			}
+		}
+		if len(labels) > 0 && match {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 || len(out) == len(weaponTypeOrder) {
+		return nil
+	}
+	return out
 }
 
 // Slot hợp lệ cho affix theo luật maxroll (Dd): flags & 64 → item phải có ĐỦ mọi label, ngược lại chỉ cần 1.
@@ -843,6 +890,9 @@ type Stats struct {
 	unknownFns    map[string]int
 	perrSamples   []string
 	curTpl        string
+	// raw: số bị làm tròn khi hiển thị thì kèm giá trị gốc <span class="rv" data-v="9.75">9.8</span>
+	// (aspect / unique: JS nhân stack với giá trị gốc, FORMULA §6.4c)
+	raw bool
 }
 
 func (s *Stats) perr(expr string) {
@@ -899,6 +949,13 @@ func (s *Stats) formatVal(v float64, spec string) string {
 		}
 	}
 	out := fmtNum(v, dec)
+	if s.raw {
+		// bỏ qua sai số float (69.9985 → 70): chỉ ghi khi lệch ≥ 0.01
+		if r, err := strconv.ParseFloat(out, 64); err == nil && math.Abs(v-r) >= 0.01 {
+			full := fmtNum(v, 4)
+			out = `<span class="rv" data-v="` + full + `">` + out + `</span>`
+		}
+	}
 	if plus && v > 0 {
 		out = "+" + out
 	}
@@ -1042,7 +1099,7 @@ func (s *Stats) render(tpl string, env Env) string {
 			parts := strings.Split(inner, "|")
 			spec := ""
 			if len(parts) > 1 {
-				spec = parts[1]
+				spec = strings.Join(parts[1:], "") // "|1||%x|" = 1 chữ số thập phân + %x
 			}
 			v := s.eval(parts[0], env)
 			b.WriteString(s.formatVal(v, spec))
@@ -1119,6 +1176,16 @@ func (e *PowerEnv) withMods(mods ...string) *PowerEnv {
 	for _, m := range mods {
 		n.mods[m] = true
 	}
+	return n
+}
+
+// atLevel: bản sao env (giữ mod đang bật) ở rank skill l
+func (e *PowerEnv) atLevel(l float64) *PowerEnv {
+	n := e.withMods()
+	for k, v := range e.mods {
+		n.mods[k] = v
+	}
+	n.level = l
 	return n
 }
 
@@ -1240,8 +1307,10 @@ type AffixEnv struct {
 
 func (b *Builder) affixEnv(a M) *AffixEnv {
 	e := &AffixEnv{b: b, a: a}
-	for _, r := range ints(a["arMaxLegendaryRanks"]) {
-		if float64(r) > e.rank {
+	// như maxroll oo(): rank tối đa = max 3 phần tử đầu của arMaxLegendaryRanks (phần sau là bậc
+	// không dùng cho aspect thường, vd Debilitating Toxins [6,6,11,16] → 11 → 30% chứ không phải 35%)
+	for i, r := range ints(a["arMaxLegendaryRanks"]) {
+		if i < 3 && float64(r) > e.rank {
 			e.rank = float64(r)
 		}
 	}
@@ -1686,6 +1755,19 @@ type Out struct {
 	Seals     map[string]*Seal     `json:"seals"`
 	Charms    map[string]*Charm    `json:"charms"`
 	CharmSets map[string]*CharmSet `json:"charmSets"`
+	// Torment I..N: map sang DifficultyTier (theo chuỗi WTn_Unlock "Conquer ... Tier N") → hệ số Ideal Armor / Resistance
+	Torment []TormentTier `json:"torment,omitempty"`
+}
+
+// 1 bậc Torment: Tier = bậc Pit/DifficultyTier tương ứng; Armor / Res = flPlayerIdealArmorModifier / flPlayerIdealResistanceModifier.
+type TormentTier struct {
+	Level  int     `json:"level"`
+	Name   string  `json:"name"`
+	Tier   int     `json:"tier"`
+	Armor  float64 `json:"armor"`
+	Res    float64 `json:"res"`
+	HP     float64 `json:"hp"`
+	Damage float64 `json:"damage"`
 }
 
 // Horadric Seal: Slots = Talisman_Charm_Slot_Count_Base. Lines = dòng cố định, Desc = power mythic.
@@ -1726,19 +1808,96 @@ type SetBonus struct {
 
 type Meta struct {
 	GameVersion    string    `json:"gameVersion"`
+	Season         int       `json:"season,omitempty"`
 	GeneratedAt    string    `json:"generatedAt"`
 	ClassID        string    `json:"classId"`
 	ClassName      string    `json:"className"`
 	SkillRankBonus []float64 `json:"skillRankBonus"` // Table 34: hệ số damage theo rank skill (index = rank)
+	Defense        *Defense  `json:"defense,omitempty"`
 	Notes          []string  `json:"notes"`
 }
 
+// Defense: hằng số giảm sát thương ở level tối đa (GameBalance/LevelScaling):
+// DR = scalar × (1 − 1 / (1 + giá trị / damping))
+type Defense struct {
+	Level        int     `json:"level"`
+	ArmorScalar  float64 `json:"armorScalar"`
+	ArmorDamping float64 `json:"armorDamping"`
+	ResScalar    float64 `json:"resScalar"`
+	ResDamping   float64 `json:"resDamping"`
+}
+
+func (b *Builder) buildDefense(out *Out, level int) {
+	g := b.L.Load("base/meta/GameBalance/LevelScaling.gam.json")
+	if g == nil || len(arr(g["ptData"])) == 0 {
+		return
+	}
+	for _, e := range arr(obj(arr(g["ptData"])[0])["tEntries"]) {
+		o := obj(e)
+		if int(num(o["nLevel"])) != level {
+			continue
+		}
+		r := func(x float64) float64 { return math.Round(x*1e4) / 1e4 }
+		out.Meta.Defense = &Defense{Level: level, ArmorScalar: r(num(o["flArmorDamageReductionScalar"])), ArmorDamping: num(o["nArmorDampingFactor"]),
+			ResScalar: r(num(o["flResistanceDamageReductionScalar"])), ResDamping: num(o["nResistanceDampingFactor"])}
+	}
+}
+
 type Mod struct {
-	Key   string  `json:"key"`
-	Name  string  `json:"name"`
-	Desc  string  `json:"desc"`
-	Icon  *uint32 `json:"icon,omitempty"`  // icon riêng (mod Side*); Upgrade A/B/C dùng icon skill gốc
-	Frame *uint32 `json:"frame,omitempty"` // khung riêng của Upgrade A/B/C (maxroll mods[].border)
+	Key   string   `json:"key"`
+	Name  string   `json:"name"`
+	Desc  string   `json:"desc"`
+	Icon  *uint32  `json:"icon,omitempty"`  // icon riêng (mod Side*); Upgrade A/B/C dùng icon skill gốc
+	Frame *uint32  `json:"frame,omitempty"` // khung riêng của Upgrade A/B/C (maxroll mods[].border)
+	Rk    RankVals `json:"rk,omitempty"`
+}
+
+// RankVals: số thứ i (đếm trong phần text, bỏ thẻ HTML) của desc → giá trị ở rank 1..rankValsMax
+// (chỉ ghi số có đổi theo rank). JS thay số thứ i bằng giá trị ở rank hiện tại (như tooltip maxroll).
+type RankVals map[string][]float64
+
+const rankValsMax = 50
+
+var reTag = regexp.MustCompile(`<[^>]*>`)
+var reNum = regexp.MustCompile(`\d+(?:\.\d+)?`)
+
+func descNums(html string) []float64 {
+	var out []float64
+	for _, part := range reTag.Split(html, -1) {
+		for _, t := range reNum.FindAllString(part, -1) {
+			f, _ := strconv.ParseFloat(t, 64)
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// rankVals: render tpl ở rank 1..rankValsMax; số nào đổi thì ghi lại cả dãy
+func (b *Builder) rankVals(tpl string, env *PowerEnv) RankVals {
+	base := descNums(b.st.render(tpl, env))
+	cols := make([][]float64, len(base))
+	for l := 1; l <= rankValsMax; l++ {
+		n := descNums(b.st.render(tpl, env.atLevel(float64(l))))
+		if len(n) != len(base) {
+			return nil
+		}
+		for i, v := range n {
+			cols[i] = append(cols[i], math.Round(v*100)/100)
+		}
+	}
+	out := RankVals{}
+	for i, c := range cols {
+		for _, v := range c {
+			if v != c[0] {
+				out[strconv.Itoa(i)] = c
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 type Skill struct {
@@ -1751,6 +1910,7 @@ type Skill struct {
 	MaxRank   int      `json:"maxRank"`
 	Icon      *uint32  `json:"icon"`
 	Mods      []Mod    `json:"mods"`
+	Rk        RankVals `json:"rk,omitempty"`
 }
 
 type TreeNode struct {
@@ -1823,6 +1983,7 @@ type PNode struct {
 	Bonus  *PBonus `json:"bonus"`
 	Desc   *string `json:"desc"`
 	Icon   *uint32 `json:"icon"`
+	Sprite *int    `json:"sprite,omitempty"` // cột icon trong sprite paragon của maxroll (icons.paragon), x = -sprite em
 }
 
 type Glyph struct {
@@ -1834,7 +1995,16 @@ type Glyph struct {
 	Req      *string `json:"req"`
 	MaxLevel int     `json:"maxLevel"`
 	Icon     *uint32 `json:"icon"`
+	// eBonusOperation 1 (NodeAmplification): node có độ hiếm Rarity trong bán kính → chỉ số × (1 + Value)
+	Amp []GlyphAmp `json:"amp,omitempty"`
 }
+
+type GlyphAmp struct {
+	Rarity string  `json:"rarity"` // normal | magic | rare
+	Value  float64 `json:"value"`
+}
+
+var ampRarity = map[int]string{1: "normal", 2: "magic", 3: "rare"}
 
 type Paragon struct {
 	Boards map[string]*Board `json:"boards"`
@@ -1878,6 +2048,8 @@ type Affix struct {
 	Name  string   `json:"name,omitempty"`
 	Text  string   `json:"text"`
 	Slots []string `json:"slots"`
+	// affix vũ khí chỉ roll trên một số loại (Dagger / Sword / Bow / Crossbow); trống = không giới hạn
+	Types []string `json:"types,omitempty"`
 	Tags  []string `json:"tags"`
 	// mọi attribute có bIgnoreAffixBonuses → không nhân Greater / Masterwork (vd +3 Skill Rank)
 	NoMod bool `json:"nomod,omitempty"`
@@ -1985,6 +2157,7 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	env := b.powerEnv(power)
 	s := &Skill{ID: power, Name: stl["name"], IsPassive: isPassive || num(p["bIsPassive"]) == 1, MaxRank: maxRank, Icon: iconPtr(p["hIconNormal"]), Tags: []string{}, Mods: []Mod{}}
 	s.Desc = b.st.render(stl["desc"], env)
+	s.Rk = b.rankVals(stl["desc"], env)
 	if pt := snoName(obj(p["tPrimaryTag"])["gbidSkillTag"]); pt != "" {
 		s.Category = b.tagDisplay(pt)
 		if s.Category == "" {
@@ -2026,7 +2199,8 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 		if key == "" {
 			key = fmt.Sprintf("Mod%d", m.id)
 		}
-		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, env.withMods(key))})
+		me := env.withMods(key)
+		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, me), Rk: b.rankVals(ds, me)})
 	}
 	return s
 }
@@ -2251,12 +2425,13 @@ func (b *Builder) buildNode(id string) *PNode {
 	}
 	env := &ValEnv{}
 	var bonusTexts []string
+	// ptBonusAttributeIndices: chỉ số được cộng THÊM 1 lần nữa khi đủ yêu cầu (maxroll thresholdAttributes) —
+	// vẫn là dòng chính của node (vd Skillful: +10% Damage · +10 Dexterity, Bonus: thêm +10% Damage)
 	for i, a := range arr(n["ptAttributes"]) {
 		st := b.nodeStat(obj(a), env)
+		pn.Stats = append(pn.Stats, st)
 		if bonusIdx[i] {
 			bonusTexts = append(bonusTexts, st.Text)
-		} else {
-			pn.Stats = append(pn.Stats, st)
 		}
 	}
 	if len(bonusTexts) > 0 {
@@ -2296,10 +2471,10 @@ func (b *Builder) buildNode(id string) *PNode {
 	return pn
 }
 
-func (b *Builder) glyphAffixText(gaf string, level int) (desc string, power string, req *string) {
+func (b *Builder) glyphAffixText(gaf string, level int) (desc string, power string, req *string, amp *GlyphAmp) {
 	g := b.L.Load("base/meta/ParagonGlyphAffix/" + gaf + ".gaf.json")
 	if g == nil {
-		return "", "", nil
+		return "", "", nil, nil
 	}
 	if pp := snoName(g["snoBonusPassivePower"]); pp != "" {
 		stl := b.L.STL("Power_" + pp)
@@ -2308,7 +2483,7 @@ func (b *Builder) glyphAffixText(gaf string, level int) (desc string, power stri
 			r := fmt.Sprintf("Requires %s %s", fmtNum(pb.ReqBase, 0), pb.ReqAttr)
 			req = &r
 		}
-		return "", power, req
+		return "", power, req, nil
 	}
 	scalar := num(g["flStartingBonusScalar"]) + num(g["flAddedBonusScalarPerLevel"])*float64(level-1)
 	if bf := snoName(g["gbidPowerBudgetFormula"]); bf != "" {
@@ -2316,12 +2491,22 @@ func (b *Builder) glyphAffixText(gaf string, level int) (desc string, power stri
 			scalar *= b.st.eval(formula(rs[len(rs)-1]["tFormula"]), &ValEnv{})
 		}
 	}
-	scalar *= 100 // thuộc tính lưu dạng phân số → hiển thị %
+	if int(num(g["eBonusOperation"])) == 1 { // NodeAmplification (maxroll: chỉ số node × (scalar + 1))
+		if r, ok := ampRarity[int(num(g["eAffectedNodeRarity"]))]; ok {
+			amp = &GlyphAmp{Rarity: r, Value: math.Round(scalar*1e6) / 1e6}
+		}
+	}
+	// hệ số hiển thị (maxroll displayFactor): 100 = %, 500 = "mỗi 5 điểm stat"
+	disp := num(g["unk_12a5abd"])
+	if disp == 0 {
+		disp = 100
+	}
+	scalar *= disp
 	tpl := b.L.STL("ParagonGlyphAffix_" + gaf)["Desc"]
 	if tpl == "" {
-		return "", "", nil
+		return "", "", nil, amp
 	}
-	return b.st.render(tpl, &ValEnv{nums: map[string]float64{"GlyphAffixScalar": scalar}}), "", nil
+	return b.st.render(tpl, &ValEnv{nums: map[string]float64{"GlyphAffixScalar": scalar}}), "", nil, amp
 }
 
 func (b *Builder) buildParagon(out *Out) {
@@ -2379,7 +2564,10 @@ func (b *Builder) buildParagon(out *Out) {
 		}
 		var descs []string
 		for _, a := range arr(g["arAffixes"]) {
-			d, pw, req := b.glyphAffixText(snoName(a), glyphMaxLevel)
+			d, pw, req, amp := b.glyphAffixText(snoName(a), glyphMaxLevel)
+			if amp != nil {
+				gl.Amp = append(gl.Amp, *amp)
+			}
 			if d != "" {
 				descs = append(descs, d)
 			}
@@ -2414,6 +2602,16 @@ func labelsToSlots(labels []int) []string {
 }
 
 var aspectCat = map[int]string{0: "Offensive", 1: "Defensive", 2: "Utility", 3: "Resource", 4: "Mobility"}
+
+// rawDesc: như affixDesc nhưng số làm tròn kèm giá trị gốc (Stats.raw)
+func (b *Builder) rawDesc(a M, tpl string, mythic bool) string {
+	b.st.raw = true
+	defer func() { b.st.raw = false }()
+	if mythic {
+		return b.mythicDesc(a, tpl)
+	}
+	return b.affixDesc(a, tpl)
+}
 
 func (b *Builder) affixDesc(a M, tpl string) string {
 	env := b.affixEnv(a)
@@ -2467,7 +2665,7 @@ func (b *Builder) buildAspects(out *Out) {
 				allCls = false
 			}
 		}
-		asp := &Aspect{ID: an, Name: full, Desc: b.affixDesc(a, ds), Classes: []string{}, Slots: labelsToSlots(ints(a["arAllowedItemLabels"])), Icon: iconPtr(as["hIconOverride"])}
+		asp := &Aspect{ID: an, Name: full, Desc: b.rawDesc(a, ds, false), Classes: []string{}, Slots: labelsToSlots(ints(a["arAllowedItemLabels"])), Icon: iconPtr(as["hIconOverride"])}
 		if !allCls {
 			asp.Classes = []string{b.cls.id}
 		}
@@ -2644,7 +2842,7 @@ func (b *Builder) buildUniques(out *Out) {
 			}
 			stl := b.L.STL("Affix_" + an)
 			if ds := stl["Desc"]; ds != "" && un.Desc == "" && (an == id || int(num(a["eMagicType"])) >= 2 || strings.Contains(an, "Unique")) {
-				un.Desc = b.mythicDesc(a, ds)
+				un.Desc = b.rawDesc(a, ds, true)
 				continue
 			}
 			ts := b.affixAttrTexts(a)
@@ -2790,6 +2988,40 @@ func (b *Builder) buildTempers(byText map[string]*Affix) {
 	}
 }
 
+var reConquerTier = regexp.MustCompile(`Tier (\d+)`)
+
+// Torment: chuỗi WT{n}_Title "Torment X" + WT{n}_Unlock "Conquer ... Tier N" → dòng N của GameBalance/DifficultyTiers.
+func (b *Builder) buildTorment(out *Out) {
+	g := b.L.Load("base/meta/GameBalance/DifficultyTiers.gam.json")
+	if g == nil || len(arr(g["ptData"])) == 0 {
+		return
+	}
+	byTier := map[int]M{}
+	for _, e := range arr(obj(arr(g["ptData"])[0])["tEntries"]) {
+		byTier[int(num(obj(e)["nTier"]))] = obj(e)
+	}
+	stl := b.L.STL("DifficultyLevels")
+	for wt := 1; wt <= 40; wt++ {
+		title := stl[fmt.Sprintf("WT%d_Title", wt)]
+		if !strings.HasPrefix(title, "Torment") {
+			continue
+		}
+		m := reConquerTier.FindStringSubmatch(stl[fmt.Sprintf("WT%d_Unlock", wt)])
+		if m == nil {
+			continue
+		}
+		t, _ := strconv.Atoi(m[1])
+		e := byTier[t]
+		if e == nil {
+			continue
+		}
+		r3 := func(v float64) float64 { return math.Round(v*1000) / 1000 }
+		out.Torment = append(out.Torment, TormentTier{Level: len(out.Torment) + 1, Name: title, Tier: t,
+			Armor: r3(num(e["flPlayerIdealArmorModifier"])), Res: r3(num(e["flPlayerIdealResistanceModifier"])),
+			HP: r3(num(e["flMonsterHPScalar"])), Damage: r3(num(e["flMonsterDamageScalar"]))})
+	}
+}
+
 func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string, extra *Affix) {
 	texts := b.affixAttrTexts(a)
 	if len(texts) == 0 {
@@ -2801,8 +3033,11 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 	}
 	key := kind + "|" + text
 	slots := labelsToSlots(ints(a["arAllowedItemLabels"]))
+	var types []string
 	if kind == "affix" {
-		slots = slotsByItemType(ints(a["arAllowedItemLabels"]), int(num(a["dwFlags"]))&64 != 0)
+		every := int(num(a["dwFlags"]))&64 != 0
+		slots = slotsByItemType(ints(a["arAllowedItemLabels"]), every)
+		types = weaponTypesFor(ints(a["arAllowedItemLabels"]), every)
 	}
 	if kind == "affix" && len(slots) == 0 { // không roll được trên slot nào của Rogue (vd Weapon Damage của Glaive, DR của Shield)
 		return
@@ -2818,6 +3053,16 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 		}
 	}
 	if old, ok := byText[key]; ok {
+		// gộp loại vũ khí: một bên không giới hạn → không giới hạn
+		if old.Types == nil || types == nil {
+			old.Types = nil
+		} else {
+			for _, t := range types {
+				if !containsStr(old.Types, t) {
+					old.Types = append(old.Types, t)
+				}
+			}
+		}
 		set := map[string]bool{}
 		for _, s := range old.Slots {
 			set[s] = true
@@ -2843,7 +3088,7 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 	if slots == nil {
 		slots = []string{}
 	}
-	af := &Affix{ID: id, Kind: kind, Name: b.affixName(id), Text: text, Slots: slots, Tags: tags, NoMod: ignoresBonuses(a), Int: intAttrs(a)}
+	af := &Affix{ID: id, Kind: kind, Name: b.affixName(id), Text: text, Slots: slots, Types: types, Tags: tags, NoMod: ignoresBonuses(a), Int: intAttrs(a), GScale: bonusInFormula(a)}
 	if extra != nil {
 		af.Recipe, af.Group = extra.Recipe, extra.Group
 	}
@@ -3225,9 +3470,27 @@ func fillIconsFromMaxroll(out *Out) {
 		SkillTags map[string]struct {
 			Image uint32 `json:"image"`
 		} `json:"skillTags"`
+		Icons struct {
+			Paragon []uint32 `json:"paragon"`
+		} `json:"icons"`
 	}
 	if json.Unmarshal(raw, &mx) != nil {
 		return
+	}
+	// node paragon: vị trí icon trong sprite paragon.webp của maxroll (atlas.paragon[iconMask])
+	{
+		for _, n := range out.Paragon.Nodes {
+			if n.Icon == nil {
+				continue
+			}
+			for i, h := range mx.Icons.Paragon {
+				if h == *n.Icon {
+					i := i
+					n.Sprite = &i
+					break
+				}
+			}
+		}
 	}
 	// Root của cây skill Rogue theo thứ tự level (maxroll skillTreeTags[Rogue]) + icon tag
 	out.SkillTree.Roots = []TreeRoot{}
@@ -3347,7 +3610,8 @@ func main() {
 		sort.Strings(k)
 		return k
 	}(), ", "))
-	outDir := flag.String("out", "data", "thư mục output")
+	outDir := flag.String("out", "data", "thư mục output (file ghi vào <out>/<gameVersion>/<class>.js, kèm <out>/versions.js)")
+	season := flag.Int("season", 0, "số season của bản data (0 = đoán theo gameVersion, xem seasonOf)")
 	noFetch := flag.Bool("no-fetch", false, "không tự sparse-checkout file thiếu")
 	flag.Parse()
 
@@ -3362,7 +3626,7 @@ func main() {
 
 	ver, _ := os.ReadFile(filepath.Join(*src, "buildVersion.txt"))
 	out := &Out{
-		Meta: Meta{GameVersion: strings.TrimSpace(string(ver)), GeneratedAt: time.Now().Format("2006-01-02"), ClassID: cls.id, ClassName: cls.name,
+		Meta: Meta{GameVersion: strings.TrimSpace(string(ver)), Season: seasonFor(strings.TrimSpace(string(ver)), *season), GeneratedAt: time.Now().Format("2006-01-02"), ClassID: cls.id, ClassName: cls.name,
 			Notes: []string{
 				"Mọi giá trị khoảng lấy MAX (aspect: rank legendary max; affix: item power cao nhất; glyph: level 100).",
 				"Mô tả skill render ở rank 1; nhân meta.skillRankBonus[rank] để ra damage theo rank.",
@@ -3390,6 +3654,8 @@ func main() {
 	b.buildGems(out)
 	b.buildRunes(out)
 	b.buildTalisman(out)
+	b.buildTorment(out)
+	b.buildDefense(out, 70) // level tối đa của nhân vật
 	fillIconsFromMaxroll(out)
 	dedupeUniques(out)
 
@@ -3397,15 +3663,22 @@ func main() {
 	if err != nil {
 		die(err.Error())
 	}
-	if err := os.MkdirAll(*outDir, 0o755); err != nil {
+	if out.Meta.GameVersion == "" {
+		die("thiếu buildVersion.txt trong " + *src + " → không biết version data")
+	}
+	verDir := filepath.Join(*outDir, out.Meta.GameVersion)
+	if err := os.MkdirAll(verDir, 0o755); err != nil {
 		die(err.Error())
 	}
-	file := filepath.Join(*outDir, cls.id+".js")
+	file := filepath.Join(verDir, cls.id+".js")
 	content := "// Auto-generated by tools/build-data.go từ DiabloTools/d4data " + out.Meta.GameVersion + " — KHÔNG sửa tay.\n" +
 		"window.D4DATA=window.D4DATA||{};window.D4DATA." + cls.id + "=" + string(js) + ";\n"
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		die(err.Error())
 	}
+
+	writeVersionInfo(verDir, out.Meta)
+	writeVersionsJS(*outDir)
 
 	nTal := len(out.SkillTree.Talents)
 	fmt.Printf("== %s → %s (%d KB)\n", cls.name, file, len(content)/1024)
@@ -3654,5 +3927,93 @@ func (b *Builder) buildTalisman(out *Out) {
 		}
 		byText[key] = af
 		out.Affixes[id] = af
+	}
+}
+
+func containsStr(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// ======================================================================
+// Data theo version: data/<gameVersion>/<class>.js + version.json, data/versions.js liệt kê mọi bản
+// ======================================================================
+
+// seasonOf: version game (major.minor) → số season. Thêm dòng khi lên season mới (hoặc chạy với -season N).
+var seasonOf = map[string]int{"3.3": 16}
+
+func seasonFor(ver string, flagSeason int) int {
+	if flagSeason > 0 {
+		return flagSeason
+	}
+	p := strings.SplitN(ver, ".", 3)
+	if len(p) >= 2 {
+		return seasonOf[p[0]+"."+p[1]]
+	}
+	return 0
+}
+
+type VersionInfo struct {
+	ID          string   `json:"id"`
+	Season      int      `json:"season,omitempty"`
+	GeneratedAt string   `json:"generatedAt"`
+	Classes     []string `json:"classes"`
+}
+
+// writeVersionInfo: ghi <dir>/version.json, danh sách class = các file <class>.js có trong thư mục
+func writeVersionInfo(dir string, m Meta) {
+	vi := VersionInfo{ID: m.GameVersion, Season: m.Season, GeneratedAt: m.GeneratedAt}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.js"))
+	for _, f := range files {
+		vi.Classes = append(vi.Classes, strings.TrimSuffix(filepath.Base(f), ".js"))
+	}
+	sort.Strings(vi.Classes)
+	js, _ := json.MarshalIndent(vi, "", "  ")
+	if err := os.WriteFile(filepath.Join(dir, "version.json"), append(js, '\n'), 0o644); err != nil {
+		die(err.Error())
+	}
+}
+
+// verLess: so version dạng a.b.c.d theo số
+func verLess(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		x, _ := strconv.Atoi(pa[i])
+		y, _ := strconv.Atoi(pb[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return len(pa) < len(pb)
+}
+
+// writeVersionsJS: quét <out>/*/version.json → <out>/versions.js (mới nhất đứng đầu, mặc định = mới nhất)
+func writeVersionsJS(outDir string) {
+	var list []VersionInfo
+	files, _ := filepath.Glob(filepath.Join(outDir, "*", "version.json"))
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var vi VersionInfo
+		if json.Unmarshal(raw, &vi) == nil && vi.ID != "" {
+			list = append(list, vi)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return verLess(list[j].ID, list[i].ID) })
+	def := ""
+	if len(list) > 0 {
+		def = list[0].ID
+	}
+	js, _ := json.Marshal(map[string]any{"default": def, "list": list})
+	content := "// Auto-generated by tools/build-data.go — danh sách data theo version game (js/loader.js đọc). KHÔNG sửa tay.\n" +
+		"window.D4VERSIONS=" + string(js) + ";\n"
+	if err := os.WriteFile(filepath.Join(outDir, "versions.js"), []byte(content), 0o644); err != nil {
+		die(err.Error())
 	}
 }

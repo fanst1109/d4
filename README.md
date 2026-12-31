@@ -85,9 +85,11 @@ js/calc.js          công thức (theo FORMULA.md)
 js/gear.js          section Equipment (paperdoll, tooltip item, dialog sửa item)
 js/skilltree.js     section Skills
 js/paragon.js       section Paragon
-js/stats.js         section Stats
+js/stats.js         sidebar Stats / Calculations + section Damage Modifiers
 js/app.js           khung trang, sidebar, khởi động
-data/rogue.js       data game (sinh tự động)
+data/versions.js    danh sách version data (sinh tự động)
+data/<version>/     data game theo version: rogue.js + version.json (sinh tự động)
+js/loader.js        nạp data theo version (?data=… / bản đã chọn / mặc định)
 tools/build-data.go script trích data
 tools/fetch-icons.go script tải icon
 tools/fetch-ui.go   script tải hình giao diện + font

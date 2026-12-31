@@ -59,7 +59,7 @@
   P.SLOT_TRANSFIG = 1;  // Transfiguration
   P.MAX_LEVEL = 70;
 
-  P.newGear = (kind) => ({ kind: kind || 'legendary', base: null, aspect: null, unique: null,
+  P.newGear = (kind) => ({ kind: kind || 'legendary', base: null, aspect: null, aspect2: null, unique: null,
     affixes: [], tempers: [], transfig: [], gems: [], quality: 25 });
 
   P.newVariant = function newVariant(name) {
@@ -81,6 +81,7 @@
       v: P.BUILD_VERSION,
       name: 'Build mới',
       cls: cls || 'rogue',
+      dataVersion: window.D4DATA_VERSION || null, // version data game build dùng (data/<version>/)
       active: 0,
       variants: [P.newVariant('Variant 1')],
     };
@@ -109,6 +110,7 @@
         ng.tempers = (ng.tempers || []).slice(0, P.SLOT_TEMPERS);
         if (ng.setcount) { ng.horadric = ng.horadric || ng.setcount; delete ng.setcount; } // bản cũ: Horadric chỉ trên trang sức
         if (ng.kind !== 'legendary') delete ng.horadric; // như maxroll: Unique / Mythic không có Horadric Aspect
+        if (P.calc && P.calc.fixAffixTypes) P.calc.fixAffixTypes(slot, ng); // dòng của loại vũ khí khác → đúng loại
         nv.gear[slot] = ng;
       }
       nv.extras = (nv.extras || []).filter((e) => !e.stat || e.bucket); // bản cũ: stat mẫu → bỏ
@@ -119,6 +121,8 @@
       return nv;
     });
     if (out.active >= out.variants.length) out.active = 0;
+    // build cũ (trước khi tách data theo version) hoặc version không còn → dùng bản đang nạp
+    if (!out.dataVersion || !P.dataVersions().some((x) => x.id === out.dataVersion)) out.dataVersion = window.D4DATA_VERSION || null;
     return out;
   };
 
@@ -126,6 +130,29 @@
   P.build = P.newBuild();
 
   P.data = () => (window.D4DATA || {})[P.build.cls] || null;
+
+  // ---- Version data game (js/loader.js nạp data/<version>/<class>.js) ----
+  P.dataVersions = () => ((window.D4VERSIONS || {}).list || []);
+  // Đổi version: build hiện tại đổi theo (dataVersion), lưu tự động rồi tải lại trang với data mới
+  P.setDataVersion = function setDataVersion(id) {
+    if (!P.dataVersions().some((x) => x.id === id) || id === window.D4DATA_VERSION) return;
+    P.build.dataVersion = id;
+    try { localStorage.setItem(window.D4DATA_KEY, id); } catch (e) { /* */ }
+    if (P.store) { P.store.autosave(); P.store.syncHash(); }
+    const u = new URL(location.href);
+    u.searchParams.delete('data');
+    location.replace(u.toString());
+  };
+  // Build mở từ link / storage dùng version khác bản đang nạp (và bản đó còn) → chuyển sang version của build.
+  // Chặn lặp: mỗi version chỉ tự chuyển 1 lần mỗi phiên.
+  P.ensureDataVersion = function ensureDataVersion(b) {
+    const want = b && b.dataVersion;
+    if (!want || want === window.D4DATA_VERSION || !P.dataVersions().some((x) => x.id === want)) return false;
+    const guard = 'd4planner.switched.' + want;
+    try { if (sessionStorage.getItem(guard)) return false; sessionStorage.setItem(guard, '1'); localStorage.setItem(window.D4DATA_KEY, want); } catch (e) { return false; }
+    location.reload();
+    return true;
+  };
   P.variant = () => P.build.variants[P.build.active];
 
   // Gọi sau mọi thay đổi: lưu + render lại

@@ -56,6 +56,8 @@ var uiFiles = map[string]string{
 	"tree-rogue.webp":        "bg-rogue.7467680f.webp",
 	"paragon-bg.webp":        "background.29cc59b6.webp",
 	"board-bg.webp":          "board-background.824c6d84.webp",
+	"paragon-tiles.webp":     "tiles.90b5ae65.webp",
+	"paragon-icons.webp":     "paragon.1fd1b576.webp",
 	"node-frames.webp":       "frames.df16b099.webp",
 	"tree-frames.webp":       "frames.2e77453f.webp",
 	"skill-frames.webp":      "skill-frames.a03cbd39.webp",
@@ -73,11 +75,12 @@ var fontFiles = map[string]string{
 
 // ảnh base64 trong CSS planner: tên file → selector chứa nó
 var cssEmbeds = map[string]string{
-	"tt-bullets.webp":  `.d4t-GameTooltip ul li:before{`,
-	"tt-socket.webp":   `.d4t-GameTooltip .d4t-socket .d4t-slot{`,
-	"slot-socket.webp": `.equipment_Slot__socket__`,
-	"slot-empty.webp":  `.equipment_Slot__empty__`,
-	"slot-active.webp": `.equipment_active__`,
+	"tt-bullets.webp":   `.d4t-GameTooltip ul li:before{`,
+	"tt-socket.webp":    `.d4t-GameTooltip .d4t-socket .d4t-slot{`,
+	"slot-socket.webp":  `.equipment_Slot__socket__`,
+	"slot-empty.webp":   `.equipment_Slot__empty__`,
+	"slot-active.webp":  `.equipment_active__`,
+	"paragon-edge.webp": `.d4t-ParagonBoard .d4t-edge{`,
 }
 
 var client = &http.Client{Timeout: 90 * time.Second}

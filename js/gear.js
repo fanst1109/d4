@@ -48,10 +48,13 @@
   // cho nhóm slot khác nhau): trong slot này, cùng dạng dòng → chỉ giữ bản giá trị lớn nhất.
   const shape = (t) => P.plain(t).replace(/[+\-]?\d[\d.,]*/g, '#').replace(/\s+/g, ' ').trim();
   const mag = (t) => Math.abs(P.calc.firstNumber(t));
-  function poolFor(slot, kind) {
+  // itype: loại item đang sửa (Dagger / Sword / Bow …) — affix có `types` chỉ roll trên các loại đó
+  const itemTypeOf = (g) => (g && (g.kind === 'unique' ? (D().uniques[g.unique] || {}).itemType : (D().bases[g.base] || {}).itemType)) || null;
+  function poolFor(slot, kind, itype) {
     const best = new Map();
     Object.values(D().affixes || {}).forEach((a) => {
       if ((a.kind || 'affix') !== kind || !fits(a, slot)) return;
+      if (a.types && itype && !a.types.includes(itype)) return;
       const k = shape(a.text), cur = best.get(k);
       if (!cur || mag(a.text) > mag(cur.text)) best.set(k, a);
     });
@@ -59,21 +62,24 @@
   }
   const defaultBase = (slot) => (basesFor(slot)[0] || {}).id || null;
 
+  const shortAspect = (a) => a.name.replace(/^Aspect of (the )?/, '').replace(/ Aspect$/, '');
   // Thông tin hiển thị của 1 món: tên, loại, hình, độ hiếm
   function info(g, slot) {
     const d = D();
     if (!g) return null;
+    // aspect thêm của Amulet (season 13+, như maxroll)
+    const a2 = g.aspect2 && P.calc.extraAspectSlot(slot, d) ? d.aspects[g.aspect2] || null : null;
     if (g.kind === 'unique') {
       const u = d.uniques[g.unique];
-      return u ? { name: u.name, type: u.itemType, icon: u.icon, rarity: 'unique', sub: 'Mythic Unique ' + u.itemType, u } : null;
+      return u ? { name: u.name, type: u.itemType, icon: u.icon, rarity: 'unique', sub: 'Mythic Unique ' + u.itemType, u, a2 } : null;
     }
     const b = d.bases[g.base] || d.bases[defaultBase(slot)];
     const a = g.aspect && d.aspects[g.aspect];
     const type = b ? b.itemType : slotBase(slot);
     return {
       // giống maxroll: món legendary hiện tên aspect rút gọn ("Imitated Imbuement")
-      name: a ? a.name.replace(/^Aspect of (the )?/, '').replace(/ Aspect$/, '') : (b ? b.name : P.SLOT_LABEL[slot]),
-      type, icon: b && b.icon, rarity: 'legendary', sub: 'Legendary ' + (type === 'Chest' ? 'Chest Armor' : type), b, a,
+      name: a ? shortAspect(a) : (b ? b.name : P.SLOT_LABEL[slot]),
+      type, icon: b && b.icon, rarity: 'legendary', sub: 'Legendary ' + (type === 'Chest' ? 'Chest Armor' : type), b, a, a2,
     };
   }
 
@@ -116,9 +122,10 @@
     if (g.kind === 'unique' && it.u.desc) lis.push(`<li class="l-mythic l-power mythic">${it.u.desc}</li>`);
     // aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (FORMULA.md §6.1)
     if (g.kind === 'legendary' && it.a) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);
+    if (it.a2) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a2.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);
     // Horadric Aspect (Season 16): dòng seal "Set" (chỉ có tác dụng khi bộ ≥ 2 món) hoặc "+1 Set count" (Amulet / Ring)
     const hz = P.talisman.horadricOf(g);
-    if (hz) lis.push(`<li class="l-star l-power${hz.set && hz.kind !== 'setcount' && !P.talisman.setActive(hz.set) ? ' l-off' : ''}">${hz.text}</li>`);
+    if (hz) lis.push(`<li class="l-star l-power${hz.set && hz.kind !== 'setcount' && !P.talisman.setActive(hz.set) ? ' l-off' : ''}">${P.calc.horadricText(slot, g, D())}</li>`);
     if (lis.length) out.push('<ul>' + lis.join('') + '</ul>');
     const grp = P.calc.slotGroup(slot);
     const rw = runeword(g);
@@ -160,7 +167,7 @@
     const el = h('div.slot' + (right ? '.right' : ''), { tabindex: 0, dataset: { slot }, onclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); } },
       item,
       h('div.slot-info', it
-        ? [h('div.slot-title.r-' + it.rarity, it.name), h('div.slot-sub', it.sub)]
+        ? [h('div.slot-title.r-' + it.rarity, it.name), it.a2 ? h('div.slot-title.slot-aspect.c-transfigured', shortAspect(it.a2)) : null, h('div.slot-sub', it.sub)]
         : h('div.slot-name', P.SLOT_LABEL[slot])));
     if (it) P.tip(el, () => P.itemTooltip(slot, g));
     return el;
@@ -212,11 +219,22 @@
     let g = v.gear[slot] ? P.clone(v.gear[slot]) : null;
     let tab = g ? 'edit' : 'select';
     let cat = null;          // loại item đang xem ở tab Select
-    let aspCat = 'all';      // nhóm aspect ở tab Aspect
+    let aspCat = 'all';
+    let aspKey = 'aspect';   // ô aspect đang chọn ở tab Aspect: 'aspect' | 'aspect2' (ô thêm của Amulet)      // nhóm aspect ở tab Aspect
     let openSec = null;      // section đang mở combobox
     let dirty = false;
 
-    const commit = () => { if (g) v.gear[slot] = P.clone(g); else delete v.gear[slot]; dirty = true; };
+    // sát thương trước / sau khi sửa món (MỌI skill gây damage trên bar): so với lúc mở dialog và với lần đổi trước
+    const dmgNow = () => P.dmgNow(v);
+    const base0 = dmgNow();
+    let last = base0, prevStep = null;
+    const commit = () => {
+      if (g) v.gear[slot] = P.clone(g); else delete v.gear[slot];
+      dirty = true;
+      const now = dmgNow();
+      prevStep = last;
+      last = now;
+    };
     const onKey = (e) => { if (e.key === 'Escape') { if (openSec) { openSec = null; draw(); } else close(); } };
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); P.hideTip(); if (dirty) P.changed('gear'); };
 
@@ -243,10 +261,14 @@
       } else {
         ng.base = id;
         ng.aspect = prev && prev.kind === 'legendary' ? prev.aspect : null;
+      }
+      ng.aspect2 = prev ? prev.aspect2 || null : null;
+      if (kind !== 'unique') {
         if (prev && prev.kind === 'unique') ng.affixes = [];
       }
       const n = P.SLOT_SOCKETS[slot] || 0;
       ng.gems = prev ? (ng.gems || []).slice(0, n) : Array(n).fill(null); // món mới: đủ socket (như maxroll)
+      P.calc.fixAffixTypes(slot, ng, D()); // đổi Sword ↔ Dagger: dòng Weapon Damage theo loại mới
       g = ng;
       commit();
       tab = 'edit';
@@ -286,7 +308,8 @@
 
     // --- Aspect: danh sách aspect theo nhóm ---
     function aspectTab() {
-      const all = aspectsFor(slot);
+      const other = g && g[aspKey === 'aspect' ? 'aspect2' : 'aspect'];
+      const all = aspectsFor(slot).filter((a) => a.id !== other); // 2 ô không trùng aspect
       const cats = ['all', ...new Set(all.map((a) => a.category).filter(Boolean))];
       let q = '';
       const list = h('div.sel-list');
@@ -295,7 +318,7 @@
         const hits = all.filter((a) => (aspCat === 'all' || a.category === aspCat) &&
           words.every((w) => (a.name + ' ' + P.plain(a.desc)).toLowerCase().includes(w)));
         list.replaceChildren(...hits.map((a) => {
-          const row = h('div.sel-row.r-legendary' + (g && g.aspect === a.id ? '.on' : ''), { onclick: () => { g.aspect = a.id; commit(); tab = 'edit'; draw(); } },
+          const row = h('div.sel-row.r-legendary' + (g && g[aspKey] === a.id ? '.on' : ''), { onclick: () => { g[aspKey] = a.id; commit(); tab = 'edit'; draw(); } },
             h('span.ic.round', { style: bg(a.icon) }), h('span.nm', a.name), h('span.tp', a.category || ''));
           P.tip(row, () => aspectTooltip(a));
           return row;
@@ -318,22 +341,40 @@
       if (g.kind === 'unique' && !g.custom) { g.affixes = P.calc.affixList(g, D()).map((l) => ({ ...l })); g.custom = true; }
     };
 
+    // xem trước: nếu bấm nút này thì sát thương đổi bao nhiêu % (thử trên bản sao, không đổi món thật)
+    function whatIf(mutate) {
+      const keep = v.gear[slot];
+      const g2 = P.clone(g);
+      mutate(g2);
+      v.gear[slot] = g2;
+      let now;
+      try { now = dmgNow(); } finally { v.gear[slot] = keep; }
+      return P.dmgDiff(last, now);
+    }
+    const tipBtn = (el, text, mutate) => {
+      P.tip(el, () => {
+        const r = whatIf(mutate);
+        return `<div class="dd-tip"><div>${P.esc(text)}</div><div>Nếu bấm:</div>${r.empty ? '<span class="dd-part">không đổi sát thương</span>' : P.dmgDiffHtml(r)}</div>`;
+      });
+      return el;
+    };
+    const unCustom = (g2) => { if (g2.kind === 'unique' && !g2.custom) { g2.affixes = P.calc.affixList(g2, D()).map((x) => ({ ...x })); g2.custom = true; } };
+
     function lineRow(key, arr, i, kind, line) {
       const l = arr[i];
       const q = P.calc.itemQuality(g, D());
-      const canUp = kind !== 'transfig' && !line.def.nomod && q >= P.calc.MAX_QUALITY;
+      const canUp = kind !== 'transfig' && (!line.def.nomod || line.def.gscale) && q >= P.calc.MAX_QUALITY; // dòng skill (gscale): Round(gốc × (1 + Greater + Quality + Masterwork)) như maxroll
       const upOther = [...(g.affixes || []), ...(g.tempers || [])].some((x) => x !== l && x.upgrade);
       const repl = openSec === key + '#' + i;
       return h('div.ed-line' + (kind === 'transfig' ? '.transfig' : '') + (repl ? '.open' : ''),
         h('span.bul.' + line.cls.split(' ')[0]),
         h('div.txt.' + (line.ucls || 'u0'), { html: line.text, title: 'Bấm để đổi affix', onclick: () => { openSec = repl ? null : key + '#' + i; draw(); } }),
         h('div.ctl',
-          kind === 'affix' ? h('button.buff.greater' + (l.greater ? '.on' : ''), {
-            title: 'Greater Affix (+25%)', onclick: () => { ensureCustom(); g.affixes[i].greater = !g.affixes[i].greater; commit(); draw(); },
-          }) : null,
+          kind === 'affix' ? tipBtn(h('button.buff.greater' + (l.greater ? '.on' : ''), {
+            onclick: () => { ensureCustom(); g.affixes[i].greater = !g.affixes[i].greater; commit(); draw(); },
+          }), 'Greater Affix (+25%)', (g2) => { unCustom(g2); g2.affixes[i].greater = !g2.affixes[i].greater; }) : null,
           kind === 'temper' ? h('button.buff.greater.on.fixed', { title: 'Tempering luôn là Greater Affix (+25%)', disabled: true }) : null,
-          canUp ? h('button.buff.upgrade' + (l.upgrade ? '.on' : ''), {
-            title: upOther && !l.upgrade ? 'Mỗi món chỉ nâng cấp Masterwork 1 dòng — bấm để chuyển sang dòng này' : 'Masterwork upgrade (+50%) — cần Quality 25',
+          canUp ? tipBtn(h('button.buff.upgrade' + (l.upgrade ? '.on' : ''), {
             onclick: () => {
               if (kind === 'affix') ensureCustom();
               const on = !l.upgrade;
@@ -341,8 +382,14 @@
               if (on) (kind === 'affix' ? g.affixes[i] : arr[i]).upgrade = true;
               commit(); draw();
             },
+          }), l.upgrade ? 'Masterwork upgrade (+50%) — bấm để bỏ' : upOther ? 'Mỗi món chỉ nâng cấp Masterwork 1 dòng — bấm để chuyển sang dòng này' : 'Masterwork upgrade (+50%) — cần Quality 25', (g2) => {
+            if (kind === 'affix') unCustom(g2);
+            const on = !l.upgrade;
+            [...(g2.affixes || []), ...(g2.tempers || [])].forEach((x) => { delete x.upgrade; });
+            if (on) g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key][i].upgrade = true;
           }) : null,
-          h('button.x', { title: 'Bỏ', onclick: () => { if (kind === 'affix') ensureCustom(); (kind === 'affix' ? g.affixes : arr).splice(i, 1); openSec = null; commit(); draw(); } }, '✕')),
+          tipBtn(h('button.x', { onclick: () => { if (kind === 'affix') ensureCustom(); (kind === 'affix' ? g.affixes : arr).splice(i, 1); openSec = null; commit(); draw(); } }, '✕'),
+            'Bỏ dòng này', (g2) => { if (kind === 'affix') unCustom(g2); g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key].splice(i, 1); })),
         repl ? h('div.ed-repl', comboPanel({
           pool: poolOf(kind), taken: new Set(arr.map((x) => x.id)), group: kind === 'temper', preview: previewOf(kind),
           onPick: (a) => { if (kind === 'affix') ensureCustom(); const tgt = kind === 'affix' ? g.affixes : arr; tgt[i] = { ...tgt[i], id: a.id }; openSec = null; commit(); draw(); },
@@ -351,7 +398,7 @@
 
     // pool chọn affix: unique → dòng cố định của item trước, rồi pool của slot
     function poolOf(kind) {
-      const pool = poolFor(slot, kind);
+      const pool = poolFor(slot, kind, itemTypeOf(g));
       if (kind === 'affix' && g.kind === 'unique') {
         const u = D().uniques[g.unique];
         return [...((u && u.lines) || []).map((l) => ({ ...l, name: (u.name + ' (cố định)') })), ...pool];
@@ -471,7 +518,7 @@
       const active = hz && (hz.kind === 'setcount' || P.talisman.setActive(hz.set));
       return h('div.ed-sec', { dataset: { sec: 'horadric' } }, h('div.ed-sec-head.orange', 'Horadric Aspect'),
         hz ? h('div.ed-line.power' + (active ? '' : '.off'), { title: hz.kind === 'setcount' ? '' : active ? 'Bộ đang có ≥ 2 món: dòng này có tác dụng' : 'Chỉ có tác dụng khi bộ này có ≥ 2 món' },
-          h('span.bul.star'), h('div.txt', { html: hz.text }),
+          h('span.bul.star'), h('div.txt', { html: P.calc.horadricText(slot, g, D()) }),
           h('div.ctl', h('button.x', { title: 'Bỏ', onclick: () => { delete g.horadric; commit(); draw(); } }, '✕'))) : null,
         !hz ? (openSec === 'horadric'
           ? h('div.cbx-horadric', comboPanel({ pool: pool.map((a) => ({ ...a, name: (a.name || '').replace(/^of /, 'Of ') })), taken: new Set(), onPick: (a) => { g.horadric = a.id; openSec = null; commit(); draw(); } },
@@ -519,21 +566,49 @@
         lineSection('tempers', 'temper', 'Tempering', P.SLOT_TEMPERS),
         lineSection('transfig', 'transfig', 'Transfiguration', P.SLOT_TRANSFIG, 'teal'),
 
-        g.kind === 'legendary'
-          ? h('div.ed-sec', h('div.ed-sec-head.orange', 'Legendary Aspect'),
-            it.a
-              ? h('div.ed-line.power', h('span.bul.star'),
-                h('div.txt', h('b', it.a.name, P.calc.aspectFactor(slot, g, D()) !== 1 ? h('span.muted.sm', `  ×${P.calc.aspectFactor(slot, g, D())} (${/Amulet/.test(slot) ? 'Amulet' : '2H'})`) : null),
-                  h('div', { html: P.calc.scaleAspectDesc(it.a.desc, P.calc.aspectFactor(slot, g, D())) })),
-                h('div.ctl', h('button.btn.sm', { onclick: () => { tab = 'aspect'; draw(); } }, 'Đổi'),
-                  h('button.x', { title: 'Bỏ aspect', onclick: () => { g.aspect = null; commit(); draw(); } }, '✕')))
-              : h('div.ed-add', { onclick: () => { tab = 'aspect'; draw(); } }, 'Add Modifier'))
-          : h('div.ed-sec', h('div.ed-sec-head.orange', 'Unique Power'),
-            h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: it.u.desc || '' }))),
+        g.kind === 'unique'
+          ? h('div.ed-sec', h('div.ed-sec-head.orange', 'Unique Power'),
+            h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: it.u.desc || '' })))
+          : null,
+        // Legendary: 1 ô aspect (+1 ô ở Amulet); Unique Amulet: 1 ô aspect (như maxroll mP, season 13+)
+        (() => {
+          const keys = [...(g.kind === 'legendary' ? ['aspect'] : []), ...(P.calc.extraAspectSlot(slot, D()) ? ['aspect2'] : [])];
+          if (!keys.length) return null;
+          const f = P.calc.aspectFactor(slot, g, D());
+          const row = (key) => {
+            const a = key === 'aspect' ? it.a : it.a2;
+            const pick = () => { aspKey = key; tab = 'aspect'; draw(); };
+            return a
+              ? h('div.ed-line.power', { dataset: { asp: key } }, h('span.bul.star'),
+                h('div.txt', h('b', a.name, f !== 1 ? h('span.muted.sm', `  ×${f} (${/Amulet/.test(slot) ? 'Amulet' : '2H'})`) : null),
+                  h('div', { html: P.calc.scaleAspectDesc(a.desc, f) })),
+                h('div.ctl', h('button.btn.sm', { onclick: pick }, 'Đổi'),
+                  h('button.x', { title: 'Bỏ aspect', onclick: () => { g[key] = null; commit(); draw(); } }, '✕')))
+              : h('div.ed-add', { dataset: { asp: key }, onclick: pick }, 'Add Modifier');
+          };
+          return h('div.ed-sec', { dataset: { sec: 'aspects' } }, h('div.ed-sec-head.orange', 'Legendary Aspect', h('span.lim', `${keys.filter((k) => g[k]).length}/${keys.length}`)), keys.map(row));
+        })(),
 
         horadricSection(),
 
         n ? socketSection(n, grp) : null);
+    }
+
+    // dải "Sát thương" dưới dialog: % thay đổi so với lúc mở món này, và của lần đổi vừa rồi
+    // dải "Sát thương": tổng skill đang tính (so với lúc mở / lần đổi vừa rồi) + các rổ đã đổi so với lúc mở
+    function dmgDelta() {
+      if (!last.id) return h('div.dmg-delta', h('span.dd-title', 'Sát thương'), h('span.dd-lab', 'Chưa có skill gây damage trên bar'));
+      const cls = (x) => (Math.abs(x) < 0.0005 ? '.zero' : x > 0 ? '.up' : '.down');
+      const n0 = (x) => Math.round(x).toLocaleString('en-US');
+      const pc = (a, b) => P.dmgPct(a, b);
+      const r = P.dmgDiff(base0, last);
+      return h('div.dmg-delta',
+        h('div.dd-row',
+          h('span.dd-name', `${last.name} (Hit + Overtime)`),
+          h('span.dd-val', `${n0(base0.total)} → ${n0(last.total)}`),
+          h('span.dd-cell', h('span.dd-lab', 'so với lúc mở'), h('b.dd-pct' + cls(pc(last.total, base0.total)), P.fmtPct(pc(last.total, base0.total)))),
+          prevStep && prevStep.id === last.id ? h('span.dd-cell', h('span.dd-lab', 'lần đổi vừa rồi'), h('b.dd-pct' + cls(pc(last.total, prevStep.total)), P.fmtPct(pc(last.total, prevStep.total)))) : h('span')),
+        r.pools.length || r.ranks.length ? h('div.dd-pools', { html: '<span class="dd-lab">Rổ đã đổi:</span>' + P.dmgDiffHtml({ ...r, total: null }, 8) }) : null);
     }
 
     function draw() {
@@ -549,6 +624,7 @@
           h('span.dlg-slot', P.SLOT_LABEL[slot]),
           h('button.dlg-x', { title: 'Đóng', onclick: close }, '✕')),
         h('div.dlg-body', body),
+        dmgDelta(),
         h('div.dlg-foot',
           h('span.muted.sm', 'Giá trị luôn max · ★ Greater +25% · ◆ Masterwork +50% · Quality +1%/điểm'),
           h('span.grow'),
@@ -579,42 +655,47 @@
           (it) => { v.skills.bar[i] = it.id; P.changed('skills'); },
           { current: id, extra: h('button.btn.ghost.sm', { onclick: () => { v.skills.bar[i] = null; P.changed('skills'); P.$('.modal-wrap').remove(); } }, 'Bỏ trống ô này') }),
       });
+      // tooltip như maxroll: rank (tree + đồ / talisman), mô tả theo rank, cooldown sau CDR, mod đã học, nguồn rank
       P.tip(el, () => (s
-        ? `<div class="tt-title">${P.esc(s.name)}</div><div class="tt-sub">${P.esc(s.category || '')} · ô ${keys[i]}${allocated.has(id) ? '' : ' · <span class="c-warn">chưa học trong skill tree</span>'}</div><div class="tt-desc">${s.desc}</div>`
+        ? P.skillTip(id, `<div class="sk-foot">Ô ${keys[i]}${allocated.has(id) ? '' : ' · <span class="c-warn">chưa học trong skill tree</span>'} · bấm để đổi skill</div>`)
         : `<div class="tt-sub">Ô ${keys[i]} — bấm để chọn skill</div>`));
       return el;
     }));
   }
 
-  // ---------- Cột phải: tóm tắt aspect / unique / gem ----------
-  function sideSummary() {
+  // ---------- Runes dưới paperdoll (như maxroll Equipment__block "Runes") ----------
+  // Món có 2 socket đầu đều là rune → 1 cặp runeword (condition — effect), nối bằng 1 vạch.
+  function runeTooltip(r) {
+    const rc = r.rarity >= 3 ? 'r-unique-c' : r.rarity >= 2 ? 'r-legendary-c' : r.rarity >= 1 ? 'r-rare-c' : '';
+    return `<div class="gtip tip-legendary"><div class="gtip-head"><div><div class="gtip-title ${rc}">${P.esc(r.name)} Rune</div>` +
+      `<div class="gtip-sub ${rc}">${r.kind === 'condition' ? 'Ritual' : 'Invocation'} Rune${r.offering ? ` · ${r.kind === 'condition' ? 'Generates' : 'Requires'} ${r.offering} Offering` : ''}</div></div>` +
+      `<div class="gtip-img" style="background-image:${img(r.icon)}"></div></div><div class="gtip-sep left"></div>` +
+      `<ul><li class="l-power"><span class="${r.kind === 'condition' ? 'c-runecond' : 'c-runeeff'}">${r.desc}</span></li></ul></div>`;
+  }
+  function runesBlock() {
     const v = P.variant();
     const slots = P.SLOTS[P.build.cls] || P.SLOTS.rogue;
-    const order = [...slots.left, ...slots.right].filter(Boolean);
-    const powers = [], gems = {};
-    order.forEach((slot) => {
+    const pairs = [];
+    [...slots.left, ...slots.right].filter(Boolean).forEach((slot) => {
       const g = v.gear[slot];
-      const it = info(g, slot);
-      if (!it) return;
-      if (g.kind === 'unique') powers.push({ slot, name: it.name, icon: it.icon, cls: 'r-unique' });
-      else if (it.a) powers.push({ slot, name: it.a.name, icon: it.a.icon, cls: 'r-legendary' });
-      (g.gems || []).forEach((id) => { if (id && sockOf(id)) gems[id] = (gems[id] || 0) + 1; });
+      if (!g || !g.gems) return;
+      const [a, b] = g.gems;
+      if (runeOf(a) && runeOf(b)) pairs.push([slot, runeOf(a), runeOf(b)]);
     });
-    const item = (p) => {
-      const el = h('div.eq-list-item', { onclick: () => P.itemDialog(p.slot) }, h('span.ic', { style: bg(p.icon) }), h('span.slot-title.' + p.cls, p.name));
-      P.tip(el, () => P.itemTooltip(p.slot, v.gear[p.slot]));
-      return el;
+    if (!pairs.length) return null;
+    const rune = (slot, r) => {
+      const ic = h('div.rune-icon', { style: bg(r.icon), onclick: () => P.itemDialog(slot) });
+      P.tip(ic, () => runeTooltip(r));
+      return h('div.rune', ic, h('div.rune-name', r.name));
     };
-    const left = { style: { textAlign: 'left' } };
+    return h('div.eq-block.eq-runes', h('span.eyebrow', 'Runes'),
+      h('div.runewords', pairs.map(([slot, a, b]) => h('div.runeword', rune(slot, a), rune(slot, b)))));
+  }
+
+  // ---------- Cột phải: Talisman (aspect / unique / gem xem ở paperdoll — như maxroll) ----------
+  function sideSummary() {
     return h('div.eq-side',
-      h('div.eq-side-sec', h('div.eyebrow', left, 'Talisman'), P.talisman.panel()),
-      h('div.eq-side-sec', h('div.eyebrow', left, 'Aspects & Uniques'),
-        powers.length ? h('div.eq-list', powers.map(item)) : h('div.muted.sm', { style: { marginTop: '10px' } }, 'Chưa có — bấm vào ô trang bị để chọn.')),
-      h('div.eq-side-sec', h('div.eyebrow', left, 'Gems & Runes'),
-        Object.keys(gems).length
-          ? h('div.eq-list', Object.entries(gems).map(([id, n]) => h('div.eq-list-item',
-            h('span.ic', { style: bg(sockOf(id).icon) }), h('span', sockOf(id).name + (runeOf(id) ? ' Rune' : ''), h('span.muted', ' ×' + n)))))
-          : h('div.muted.sm', { style: { marginTop: '10px' } }, 'Chưa gắn gem / rune.')));
+      h('div.eq-side-sec', h('div.eyebrow', { style: { textAlign: 'left' } }, 'Talisman'), P.talisman.panel()));
   }
 
   // ---------- Render section ----------
@@ -625,6 +706,7 @@
       h('div.eq',
         h('div.eq-bg'), h('div.eq-art.c-' + P.build.cls), h('div.eq-overlay'),
         h('div.eq-slots', col(slots.left, false), col(slots.right, true)),
+        runesBlock(),
         h('div.eq-block', h('div.eyebrow', 'Skills'), skillBar())),
       sideSummary()));
   };
