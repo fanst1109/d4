@@ -1231,6 +1231,36 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Aspect of Imitated Imbuement: Shadow Clone nhận Imbuement (Poison + Overtime 100% Base damage); không có aspect thì không',
     !mim.no.ap && !mim.no.dots.length && mim.yes.ap && mim.yes.dots[0] === 'Poison Imbuement' && Math.abs(mim.yes.ratio - 1) < 1e-6 && mim.yes.type === 'Poison', JSON.stringify(mim));
 
+  // ---- Shadow Clone thường trực của Legacy of the Sightless: đòn = N% đòn nhân vật, Overtime Imbuement = nhân vật; bỏ dòng nhập tay 0% ----
+  const perm = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), saved = JSON.stringify([v.gear, v.skills, v.calc, v.talisman, v.extras]), t = d.skillTree.nodes;
+    const at = (kind, power, mod) => t.findIndex((n) => n.kind === kind && n.power === power && (!mod || n.mod === mod));
+    v.skills.tree = { [at('skill', 'Rogue_ShadowClone')]: 5, [at('mod', 'Rogue_ShadowClone', 'UpgradeC')]: 1, [at('skill', 'Rogue_Flurry')]: 5, [at('skill', 'Rogue_PoisonImbue')]: 1 };
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', 'Rogue_ShadowClone', null, null, null];
+    v.extras = [{ id: 'x0', label: '', bucket: 'misc_mult_list', value: 0 }];
+    v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
+    v.talisman.charms = d.charmSets.Talisman_Rogue_05.members.slice(0, 5).map((id) => ({ id })).concat([null]);
+    v.calc = { skill: 'Rogue_ShadowClone' };
+    const asp = Object.values(d.aspects).find((a) => /Imitated Imbuement/.test(a.name)).id, base = Object.values(d.bases).find((x) => x.itemType === 'Ring').id;
+    const go = (aspect) => {
+      v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base, aspect });
+      const c = P.calc.skillBreakdown(v), f = P.calc.skillBreakdown(v, 'Rogue_Flurry');
+      return { rank: c.rank, pct: c.clone && c.clone.pct, hit: c.hitFinal / f.hitFinal, dots: c.dots.length, dot: c.dotFinal / f.dotFinal };
+    };
+    const r = { no: go(null), yes: go(asp) };
+    P.changed('all');
+    r.names = [...document.querySelectorAll('#sec-dmg .dm-src .dm-name')].map((e) => e.textContent).filter((x) => x === '—' || x === 'Nhập tay').length;
+    r.tags = [...document.querySelectorAll('#sec-calc .ch-tag')].map((e) => e.textContent).join();
+    r.hitTxt = document.querySelector('#sec-calc .sk-line[data-id=dmg] > .sk-head .sk-value').textContent === Math.round(P.calc.skillBreakdown(v).hitFinal).toLocaleString('en-US');
+    v.talisman.charms = [null, null, null, null, null, null];
+    r.noSet = !P.calc.skillBreakdown(v).clone;
+    [v.gear, v.skills, v.calc, v.talisman, v.extras] = JSON.parse(saved); P.changed('all');
+    return r;
+  });
+  check('Shadow Clone thường trực (Sightless 5 món): rank 5 → đòn 46.4% của nhân vật, không theo Sentry; Poison Imbuement = nhân vật khi có Imitated Imbuement; không còn dòng "—" 0%',
+    perm.yes.rank === 5 && perm.yes.pct === 46.4 && Math.abs(perm.yes.hit - 0.464) < 1e-9 && Math.abs(perm.yes.dot - 1) < 1e-9 && perm.yes.dots >= 1 && perm.no.dots === 0 && Math.abs(perm.no.hit - 0.464) < 1e-9 &&
+    perm.names === 0 && perm.tags === 'Ultimate,Cutthroat' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
+
   // ---- Tải lại trang giữ chỗ đang cuộn ----
   const pScroll = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await pScroll.goto(page.url().split('#')[0], { waitUntil: 'load' });

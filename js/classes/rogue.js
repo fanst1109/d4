@@ -30,6 +30,22 @@
       return use.length ? use : ranged.length ? ranged : melee;
     },
 
+    // Shadow Clone thường trực (Legacy of the Sightless 5 món: "Gain a permanent Shadow Clone"): là bản chuẩn, bắt chước skill của nhân vật,
+    // KHÔNG phải nhánh Sentry. Đòn = N% đòn của nhân vật (N theo rank Shadow Clone); Overtime của Imbuement = đúng bằng của nhân vật
+    // khi có Aspect of Imitated Imbuement, không có aspect thì không có phần đó.
+    clone: {
+      id: 'Rogue_ShadowClone',
+      from(data, setSt) {
+        for (const [sid, cs] of Object.entries(data.charmSets || {})) {
+          const b = cs.bonuses.find((x) => /permanent Shadow Clone/i.test(P.plain(x.text)));
+          if (b && setSt && (setSt.count[sid] || 0) >= setSt.need(b)) return `${cs.name} (${setSt.need(b)})`;
+        }
+        return null;
+      },
+      pct: /deals ([\d.]+)% of your damage/i,
+      mimicsImbue: (src) => src.some((x) => /Shadow Clones and Shades also mimic the Imbuements/i.test(x.text || '')),
+    },
+
     imbue: {
       ids: Object.keys(ELEM),
       // Imbuement dùng được: các cái trên skill bar. Spellbound Steel (FORMULA §6.4d, "While Inner Sight is active" luôn tính đủ):

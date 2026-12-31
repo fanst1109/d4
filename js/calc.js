@@ -755,10 +755,31 @@
     return { id, s, rank, pct, pctFrom, tags };
   }
 
+  // Clone thường trực do set (khai báo ở classes/<class>.js): tên bộ set khi đang có và trên bar có skill gây damage để bắt chước
+  const mimicOf = (v, data, id) => (v.skills.bar || []).filter((x, i, a) => x && x !== id && a.indexOf(x) === i && dealsDamage(v, data, x));
+  function cloneFrom(v, data, id) {
+    const c = clsDef().clone;
+    if (!c || c.id !== id || !P.talisman) return null;
+    const from = c.from(data, P.talisman.setState(v.talisman, v.gear));
+    return from && mimicOf(v, data, id).length ? from : null;
+  }
+  // damage của clone = skill mạnh nhất của nhân vật: đòn × N%, Overtime của Imbuement giữ nguyên
+  function cloneBreakdown(v, data, s, from, over) {
+    const c = clsDef().clone, m = mimicOf(v, data, s.id).map((x) => skillBreakdown(v, x, over)).reduce((a, b) => (b.total > a.total ? b : a));
+    const r = run(v, { ...over, skill: s.id }), rk = rankFor(s, v, data, r.rankBonus);
+    const rank = Math.max(1, rk.total), pct = parseFloat((P.plain(rankText(s.desc, s.rk, rank)).match(c.pct) || [])[1]) || 0, k = pct / 100;
+    const mimic = c.mimicsImbue(r.src);
+    const dots = m.dots.filter((x) => !x.imbue || mimic).map((x) => (x.imbue ? { ...x, base: m.hitBase } : { ...x, pct: x.pct * k, raw: x.raw * k, final: x.final * k, base: m.hitBase * k }));
+    const dotFinal = dots.reduce((a, x) => a + x.final, 0), hitFinal = m.hitFinal * k, dotPct = dots.reduce((a, x) => a + x.pct, 0);
+    return { ...m, id: s.id, name: s.name, rank, hitPct: m.hitPct * k, hitPctBase: m.hitPctBase * k, dots, dotPct, hitBase: m.hitBase * k, dotBase: m.base1 * dotPct,
+      hitFinal, dotFinal, total: hitFinal + dotFinal, clone: { of: m.id, name: m.name, pct, from, mimic, hitPct: m.hitPct } };
+  }
+
   // Skill có tự gây damage không (Imbuement, Dark Shroud, Concealment… → không): chỉ skill này mới tính / so sánh
   function dealsDamage(v, data, id) {
     const s = data.skills[id];
     if (!s || s.isPassive || isImbue(id)) return false;
+    if (cloneFrom(v, data, id)) return true;
     return skillDamageTokens(s.desc).length > 0 || RATIO.test(P.plain(s.desc)) || /^nâng cấp/.test(skillInfo(v, data, { skill: id }).pctFrom);
   }
 
@@ -853,6 +874,8 @@
   function breakdown(v, id, over) {
     const r = run(v, { ...over, ...(id ? { skill: id } : null), dot: false });
     if (!r.sk) return null;
+    const perm = cloneFrom(v, P.data(), r.sk.id);
+    if (perm) return cloneBreakdown(v, P.data(), r.sk.s, perm, over);
     const imb = r.imbue && r.imbue.active ? { imbue: r.imbue.active } : null; // các lần chạy Overtime dùng cùng Imbuement
     const s = r.sk.s, rank = r.inp.skill_rank, o = r.out;
     const toks = skillDamageTokens(rankText(s.desc, s.rk, rank));
@@ -1097,7 +1120,7 @@
     }
 
     // nhập tay (charm, buff, merc…)
-    (v.extras || []).forEach((e, i) => { if (e.bucket) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || '—', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1) }); });
+    (v.extras || []).forEach((e, i) => { if (e.bucket && +e.value) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || 'Nhập tay', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1) }); });
     return { src, raw, rankBonus };
   }
   function collect(v, data, over) {
