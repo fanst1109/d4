@@ -911,13 +911,7 @@
       hitBase, dotBase, poolsHit: ph, poolsDot: pd, hitFinal, dotFinal, total: hitFinal + dotFinal };
   }
 
-  function collect(v, data, over) {
-    data = data || P.data();
-    const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
-    // skill đã chọn không còn trên bar / không gây damage → về skill gây damage đầu tiên trên bar (over.skill: gọi đích danh thì giữ)
-    if (!(over && over.skill) && ctx.skill && data && !((v.skills.bar || []).includes(ctx.skill) && dealsDamage(v, data, ctx.skill))) ctx.skill = null;
-    const cls = P.build.cls;
-    const main = MAIN_STAT[cls] || 'dex';
+  function sourceList() {
     const src = [];
     const add = (o) => {
       if (o.part) { const { part, ...o2 } = o; o = { ...o2, label: `${o2.label} (${part})` }; }
@@ -926,28 +920,20 @@
     // raw: MỌI dòng chỉ số (kể cả dòng không vào rổ damage: kháng, Move Speed, CDR…) → bảng Stats bên phải
     const raw = [];
     const rawAdd = (src2, label, text) => String(text || '').split(/<br\s*\/?>/i).forEach((t) => { t = P.plain(t).trim(); if (t) raw.push({ src: src2, label, text: t }); });
-    if (!data) return { src, ctx, raw };
-
-    // base §2
-    const bs = BASE_STATS[cls] || {};
-    add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
-    add({ key: 'base:life', src: 'Base', label: 'Base Life (Level 70)', bucket: 'max_life', value: BASE_LIFE });
-    add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT });
-    const opStacks = +ctx.overpower || 0;
-    if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
-
-    const sk = skillInfo(v, data, ctx);
+    return { src, raw, add, rawAdd };
+  }
+  let gearMemo = { key: null, data: null, val: null };
+  function buildSources(v, data, cls, main, setSt) {
+    const key = cls + JSON.stringify([v.gear, v.talisman, v.paragon, v.extras]);
+    if (gearMemo.key !== key || gearMemo.data !== data) gearMemo = { key, data, val: gearSources(v, data, cls, main, setSt) };
+    return gearMemo.val;
+  }
+  function gearSources(v, data, cls, main, setSt) {
+    const { src, raw, add, rawAdd } = sourceList();
     const rankBonus = [];
     const runeSeen = new Set(); // Invocation Rune đã tính (không cộng dồn 2 món cùng rune)
     // "+3 to Cutthroat Skills" (gear / charm) hoặc "+3 Ultimate Skills" (seal / Horadric)
     const rankOf = (txt) => { const m = txt.match(/^\+?(\d+) to (.+?)(?: Skills)?$/) || txt.match(/^\+?(\d+) (.+?) Skills$/); return m ? { n: +m[1], target: m[2] } : null; };
-    const setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
-    // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
-    const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
-    if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
-      ctx.imbue = memoBuild('imbue|' + sk.id, v, null, () => imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
-    }
-    const imbActive = imbOpt.ids.includes(ctx.imbue) ? ctx.imbue : imbOpt.ids[0] || null;
     // nguồn Talisman (seal / charm / Horadric Aspect): mọi dòng [x] vào rổ Set Charm / Talisman (FORMULA §1)
     const toCharm = (c) => (/_mult_list$/.test(c.bucket) ? { ...c, bucket: 'charm_mult_list' } : c);
 
@@ -1095,6 +1081,41 @@
 
     // nhập tay (charm, buff, merc…)
     (v.extras || []).forEach((e, i) => { if (e.bucket) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || '—', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1) }); });
+    return { src, raw, rankBonus };
+  }
+  function collect(v, data, over) {
+    data = data || P.data();
+    const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
+    // skill đã chọn không còn trên bar / không gây damage → về skill gây damage đầu tiên trên bar (over.skill: gọi đích danh thì giữ)
+    if (!(over && over.skill) && ctx.skill && data && !((v.skills.bar || []).includes(ctx.skill) && dealsDamage(v, data, ctx.skill))) ctx.skill = null;
+    const cls = P.build.cls;
+    const main = MAIN_STAT[cls] || 'dex';
+    const { src, raw, add } = sourceList();
+    if (!data) return { src, ctx, raw };
+
+    // base §2
+    const bs = BASE_STATS[cls] || {};
+    add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
+    add({ key: 'base:life', src: 'Base', label: 'Base Life (Level 70)', bucket: 'max_life', value: BASE_LIFE });
+    add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT });
+    const opStacks = +ctx.overpower || 0;
+    if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
+
+    const sk = skillInfo(v, data, ctx);
+    const rankBonus = [];
+    const setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
+    // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
+    const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
+    if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
+      ctx.imbue = memoBuild('imbue|' + sk.id, v, null, () => imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
+    }
+    const imbActive = imbOpt.ids.includes(ctx.imbue) ? ctx.imbue : imbOpt.ids[0] || null;
+
+    // đồ + talisman + paragon + nhập tay: không phụ thuộc skill → nhớ theo nội dung, mỗi lần tính lấy bản sao (s.on / s.auto ghi đè từng lần)
+    const st = buildSources(v, data, cls, main, setSt);
+    st.src.forEach((x) => src.push({ ...x }));
+    raw.push(...st.raw);
+    rankBonus.push(...st.rankBonus);
 
     // skill rank: điểm skill tree + "+N to <Skill / Category> Skills"
     if (sk) {
@@ -1134,7 +1155,8 @@
     // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
     const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || 'Physical') : ctx.dtype;
     const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
-    const barHas = (tag) => (v.skills.bar || []).some((x) => { const b = x && data.skills[x]; return b && skillTags(v, data, b).includes(tag); });
+    let barTags = null; // tag của mọi skill trên bar
+    const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
     const condOne = (c) => {
       if (!c) return true;
       if (c.startsWith('skill:')) return !!sk && sk.s.name === c.slice(6);
