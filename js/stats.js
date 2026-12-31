@@ -369,27 +369,11 @@
   const xv2 = (x) => '×' + num(x, 2);
 
   // ======================================================================
-  // Card Calculations + dialog Skills (không có tab Effects: điều kiện tính dùng mặc định của P.calc.defaultCtx)
+  // Section Calculations (ngay trên Damage Modifiers): cây tính damage của từng skill trên bar
   // ======================================================================
-  function calcCard() {
-    const d = P.data();
-    return h('div.card.side-card',
-      h('div.side-head', h('span.side-ic', '🖩'), 'Calculations'),
-      h('div.calc-side',
-        h('div.calc-status', `Tính theo FORMULA.md · data ${d ? d.meta.gameVersion : '—'}.`),
-        P.lastDmgChange ? h('div.calc-last', { html: `<div>Lần đổi gần nhất (${esc(P.lastDmgChange.what)}):</div>` + P.dmgDiffHtml(P.lastDmgChange.r) }) : null,
-        h('div.calc-btns',
-          h('button.btn.outline', { onclick: () => openCalc() }, 'Skills'))));
-  }
-
-  let calcSkill = null; // skill đang xem ở tab Skills
-  function openCalc() {
-    const dlg = h('div.dlg.calc-dlg', { role: 'dialog' });
-    const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
-    const wrap = h('div.modal-wrap', { onmousedown: (e) => { if (e.target === wrap) close(); } }, dlg);
-    const changed = () => { P.changed('stats'); draw(); };
-    const open = new Set(['dmg']); // dòng cây đang mở
+  const open = new Set(['dmg']); // dòng cây đang mở (giữ khi vẽ lại)
+  function renderCalc(el) {
+    const changed = () => P.changed('stats'); // vẽ lại cả section này (AFFECTS trong app.js)
 
     // ---- cây damage (như label_SkillLine của maxroll) ----
     function line(id, label, value, kids, opts = {}) {
@@ -470,7 +454,7 @@
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k))));
         return line('ot' + i, 'Overtime · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools)], { cls: 'd4-color-green' });
       });
-      // Crit / DPS cho đòn Hit: cùng tỉ lệ với số Hit ở trên
+      // Crit cho đòn Hit: cùng tỉ lệ với số Hit ở trên
       const k = out.non_crit_damage ? b.hitFinal / out.non_crit_damage : 0;
       const rc = P.calc.resourceCost(sk.s, inp.skill_rank, res);
       const costLine = rc ? line('cost', rc.type + ' Cost', num(rc.value, 1), [
@@ -487,20 +471,16 @@
           line('cdmg', 'Critical Damage (Hit)', num(out.crit_damage * k), [
             line('cf', 'Critical Factor', '+50%<span class="d4-color-lightgray">[x]</span>'),
             line('cadd', 'Critical Strike Damage [+]', '+' + pct(sumOf(res, 'dmg_add_list', (x) => x.cond === 'crit')), srcLines(res, 'dmg_add_list', (x) => x.cond === 'crit')),
-            line('ccc', 'Critical Chance', pct(out.effective_crit_chance, 2), srcLines(res, 'crit_chance'))], { cls: 'd4-color-green' }),
-          line('dps', 'Expected DPS (Hit)', num(out.expected_dps * k), [
-            line('hit', 'Expected Hit', num(out.expected_hit_damage * k)),
-            line('aps', 'Attacks per Second', `${num(out.actual_aps, 2)} <span class="d4-color-lightgray">(base ${num(inp.weapon_base_aps, 2)} · +${pct(out.total_attack_speed_bonus)})</span>`,
-              [...srcLines(res, 'as_bucket_1_list'), ...srcLines(res, 'as_bucket_2_list')])], { cls: 'd4-color-green' })));
+            line('ccc', 'Critical Chance', pct(out.effective_crit_chance, 2), srcLines(res, 'crit_chance'))], { cls: 'd4-color-green' })));
     }
 
     function skills() {
       const v = P.variant();
       const d = P.data();
-      const bar = (v.skills.bar || []).filter((id, i, a) => id && d.skills[id] && !d.skills[id].isPassive && a.indexOf(id) === i);
-      if (!bar.includes(calcSkill)) calcSkill = bar.includes(ctxOf().skill) ? ctxOf().skill : bar[0] || null;
-      if (!calcSkill) return [h('div.calc-content', h('div.muted', 'Chưa có skill trên bar.'))];
-      const slotBtn = (id, name, icon) => h('div.sk-slot' + (calcSkill === id ? '.active' : ''), { onclick: () => { calcSkill = id; ctxOf().skill = id; P.changed('stats'); draw(); } },
+      const bar = barSkills(v), cur = P.calc.skillBreakdown(v); // cùng skill đang chọn với Damage Modifiers
+      if (!bar.length || !cur) return [h('div.calc-content', h('div.muted', 'Chưa có skill trên bar.'))];
+      const calcSkill = cur.id;
+      const slotBtn = (id, name, icon) => h('div.sk-slot' + (calcSkill === id ? '.active' : ''), { onclick: () => { ctxOf().skill = id; changed(); } },
         h('span.sk-ic', { style: { backgroundImage: icon && P.hasIcon(icon) ? `url(${P.iconUrl(icon)})` : '' } }), h('span', name));
       return [h('div.sk-bar',
         bar.map((id) => slotBtn(id, d.skills[id].name, d.skills[id].icon))),
@@ -508,20 +488,11 @@
     }
 
     function draw() {
-      const scroll = dlg.querySelector('.calc-content');
-      const top = scroll ? scroll.scrollTop : 0;
-      dlg.replaceChildren(
-        h('div.dlg-head',
-          h('button.dlg-tab.on', { 'data-tab': 'skills' }, 'Skills'),
-          h('span.dlg-slot', 'Calculations'),
-          h('button.dlg-x', { title: 'Đóng', onclick: close }, '✕')),
-        h('div.dlg-body.calc-body', skills()));
-      const sc = dlg.querySelector('.calc-content');
-      if (sc) sc.scrollTop = top;
+      el.replaceChildren(
+        P.lastDmgChange ? h('div.calc-last', { html: `<div>Lần đổi gần nhất (${esc(P.lastDmgChange.what)}):</div>` + P.dmgDiffHtml(P.lastDmgChange.r) }) : '',
+        h('div.calc-body', skills()));
     }
     draw();
-    document.body.append(wrap);
-    document.addEventListener('keydown', onKey);
   }
 
   // ======================================================================
@@ -563,7 +534,10 @@
     const all = {};
     barSkills(v).forEach((id) => { const b = P.calc.skillBreakdown(v, id); if (b) all[id] = { name: b.name, total: b.total, rank: b.rank }; });
     const cur = P.calc.skillBreakdown(v);
-    return { id: cur ? cur.id : null, name: cur ? cur.name : '', total: cur ? cur.total : 0, F: cur ? poolFactors(cur, v) : {}, all, bar: barSkills(v) };
+    const parts = cur ? [...(cur.hitFinal ? [['Hit', cur.hitFinal]] : []), ...cur.dots.map((x) => [x.label, x.final])] : [];
+    // tên kèm mọi phần gây damage: "Flurry + Poison Imbuement"
+    const name = cur ? [cur.name, ...cur.dots.map((x) => x.label.replace(/ \(infection.*\)$/, '')).filter((x) => x !== cur.name)].join(' + ') : '';
+    return { id: cur ? cur.id : null, name, parts, total: cur ? cur.total : 0, F: cur ? poolFactors(cur, v) : {}, all, bar: barSkills(v) };
   };
   P.dmgPct = (now, before) => (before ? (now / before - 1) * 100 : 0);
   // < 1%: 3 số lẻ (vd +5 Dex: +0.130% → +0.125% khi Dex cao dần)
@@ -576,6 +550,8 @@
     const r = { pools: [], ranks: [], barAdd: B.bar.filter((id) => !A.bar.includes(id)).map(nm), barDel: A.bar.filter((id) => !B.bar.includes(id)).map(nm) };
     if (A.id && A.id === B.id) {
       if (Math.abs(A.total - B.total) > 1e-6) r.total = { name: B.name, from: A.total, to: B.total, x: P.dmgPct(B.total, A.total) };
+      // có Overtime (Imbuement…) → ghi rõ số của từng phần, phần nào cũng nằm trong tổng
+      if (r.total && B.parts.length > 1) r.parts = B.parts.map(([l, x]) => ({ label: l, from: (A.parts.find((q) => q[0] === l) || [l, 0])[1], to: x }));
       const keys = [...new Set([...Object.keys(A.F), ...Object.keys(B.F)])];
       const ch = keys.map((k) => ({ k, a: A.F[k], b: B.F[k] })).filter((q) => q.a && q.b && Math.abs(q.a.k - q.b.k) > 1e-9 || !!q.a !== !!q.b);
       // phần Overtime có thêm / mất hẳn (vd gắn Poison Imbuement) → 1 dòng thay vì từng rổ của nó
@@ -615,6 +591,7 @@
     const why = (txt) => `<span class="dd-part dd-why">${P.esc(txt)}</span>`;
     const out = [];
     if (r.total) out.push(big(r.total.x, r.total.name, `${n0(r.total.from)} → ${n0(r.total.to)}`));
+    (r.parts || []).forEach((q) => out.push(`<span class="dd-part dd-sub">${P.esc(q.label)} <span class="dd-num">${n0(q.from)} → ${n0(q.to)}</span></span>`));
     if (r.switched) out.push(why(`Skill đang tính: ${r.switched.from || '—'} → ${r.switched.to || '—'}`));
     r.pools.slice(0, max).forEach((q) => out.push(why((q.label + ' ' + q.txt).trim())));
     if (r.pools.length > max) out.push(why(`và ${r.pools.length - max} thay đổi khác`));
@@ -649,7 +626,6 @@
 
   P.sideStats = statsCard;
   P.renderDmgMods = (el) => { el.replaceChildren(dmgSection(P.calc.run(P.variant()))); };
-  P.calcCard = calcCard;
-  P.openCalc = openCalc;
+  P.renderCalc = renderCalc;
   P.statsSheet = { parseLine, statNames, gather };
 })(window.P);

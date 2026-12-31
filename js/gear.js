@@ -604,7 +604,7 @@
       const r = P.dmgDiff(base0, last);
       return h('div.dmg-delta',
         h('div.dd-row',
-          h('span.dd-name', `${last.name} (Hit + Overtime)`),
+          h('span.dd-name', last.name),
           h('span.dd-val', `${n0(base0.total)} → ${n0(last.total)}`),
           h('span.dd-cell', h('span.dd-lab', 'so với lúc mở'), h('b.dd-pct' + cls(pc(last.total, base0.total)), P.fmtPct(pc(last.total, base0.total)))),
           prevStep && prevStep.id === last.id ? h('span.dd-cell', h('span.dd-lab', 'lần đổi vừa rồi'), h('b.dd-pct' + cls(pc(last.total, prevStep.total)), P.fmtPct(pc(last.total, prevStep.total)))) : h('span')),

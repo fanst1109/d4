@@ -10,6 +10,7 @@
     { id: 'skills', title: 'Skills', render: (el) => P.renderSkillTree(el) },
     { id: 'paragon', title: 'Paragon', render: (el) => P.renderParagon(el) },
     // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
+    { id: 'calc', title: 'Calculations', render: (el) => P.renderCalc(el) },
     { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
   ];
   const TABS = ['gear', 'skills', 'paragon'];          // chung 1 card, chọn bằng tab
@@ -18,11 +19,11 @@
   const visible = (id) => !TABS.includes(id) || id === tab;
   // loại thay đổi → section cần vẽ lại (side = sidebar stats)
   const AFFECTS = {
-    gear: ['gear', 'side', 'dmg'],
-    skills: ['skills', 'gear', 'side', 'dmg'],
-    paragon: ['paragon', 'side', 'dmg'],
+    gear: ['gear', 'side', 'calc', 'dmg'],
+    skills: ['skills', 'gear', 'side', 'calc', 'dmg'],
+    paragon: ['paragon', 'side', 'calc', 'dmg'],
     'paragon-select': ['paragon'],
-    stats: ['side', 'dmg'],
+    stats: ['side', 'calc', 'dmg'],
   };
   const bodies = {};   // id section → element body
   let sideEl = null;
@@ -144,7 +145,7 @@
         h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); renderAll(); } }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
         h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
-    return [h('div.side-scroll', toc, P.calcCard(), P.sideStats()), profile];
+    return [h('div.side-scroll', toc, P.sideStats()), profile];
   }
 
   // ---------- dialog ----------
@@ -215,8 +216,8 @@
     P.hideTip();
     list.forEach((id) => {
       if (id === 'side') {
-        // giữ vị trí cuộn của cột phải (Contents / Calculations / Stats) khi vẽ lại — không nhảy lên đầu
-        const SCROLL = ['.side-scroll', '.st-list', '.calc-side'];
+        // giữ vị trí cuộn của cột phải (Contents / Stats) khi vẽ lại — không nhảy lên đầu
+        const SCROLL = ['.side-scroll', '.st-list'];
         const keep = SCROLL.map((q) => { const el = sideEl.querySelector(q); return el ? el.scrollTop : 0; });
         sideEl.replaceChildren(...sidebar());
         SCROLL.forEach((q, i) => { const el = sideEl.querySelector(q); if (el && keep[i]) el.scrollTop = keep[i]; });

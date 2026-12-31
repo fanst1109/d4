@@ -27,8 +27,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Trang load, có data', await page.evaluate(() => !!P.data()), await page.evaluate(() => P.data() && P.data().meta.gameVersion));
   const secTabs = await page.locator('.sec-tab').allTextContents();
   const secs = await page.locator('.sec-title').allTextContents();
-  check('Tab Equipment | Skills | Paragon cùng hàng, Stats ở sidebar, section riêng duy nhất là Damage Modifiers, không còn Variant',
-    secTabs.join(',') === 'Equipment,Skills,Paragon' && secs.join(',') === 'Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
+  check('Tab Equipment | Skills | Paragon cùng hàng, Stats ở sidebar, section riêng là Calculations rồi Damage Modifiers, không còn Variant',
+    secTabs.join(',') === 'Equipment,Skills,Paragon' && secs.join(',') === 'Calculations,Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
   const myth = await page.evaluate(() => { const u = Object.values(P.data().uniques).find((x) => x.name === 'Crown of Lucion'); return P.plain(u.desc); });
   check('Power unique ở bậc Mythic ×1.3 (Crown of Lucion 9.8%[x] như maxroll)', /9\.8%\[x\]/.test(myth), myth.slice(0, 90));
   const thorns = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && /Thorns/.test(a.text)).map((a) => P.plain(a.text)));
@@ -538,8 +538,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       rows: last.querySelectorAll('tr.dm-row').length,
     };
   });
-  check('Damage Modifiers: section riêng ngay dưới card Equipment (không trong Stats), tách Additive / Gear / Multiplicative, khớp calc',
-    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-dmg' && !dm.inStats && dm.toc && dm.groups === 'Multiplier,Additive,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
+  check('Damage Modifiers: section riêng dưới Calculations (không trong Stats), tách Additive / Gear / Multiplicative, khớp calc',
+    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-calc,sec-dmg' && !dm.inStats && dm.toc && dm.groups === 'Multiplier,Additive,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
   await page.locator('#sec-dmg').screenshot({ path: OUT + '/6-dmg-mods.png' });
   const resRow = await page.evaluate(() => [...document.querySelectorAll('.stats-card li')].filter((l) => / Resistance$/.test(l.firstChild.textContent)).map((l) => l.textContent));
   check('Resistances có 6 hệ (gồm All Resist của trang sức)', resRow.length === 6, resRow.join(' | '));
@@ -553,32 +553,31 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.screenshot({ path: OUT + '/6-stats-tip.png' });
   await page.mouse.move(5, 5);
   // Calculations → dialog Skills (không còn Effects)
-  const calcBtns = await page.locator('.calc-btns .btn').allTextContents();
-  check('Calculations chỉ còn nút Skills (đã bỏ Effects)', calcBtns.join() === 'Skills', calcBtns.join());
-  await page.locator('.calc-btns .btn', { hasText: 'Skills' }).click();
-  await wait(200);
-  const tree = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.calc-dlg .dlg-tab')].map((b) => b.textContent), slots: document.querySelectorAll('.calc-dlg .sk-slot').length, ehp: /Effective Health/.test(document.querySelector('.calc-dlg').textContent),
-    lines: [...document.querySelectorAll('.calc-dlg .sk-tree > .sk-line > .sk-head .sk-label')].map((x) => x.textContent),
+  const calcPos = await page.evaluate(() => ({ side: /Calculations/.test([...document.querySelectorAll('.side-col .side-head')].map((x) => x.textContent).join()), inMain: !!document.querySelector('main.main-col > #sec-calc .sk-tree'),
+    onBar: P.variant().skills.bar.includes(P.calc.skillBreakdown(P.variant()).id), same: document.querySelector('#sec-calc .sk-slot.active').textContent === document.querySelector('#sec-dmg .dm-skill.on').textContent }));
+  check('Calculations nằm ngay trên trang, trên Damage Modifiers (không còn ở sidebar / dialog); 2 phần cùng 1 skill và skill đó có trên bar', !calcPos.side && calcPos.inMain && calcPos.onBar && calcPos.same, JSON.stringify(calcPos));
+  const tree = await page.evaluate(() => ({ dps: /DPS/.test(document.querySelector('#sec-calc').textContent), slots: document.querySelectorAll('#sec-calc .sk-slot').length, ehp: /Effective Health/.test(document.querySelector('#sec-calc').textContent),
+    lines: [...document.querySelectorAll('#sec-calc .sk-tree > .sk-line > .sk-head .sk-label')].map((x) => x.textContent),
     // cùng số với Damage Modifiers (skillBreakdown của skill đang xem)
-    hit: (document.querySelector('.calc-dlg .sk-line[data-id=dmg] > .sk-head .sk-value') || {}).textContent,
-    want: (() => { const id = document.querySelector('.calc-dlg .sk-slot.active span:last-child').textContent; const sid = Object.values(P.data().skills).find((x) => x.name === id).id; return Math.round(P.calc.skillBreakdown(P.variant(), sid).hitFinal).toLocaleString('en-US'); })(),
-    inputs: [...document.querySelectorAll('.calc-dlg .prm-name')].map((x) => x.textContent).filter((t) => /base_skill_pct|skill_rank/.test(t)).length,
-    rank: (document.querySelector('.calc-dlg .set-group > .muted.sm') || {}).textContent,
+    hit: (document.querySelector('#sec-calc .sk-line[data-id=dmg] > .sk-head .sk-value') || {}).textContent,
+    want: (() => { const id = document.querySelector('#sec-calc .sk-slot.active span:last-child').textContent; const sid = Object.values(P.data().skills).find((x) => x.name === id).id; return Math.round(P.calc.skillBreakdown(P.variant(), sid).hitFinal).toLocaleString('en-US'); })(),
+    inputs: [...document.querySelectorAll('#sec-calc .prm-name')].map((x) => x.textContent).filter((t) => /base_skill_pct|skill_rank/.test(t)).length,
+    rank: (document.querySelector('#sec-calc .set-group > .muted.sm') || {}).textContent,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
-  check('Calculations → tab Skills: cây Energy Cost / Hit / [Overtime] / Sát thương cuối / Crit / DPS, số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
-    tree.tabs.join() === 'Skills' && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') && tree.lines.includes('Expected DPS (Hit)') &&
+  check('Calculations: cây Energy Cost / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
+    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') &&
     tree.hit === tree.want && tree.inputs === 0 && /^Rank \d+ = \d+ điểm skill tree/.test(tree.rank || '') &&
     tree.rankSrc.length >= 1 && tree.rankSrc.every((x) => x.m && !x.c), JSON.stringify(tree));
   // mở Main Stat → tắt 1 nguồn → damage đổi
-  const dmgBefore = await page.locator('.calc-dlg .sk-line[data-id=dmg] > .sk-head .sk-value').textContent();
-  await page.locator('.calc-dlg .sk-line[data-id=main] > .sk-head .sk-toggle').click();
-  const chk = page.locator('.calc-dlg .sk-line[data-id=main] .sk-check:checked').last();
+  const dmgBefore = await page.locator('#sec-calc .sk-line[data-id=dmg] > .sk-head .sk-value').textContent();
+  await page.locator('#sec-calc .sk-line[data-id=main] > .sk-head .sk-toggle').click();
+  const chk = page.locator('#sec-calc .sk-line[data-id=main] .sk-check:checked').last();
   const hasChk = await chk.count();
   if (hasChk) { await chk.click(); await wait(150); }
-  const dmgAfter = await page.locator('.calc-dlg .sk-line[data-id=dmg] > .sk-head .sk-value').textContent();
+  const dmgAfter = await page.locator('#sec-calc .sk-line[data-id=dmg] > .sk-head .sk-value').textContent();
   check('Bật / tắt từng nguồn trong cây → damage tính lại', hasChk && dmgBefore !== dmgAfter, dmgBefore + ' → ' + dmgAfter);
-  if (hasChk) { await page.locator('.calc-dlg .sk-line[data-id=main] .sk-check:not(:checked)').first().click(); await wait(150); }
-  await page.locator('.calc-dlg').screenshot({ path: OUT + '/8-calc-skills.png' });
+  if (hasChk) { await page.locator('#sec-calc .sk-line[data-id=main] .sk-check:not(:checked)').first().click(); await wait(150); }
+  await page.locator('#sec-calc').screenshot({ path: OUT + '/8-calc-skills.png' });
   // build cũ còn điều kiện của Effects + rune Season 15 → nạp lại dùng mặc định, giữ lựa chọn nguồn / skill
   const mig = await page.evaluate(() => {
     const b = JSON.parse(JSON.stringify(P.build)), v = b.variants[b.active || 0];
@@ -590,7 +589,6 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Build cũ: bỏ điều kiện Effects (Overpower → 4, Vulnerable, Torment XII), giữ skill / damage type / nguồn tắt; rune Season 15 → socket trống, data không còn rune S15',
     JSON.stringify(mig.calc) === '{"skill":"Rogue_Flurry","dtype":"Cold","off":{"base:crit":true},"on":{}}' && JSON.stringify(mig.gems) === '[null,"Rune_Effect_CritBuff"]' && mig.op === 4 && mig.vuln === true && mig.tor === 12 && mig.s15 === 0, JSON.stringify(mig));
-  await page.locator('.calc-dlg .dlg-x').click();
   await page.screenshot({ path: OUT + '/0-page.png', fullPage: true });
 
   // ---- Card Stats: header giữ 46px (không bị flex co), Utility có Maximum Energy 100 (Rogue), tooltip gộp Paragon theo loại node ----
@@ -872,10 +870,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const dd = await page.evaluate(() => { const el = document.querySelector('.dlg .dmg-delta'); return el ? [...el.querySelectorAll('.dd-row, .dd-pools')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()) : []; });
   await page.mouse.move(5, 5);
   await page.locator('.dlg').screenshot({ path: OUT + '/1b-item-dmg-delta.png' });
-  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Flurry [\d,]+ → [\d,]+/) || [])[1];
+  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Flurry \+ Poison Imbuement [\d,]+ → [\d,]+Hit [\d,]+ → [\d,]+Poison Imbuement [\d,]+ → [\d,]+/) || [])[1];
   const stepPct = ((dd[0] || '').match(/lần đổi vừa rồi\s*([+-][\d.]+%|±0%)/) || [])[1];
   check('Dialog item: hover ◆ báo trước gọn: chỉ 1 số % (tổng Flurry) + lý do "Vulnerable a% → b%", "Damage Over Time a% → b% (chỉ Overtime)"; bấm xong dải Sát thương "lần đổi vừa rồi" đúng số đó, "so với lúc mở", "Do:"',
-    !!prePct && prePct === stepPct && prePct !== '±0%' && dd.some((x) => /so với lúc mở/.test(x)) && /^Flurry \(Hit \+ Overtime\)\s*[\d,]+ → [\d,]+/.test(dd[0] || '') &&
+    !!prePct && prePct === stepPct && prePct !== '±0%' && dd.some((x) => /so với lúc mở/.test(x)) && /^Flurry \+ Poison Imbuement\s*[\d,]+ → [\d,]+/.test(dd[0] || '') &&
     /Vulnerable Damage \[x\] 49% → 35%/.test(pre) && /Damage Over Time \[x\] [\d.]+% → [\d.]+% \(chỉ Overtime\)/.test(pre) && (pre.match(/[+-][\d.]+%/g) || []).length === 1 && /Do:.*Damage Over Time/.test(dd[1] || ''), JSON.stringify({ pre, dd }));
   await dlgClose();
   await page.evaluate(() => { const v = P.variant(), s = JSON.parse(window.__amSaved2); if (s) v.gear.Amulet = s; else delete v.gear.Amulet; v.skills.bar = JSON.parse(window.__barSaved2); P.changed('all'); });
@@ -1039,19 +1037,18 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Overtime: Flurry + Poison Imbuement = Hit + 100% Base thành Poisoning (rổ DoT bật) · Poison Trap chỉ có overtime', ot.dotPct === ot.hitPct && /^540\/0$|^[\d.]+\/0$/.test(ot.trap) && ot.hitPct > 0 && Math.abs(ot.total - ot.sum) < 1e-6 && ot.dotPools, JSON.stringify(ot));
   // Calculations → Skills: Overtime Poison Imbuement đi từ Base damage của Flurry × 100% × rổ DoT; Sát thương cuối = Hit + Overtime
-  await page.evaluate(() => { const v = P.variant(); window.__barSaved = JSON.stringify(v.skills.bar); v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; P.changed('stats'); P.openCalc(); });
+  await page.evaluate(() => { const v = P.variant(); window.__barSaved = JSON.stringify(v.skills.bar); v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; P.changed('stats'); });
   await wait(200);
-  await page.locator('.calc-dlg .sk-slot', { hasText: 'Flurry' }).click();
+  await page.locator('#sec-calc .sk-slot', { hasText: 'Flurry' }).click();
   await wait(150);
-  await page.locator('.calc-dlg .sk-line[data-id=ot0] > .sk-head .sk-toggle').click();
+  await page.locator('#sec-calc .sk-line[data-id=ot0] > .sk-head .sk-toggle').click();
   await wait(150);
   const otUi = await page.evaluate(() => {
-    const val = (id) => { const e = document.querySelector(`.calc-dlg .sk-line[data-id=${id}] > .sk-head`); return e ? { l: e.querySelector('.sk-label').textContent, v: parseFloat(e.querySelector('.sk-value').textContent.replace(/,/g, '')) } : null; };
+    const val = (id) => { const e = document.querySelector(`#sec-calc .sk-line[data-id=${id}] > .sk-head`); return e ? { l: e.querySelector('.sk-label').textContent, v: parseFloat(e.querySelector('.sk-value').textContent.replace(/,/g, '')) } : null; };
     const b = P.calc.skillBreakdown(P.variant(), 'Rogue_Flurry');
-    return { hit: val('dmg'), ot: val('ot0'), base: val('ob0'), pct: val('or0'), tot: val('tot'), hitBase: b.hitBase, note: (document.querySelector('.calc-dlg .dm-imbue') || {}).textContent || '' };
+    return { hit: val('dmg'), ot: val('ot0'), base: val('ob0'), pct: val('or0'), tot: val('tot'), hitBase: b.hitBase, note: (document.querySelector('#sec-calc .dm-imbue') || {}).textContent || '' };
   });
-  await page.locator('.calc-dlg').screenshot({ path: OUT + '/9-calc-overtime-imbue.png' });
-  await page.locator('.calc-dlg .dlg-x').click();
+  await page.locator('#sec-calc').screenshot({ path: OUT + '/9-calc-overtime-imbue.png' });
   await page.evaluate(() => { const v = P.variant(); v.skills.bar = JSON.parse(window.__barSaved); P.changed('stats'); });
   check('Calculations → Skills: "Overtime · Poison Imbuement" từ Base damage Flurry × 100% → Sát thương cuối = Hit + Overtime, có ghi chú Imbued',
     !!otUi.ot && /Poison Imbuement/.test(otUi.ot.l) && Math.abs(otUi.base.v - otUi.hitBase) <= 1 && otUi.pct.v === 100 && Math.abs(otUi.hit.v + otUi.ot.v - otUi.tot.v) <= 2 && /Imbued: Poison Imbuement/.test(otUi.note), JSON.stringify(otUi));
@@ -1147,18 +1144,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     b.alloc = bd.cells.map((c, i) => (c ? i : -1)).filter((i) => i >= 0);
     P.changed('paragon');
   });
-  await page.locator('.calc-btns .btn', { hasText: 'Skills' }).click();
-  await wait(200);
-  for (const id of ['main', 'hadd']) { await page.locator(`.calc-dlg .sk-line[data-id=${id}] > .sk-head .sk-toggle`).first().click(); await wait(120); }
+  for (const id of ['main', 'hadd']) { if (!(await page.locator(`#sec-calc .sk-line.expanded[data-id=${id}]`).count())) await page.locator(`#sec-calc .sk-line[data-id=${id}] > .sk-head .sk-toggle`).first().click(); await wait(120); }
   const grp = await page.evaluate(() => {
-    const labs = (id) => [...document.querySelectorAll(`.calc-dlg .sk-line[data-id=${id}] > .sk-children > .sk-line .sk-label`)].map((x) => x.textContent.trim());
+    const labs = (id) => [...document.querySelectorAll(`#sec-calc .sk-line[data-id=${id}] > .sk-children > .sk-line .sk-label`)].map((x) => x.textContent.trim());
     const main = labs('main'), add = labs('hadd');
     const dup = (a) => a.filter((x, i) => a.indexOf(x) !== i);
-    const val = (re) => { const el = [...document.querySelectorAll('.calc-dlg .sk-line[data-id=main] > .sk-children > .sk-line')].find((l) => re.test(l.querySelector('.sk-label').textContent)); return el && el.querySelector('.sk-value').textContent; };
+    const val = (re) => { const el = [...document.querySelectorAll('#sec-calc .sk-line[data-id=main] > .sk-children > .sk-line')].find((l) => re.test(l.querySelector('.sk-label').textContent)); return el && el.querySelector('.sk-value').textContent; };
     const n = P.calc.run(P.variant()).src.filter((x) => x.label === 'Start: Dexterity' && x.bucket === 'main_stat').length;
     return { main, add, dupMain: dup(main), dupAdd: dup(add), n, dexVal: val(/Start: Dexterity/) };
   });
-  await page.locator('.calc-dlg').screenshot({ path: OUT + '/9-calc-grouped.png' });
+  await page.locator('#sec-calc').screenshot({ path: OUT + '/9-calc-grouped.png' });
   await page.keyboard.press('Escape');
   check('Calculations gộp nguồn trùng: "Paragon Start: Dexterity ×N" (cộng dồn N × 5), "Damage to Elites ×3" chỉ 1 dòng, không dòng trùng',
     grp.n > 1 && grp.main.includes(`Paragon Start: Dexterity ×${grp.n}`) && grp.dexVal === (grp.n * 5).toFixed(1) && grp.add.some((x) => /Start: Damage to Elites ×\d+/.test(x)) && !grp.dupMain.length && !grp.dupAdd.length, JSON.stringify(grp));

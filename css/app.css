@@ -727,11 +727,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 /* ---- Sidebar card (maxroll _Card / _CardHeader) ---- */
 .side-card .side-head { height: 46px; padding: 0 18px; background: #111112; }
 .side-ic { font-size: 13px; filter: grayscale(1); opacity: .8; }
-.calc-side { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
-.calc-status { position: relative; padding-left: 14px; color: var(--grey-1); font-size: 13px; line-height: 1.4; }
-.calc-status:before { content: ''; position: absolute; left: 0; top: .45em; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-.calc-btns { display: flex; gap: 8px; }
-.calc-btns .btn { flex: 1; justify-content: center; }
 .btn.outline { background: transparent; border: 1px solid var(--line-2); color: #fff; }
 .btn.outline:hover { border-color: var(--blue); background: #0d1c2e; }
 
@@ -754,8 +749,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .st-sec li:hover { background: #232326; color: #fff; }
 
 /* ---- Dialog Calculations (maxroll settings_Settings) ---- */
-.calc-dlg { width: min(880px, 100%); }
-.calc-body { overflow: hidden; }
+.calc-body { display: flex; }
 .calc-content { flex: 1 1 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 12px 4px; padding: 0 16px; }
 .set-group { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid #202022; border-radius: 10px; background: #202022; flex: none; }
 .set-title { color: var(--grey-1); font-size: 12px; font-weight: 700; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
@@ -973,7 +967,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dmg-chip { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 10050; padding: 8px 16px; border-radius: 8px; background: #1b1b1e; border: 1px solid #333; box-shadow: 0 4px 18px #000a; color: var(--grey-1); font-size: 14px; transition: opacity .25s, transform .25s; pointer-events: none; }
 .dmg-chip.show { opacity: 1; transform: translate(-50%, 0); }
 .dmg-chip b.up, .calc-last b.up { color: #6fdc6f; } .dmg-chip b.down, .calc-last b.down { color: #ff6b6b; }
-.calc-last { margin: 6px 0 0; font-size: 13px; color: var(--grey-3); max-height: 120px; overflow-y: auto; }
+.calc-last { margin: 0 0 6px; padding: 0 16px; font-size: 13px; color: var(--grey-3); max-height: 120px; overflow-y: auto; }
 .dd-tip { margin-top: .5em; padding-top: .4em; border-top: 1px solid #333; font-family: var(--font, inherit); font-size: 13px; color: #bbb; }
 
 /* Damage Modifiers: chọn skill trên bar (kèm sát thương cuối của từng skill) */
@@ -996,6 +990,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dd-tot { color: #fff; font-weight: 600; }
 .dd-tot .dd-num { color: #999; font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .dd-why { color: #999; }
+.dd-sub { color: #ccc; }
+.dd-sub .dd-num { color: #999; font-variant-numeric: tabular-nums; }
 .dmg-delta .dd-pools { flex: 1 1 100%; font-size: 13px; color: #bbb; }
 .dmg-delta .dd-pools .dd-part { display: inline-block; margin-right: 14px; }
 .dmg-delta .dd-pools > .dd-lab { margin-right: 10px; }

@@ -633,7 +633,7 @@
 
   function skillInfo(v, data, ctx) {
     const bar = (v.skills.bar || []).filter(Boolean);
-    const id = ctx.skill && data.skills[ctx.skill] ? ctx.skill : bar.find((x) => data.skills[x] && !data.skills[x].isPassive) || null;
+    const id = ctx.skill && data.skills[ctx.skill] ? ctx.skill : bar.find((x) => data.skills[x] && !data.skills[x].isPassive && !IMBUES.includes(x)) || null; // Imbuement không tự gây damage
     const s = id ? data.skills[id] : null;
     if (!s) return null;
     const tree = data.skillTree || { nodes: [] };
@@ -847,6 +847,8 @@
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
+    // skill đã chọn không còn trên bar → về skill đầu tiên trên bar (over.skill: gọi đích danh thì giữ)
+    if (!(over && over.skill) && ctx.skill && !(v.skills.bar || []).includes(ctx.skill)) ctx.skill = null;
     const cls = P.build.cls;
     const main = MAIN_STAT[cls] || 'dex';
     const src = [];
