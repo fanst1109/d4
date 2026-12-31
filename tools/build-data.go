@@ -1493,6 +1493,9 @@ func (e *PowerEnv) Special(kind, arg string) (string, bool) {
 			o := obj(bf)
 			if uint32(num(o["dwID"])) == h && num(o["bDealsDOT"]) != 0 {
 				dps := e.b.st.eval(formula(obj(obj(o["tDOT"])["tDamage"])["tHitpointScalar"]), e)
+				if num(o["bInfinite"]) != 0 { // không hết hạn (Blizzard): công thức đã là tổng cả đợt
+					return e.b.st.formatVal(dps*100, "%"), true
+				}
 				return e.b.st.formatVal(dps*e.b.st.eval(formula(o["tDuration"]), e)*100, "%"), true
 			}
 		}
@@ -2558,6 +2561,31 @@ func modKeyFromHash(h uint32) string {
 	return ""
 }
 
+var reModName = regexp.MustCompile(`Mod\.\s*([A-Za-z0-9_]+)`)
+
+// modRealName: tên mod dùng trong công thức của power ("Mod.VariantC", "Mod.Shapeshift_Default") ứng với hash; "" = không thấy
+func modRealName(text string, h uint32) string {
+	for _, m := range reModName.FindAllStringSubmatch(text, -1) {
+		if h1(m[1]) == h {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// powerModKey: key của mod trong data theo hash — tên quen (UpgradeA, Side1…), không thì "Mod<id>". Cùng hash có id khác nhau tuỳ power.
+func (b *Builder) powerModKey(power string, h uint32) string {
+	if k := modKeyFromHash(h); k != "" {
+		return k
+	}
+	for _, m := range arr(b.L.Load("base/meta/Power/" + power + ".pow.json")["arMods"]) {
+		if o := obj(m); uint32(num(o["szName"])) == h {
+			return fmt.Sprintf("Mod%d", int(num(o["dwModId"])))
+		}
+	}
+	return ""
+}
+
 func (b *Builder) tagDisplay(tag string) string {
 	if d, ok := b.tagNames[tag]; ok {
 		return d
@@ -2600,13 +2628,16 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	}
 	// mods
 	type mi struct {
-		id  int
-		key string
+		id        int
+		key, real string
 	}
 	var mods []mi
+	formulas, _ := json.Marshal(p)
+	text := string(formulas) + stl["desc"]
 	for _, m := range arr(p["arMods"]) {
 		o := obj(m)
-		mods = append(mods, mi{int(num(o["dwModId"])), modKeyFromHash(uint32(num(o["szName"])))})
+		h := uint32(num(o["szName"]))
+		mods = append(mods, mi{int(num(o["dwModId"])), modKeyFromHash(h), modRealName(text, h)})
 	}
 	sort.Slice(mods, func(i, j int) bool { return mods[i].id < mods[j].id })
 	for _, m := range mods {
@@ -2620,6 +2651,9 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 			key = fmt.Sprintf("Mod%d", m.id)
 		}
 		me := env.withMods(key)
+		if m.key == "" && m.real != "" {
+			me = env.withMods(key, m.real)
+		}
 		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, me), Rk: b.rankVals(ds, me)})
 	}
 	return s
@@ -2680,7 +2714,7 @@ func (b *Builder) buildSkills(out *Out) {
 				case 1:
 					tn.Kind = "mod"
 					tn.MaxRank = 1 // node nâng cấp chỉ 1 điểm (dwMaxTalentRanks=3 không phải số điểm cộng; maxroll cũng giới hạn 1)
-					k := modKeyFromHash(uint32(num(r["szPowerMod"])))
+					k := b.powerModKey(snoName(r["snoPower"]), uint32(num(r["szPowerMod"])))
 					if k != "" {
 						tn.Mod = sp(k)
 					}
@@ -2724,12 +2758,11 @@ func (b *Builder) buildSkills(out *Out) {
 		}
 	}
 	// talents (passive)
-	st.Talents = []string{}
-	var tal []string
+	tal := []string{}
 	for name, r := range rewards {
 		if strings.HasPrefix(name, b.cls.powerPrefix) && int(num(r["eType"])) == 2 {
 			pw := snoName(r["snoPower"])
-			if pw == "" {
+			if pw == "" || powers[pw] { // Ultimate của Spiritborn có cả dòng talent nhưng nằm trên cây
 				continue
 			}
 			if s := b.buildSkill(pw, int(num(r["dwMaxTalentRanks"])), true); s != nil {
@@ -3191,6 +3224,9 @@ var rePlural = regexp.MustCompile(`\|4([^:;|]+):([^;|]+);`)
 var reLastNum = regexp.MustCompile(`(\d+(?:\.\d+)?)[^\d]*$`)
 
 func fixPlural(s string) string {
+	s = strings.ReplaceAll(s, "\u00a0", " ")                // khoảng trắng cứng trong text game
+	s = strings.ReplaceAll(s, "|4seconds;second", "second") // lỗi gõ trong text game (đều đứng sau số 1)
+	s = strings.ReplaceAll(s, "|4second.:seconds.", "second.")
 	for {
 		loc := rePlural.FindStringSubmatchIndex(s)
 		if loc == nil {
@@ -4084,6 +4120,7 @@ func main() {
 	dedupeUniques(out)
 
 	js, err := json.Marshal(out)
+	js = []byte(strings.ReplaceAll(string(js), "\u00a0", " "))
 	if err != nil {
 		die(err.Error())
 	}

@@ -73,12 +73,14 @@
       h('div.cb-item', h('span.cb-label', 'Class'), h('span.cb-class.c-' + b.cls),
         h('select.input.sm', {
           title: 'Class',
-          onchange: (e) => {
+          onchange: async (e) => {
+            const cls = e.target.value;
             if (!confirm('Đổi class sẽ tạo build mới. Tiếp tục?')) { e.target.value = b.cls; return; }
+            if (!(window.D4DATA || {})[cls]) await window.D4READY(cls);
             P.store.currentId = null;
-            P.setBuild(P.newBuild(e.target.value));
+            P.setBuild(P.newBuild(cls));
           },
-        }, P.CLASSES.map((c) => h('option', { value: c.id, selected: c.id === b.cls, disabled: !(window.D4DATA || {})[c.id] }, c.name)))),
+        }, P.CLASSES.map((c) => h('option', { value: c.id, selected: c.id === b.cls, disabled: !(window.D4CLASSES || []).includes(c.id) }, c.name)))),
       h('span.cb-sep'),
       h('div.cb-item', h('span.cb-label', 'Level'),
         h('input.input.sm.num', {
@@ -298,7 +300,9 @@
     // build dùng version data khác bản đang nạp → tải lại với version của build (link share của season cũ)
     if (P.ensureDataVersion(fromHash || saved)) return;
     try {
-      P.setBuild(fromHash || saved || P.newBuild('rogue'));
+      const b = fromHash || saved || P.newBuild('rogue');
+      await window.D4READY(b.cls);
+      P.setBuild(b);
       restoreScroll();
     } catch (e) {
       showBootError(e);

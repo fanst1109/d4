@@ -32,7 +32,7 @@ Nằm trong tab Equipment, giống maxroll: Horadric Seal ở giữa, 6 ô Charm
 
 ## Công thức tính
 
-Nguồn chuẩn là **`data/formula/FORMULA.md`** (Season 16 · 3.3.0), cơ chế riêng của Rogue ở `data/formula/FORMULA-rogue.md`. Bạn sửa file đó, Claude cập nhật `js/calc.js` theo:
+Nguồn chuẩn là **`data/formula/FORMULA.md`** (Season 16 · 3.3.0), cơ chế riêng từng class ở `data/formula/FORMULA-<class>.md`. Bạn sửa file đó, Claude cập nhật `js/calc.js` theo:
 
 - `formula(inp)`: §3–§5 nguyên văn, tên biến giống hệt file. Test bằng ví dụ §8 (`npm test`).
 - `collect(v)`: §6, gom nguồn vào đúng các list:

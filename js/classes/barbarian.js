@@ -361,7 +361,7 @@
         case 'op': return +e.ctx.overpower > 0;
         case 'hi': return !!(e.ctx.healthy || e.ctx.injured);
         case 'nochannel': return !!e.sk && !e.sk.tags.includes('Channeled');
-        case 'blud': return wt.length > 0 && e.weapons.every(isMace);
+        case 'blud': return wt.length > 0 && e.weapons.every((w) => /^(Mace|Flail)/.test(w.type));
         case 'onehand': return e.arsenal === 'dual';
         case 'twohand': return e.arsenal === 'blunt' || e.arsenal === 'slash';
         case 'ars': return arg.includes(e.arsenal);

@@ -1,0 +1,70 @@
+/* classes.js — kỳ vọng của từng class cho tests/validate.js.
+ *   pick(page): bấm chọn cơ chế riêng dưới Talisman như user; mech: số power bật thêm sau khi bấm
+ *   nums: [skill, các nhánh, vũ khí 2 tay?, % sát thương 1 lần tung (mô tả ở rank 1), hệ]
+ *   extra: chạy trong trang, trả [[tên, đúng?, giá trị]…] cho cơ chế riêng */
+'use strict';
+// chạy trong trang: q(skill, nhánh, cơ chế, đồ) → { part(tên) → %, hit, src(regex) → giá trị nguồn đang bật, tags, cd, cost }
+const HELP = `const q = (id, mods, sel, gear) => {
+  const v = P.variant(), D = P.data(); __wear(false); __learn(id, mods || []); v.mechanic = { sel: sel || [], type: {} };
+  Object.entries(gear || {}).forEach(([slot, name]) => { const u = Object.values(D.uniques).find((x) => x.name === name), a = Object.values(D.aspects).find((x) => x.name === name); if (!u && !a) throw new Error('không có ' + name);
+    v.gear[slot] = Object.assign(P.newGear(u ? 'unique' : 'legendary'), u ? { unique: u.id } : { base: Object.values(D.bases).find((b) => (b.slots || []).includes(slot)).id, aspect: a.id }); });
+  const b = P.calc.skillBreakdown(v, id), r = P.calc.run(v, { skill: id }), s = D.skills[id], cd = P.calc.cooldown(s, 1, r, v), c = P.calc.resourceCost(s, 1, r);
+  Object.keys(gear || {}).forEach((slot) => { v.gear[slot] = null; });
+  return { hit: +b.hitPct.toFixed(1), type: r.dtype, part: (n) => { const p = b.dots.find((x) => x.label.includes(n)); return p ? +p.raw.toFixed(1) : null; }, src: (re) => r.src.filter((x) => x.on && re.test(x.label)).map((x) => +x.value.toFixed(3)), tags: r.env.tags(id), cd: cd && +cd.value.toFixed(2), cost: c ? c.value : 0, total: b.total };
+};
+const out = [], ok = (n, a, b) => out.push([n, JSON.stringify(a) === JSON.stringify(b), a]);`;
+const inPage = (body) => `(() => { ${HELP}\n${body}\nreturn out; })()`;
+const tap = async (page, sel, i) => { await page.locator('.eq-mechanic ' + sel).nth(i || 0).click(); await page.waitForTimeout(150); };
+
+module.exports = {
+  sorcerer: {
+    mech: 2,
+    async pick(page) { for (const i of [0, 1]) { await tap(page, '.mech-slot', i); await page.locator('.pick-item').nth(3 + i).click(); await page.waitForTimeout(150); } },
+    nums: [['Sorcerer_Fireball', [], false, 170, 'Fire'], ['Sorcerer_FrostBolt', [], false, 90, 'Cold'], ['Sorcerer_ArcLash', [], false, 80, 'Lightning'], ['Sorcerer_Fireball', [], true, 170, 'Fire']],
+    extra: inPage(`const S = 'Sorcerer_'; ok('Blizzard 350% / 4s, nhánh Shock 525%', [q(S + 'Blizzard').part('Frostbite'), q(S + 'Blizzard', ['UpgradeC']).part('Sparking')], [350, 525]);
+      let r = q(S + 'BallLightning', ['UpgradeC']); ok('Ball Lightning Pyromancy: Fire, bỏ tag Shock, cooldown 10s, không cost', [r.type, r.tags.includes('Pyromancy'), r.tags.includes('Shock'), r.cd, r.cost], ['Fire', true, false, 10, 0]);
+      ok('Meteor: 50%[x] + 120%[x], cooldown 10s', [q(S + 'Meteor', ['Upgrade1', 'Upgrade3']).src(/^Meteor/).sort(), q(S + 'Meteor', ['Upgrade3']).cd], [[0.5, 1.2], 10]);`),
+  },
+  druid: {
+    mech: 5, // 4 thú mỗi thú 1 boon + 1 thú có 2; boon thứ 6 không bật được
+    async pick(page) { for (const i of [0, 5, 10, 15, 12, 1]) await tap(page, '.db-skill', i); },
+    nums: [['Druid_Claw', [], false, 80, 'Physical'], ['Druid_Earthspike_Instant', [], false, 90, 'Physical'], ['Druid_Maul', [], false, 80, 'Physical']],
+    extra: inPage(`const D0 = 'Druid_'; const c = q(D0 + 'Claw', ['Mod14']); ok('Node đổi dạng (Claw → Werebear) học được, bỏ dạng cũ', [q(D0 + 'Claw').tags.includes('Werewolf'), P.data().skills.Druid_Claw.mods.filter((m) => ['Werebear', 'Human'].includes(m.name)).map((m) => { const t = q(D0 + 'Claw', [m.key]).tags; return t.includes(m.name) && !t.includes('Werewolf'); }).every(Boolean)], [true, true]);
+      ok('Lacerate 900%, boon Calamity ×1.35', [q(D0 + 'Lacerate').hit, +(q(D0 + 'Lacerate', [], ['Druid_Passive_Wolf_04']).hit / q(D0 + 'Lacerate').hit).toFixed(2)], [900, 1.35]);
+      ok('Pulverize cost 35 → 28', [q(D0 + 'Pulverize').cost, q(D0 + 'Pulverize', ['Upgrade2']).cost], [35, 28]);`),
+  },
+  necromancer: {
+    mech: 2,
+    async pick(page) { await tap(page, '.nb-up', 0); await tap(page, '.nb-sac', 1); },
+    nums: [['Necromancer_BoneSpear', [], false, 175, 'Physical'], ['Necromancer_BloodLance', [], false, 175, 'Physical'], ['Necromancer_BloodWave', [], true, 500, 'Physical']],
+    extra: inPage(`const N = 'Necromancer_'; const r = q(N + 'BoneSplinters', ['Mod4', 'Upgrade1']); ok('Bone Splinters nhánh Darkness: Shadow, 4 mảnh = 120%, bỏ tag Bone', [r.hit, r.type, r.tags.includes('Bone')], [120, 'Shadow', false]);
+      const g = q(N + 'BloodWave', ['Mod6']); ok('Blood Wave thành Core: 70 Essence, không cooldown', [g.cost, g.cd, g.tags.includes('Core')], [70, null, true]);
+      ok('Decrepify + Will of Rathma: 650% Shadow', q(N + 'Decrepify', [], [], { Ring1: 'Will of Rathma' }).total > 0, true);`),
+  },
+  spiritborn: {
+    mech: 2,
+    async pick(page) { for (const i of [0, 1]) { await tap(page, '.sb-slot', i); await page.locator('.sm-skill').nth(i).click(); await page.waitForTimeout(150); } },
+    nums: [['Spiritborn_Centipede_Core', [], true, 125, 'Poison']],
+    extra: inPage(`const S = 'Spiritborn_'; const a = q(S + 'Centipede_Core'), b = q(S + 'Centipede_Core', [], [P.data().mechanic.groups.find((g) => g.name === 'Jaguar').id]); ok('Primary Jaguar: skill thành Jaguar, 3%[x] × 5 = ×1.15', [b.tags.includes('Jaguar'), +(b.total / a.total).toFixed(3)], [true, 1.15]);
+      const r = q(S + 'Eagle_Core', ['UpgradeC']); ok('Quill Volley nhánh Jaguar: 262.8% Fire, cost 20', [r.hit, r.type, r.cost], [262.8, 'Fire', 20]);
+      const p = q(S + 'Gorilla_Potency', ['UpgradeB']); ok('Payback thành Core: 375%, 70 Vigor, không cooldown', [p.hit, p.cost, p.cd], [375, 70, null]);
+      ok('Ultimate của Spiritborn gây damage', P.data().skills[S + 'Jaguar_Ultimate'].isPassive !== true && q(S + 'Jaguar_Ultimate').total > 0, true);`),
+  },
+  paladin: {
+    mech: 1,
+    async pick(page) { await tap(page, '.mech-slot'); await page.locator('.tm-skill').first().click(); await page.waitForTimeout(150); },
+    nums: [['Paladin_Advance_lunge', [], false, 105, 'Physical'], ['Paladin_BlessedHammer', [], false, 115, 'Holy'], ['Paladin_Brandish', [], false, 75, 'Holy']],
+    extra: inPage(`const S = 'Paladin_'; const z = q(S + 'PreTrailZeal', ['UpgradeA'], ['Paladin_Oath_Zealot']); ok('Zealot Oath: Echo 45% × 3 Fervor', [z.hit, z.part('echo')], [80, 438.8]);
+      const f = q(S + 'LanceDive_OLD', ['UpgradeA'], ['Paladin_Oath_Angel']); ok('Disciple Oath: 100%[x], Wing Strikes 200%', [f.src(/^Disciple/), f.part('Wing Strikes')], [[1], 200]);
+      const c = q(S + 'ShieldCharge_Channel_Short', ['UpgradeA']); ok('Shield Charge thành Core: bỏ tag Valor, không cooldown', [c.tags.includes('Core'), c.tags.includes('Valor'), c.cd], [true, false, null]);
+      const v = P.variant(); __wear(true); __learn(S + 'ShieldBash', []); ok('Shield Bash không có Shield: 0', P.calc.skillBreakdown(v, S + 'ShieldBash').total, 0);`),
+  },
+  warlock: {
+    mech: 2,
+    async pick(page) { await tap(page, '.lb-shard', 1); await tap(page, '.lb-frag', 2); },
+    nums: [['Warlock_BrimstoneOrb', [], false, 75, 'Fire'], ['Warlock_BurningSkull', [], false, 115, 'Fire'], ['Warlock_Doombringer', [], false, 666, 'Fire']],
+    extra: inPage(`const W = 'Warlock_', M = W + 'ClassMechanic_'; const g = q(W + 'DemonicSlash', ['Mod0']); ok('Rampage Demonform: Fire 290%', [g.hit, g.type], [290, 'Fire']);
+      const a = q(W + 'Command_Vanguard_Demon', [], [M + 'Vanguard']); ok('Command Abodian có khi chọn Vanguard Shard, rank 1', [a.total > 0, P.calc.granted(P.variant(), P.data(), W + 'Command_Vanguard_Demon'), P.calc.granted(P.variant(), P.data(), W + 'Command_Legion_Demon')], [true, true, false]);
+      ok('Wall of Agony: 16 → 8 Dominance', [q(W + 'Demon_Wall').cost, q(W + 'Demon_Wall', ['Upgrade4']).cost], [16, 8]);`),
+  },
+};

@@ -6,6 +6,12 @@
 > File này chỉ ghi công thức **chung cho mọi class**. Cơ chế riêng của class nào nằm ở file của class đó:
 > - Rogue: [`FORMULA-rogue.md`](FORMULA-rogue.md) (chọn vũ khí, Imbuement, Shadow Clone, Tricks of the Trade, glyph Bane).
 > - Barbarian: [`FORMULA-barbarian.md`](FORMULA-barbarian.md) (bộ vũ khí, Weapon Expertise, Berserking, từng đòn của skill).
+> - Sorcerer: [`FORMULA-sorcerer.md`](FORMULA-sorcerer.md) (Enchantment, đổi nguyên tố, Crackling Energy).
+> - Druid: [`FORMULA-druid.md`](FORMULA-druid.md) (dạng Werebear / Werewolf, Spirit Boon, Companion).
+> - Necromancer: [`FORMULA-necromancer.md`](FORMULA-necromancer.md) (Book of the Dead, Minion, đổi loại skill).
+> - Spiritborn: [`FORMULA-spiritborn.md`](FORMULA-spiritborn.md) (Spirit Hall, Ferocity, Resolve).
+> - Paladin: [`FORMULA-paladin.md`](FORMULA-paladin.md) (Oath, Judgement, Fervor, Shield).
+> - Warlock: [`FORMULA-warlock.md`](FORMULA-warlock.md) (Soul Shard, Demonform, Volatility, Hex, Dominance).
 >
 > Quy ước viết:
 > - Mỗi công thức một khối `text` riêng, đặt tên biến bằng tiếng Anh, không dấu, `snake_case`.

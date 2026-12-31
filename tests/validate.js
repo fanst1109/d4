@@ -1889,6 +1889,66 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.evaluate(() => P.setBuild(JSON.parse(window.__rogue)));
   await wait(500);
 
+  // ---- 6 class còn lại: chọn class, cơ chế riêng (bấm như user), damage / cooldown / cost từng skill, share link ----
+  const NEW_CLASSES = require('./classes.js');
+  const clsRes = await Promise.all(Object.keys(NEW_CLASSES).map(async (cls) => {
+    const spec = NEW_CLASSES[cls], out = { cls, errs: [] };
+    const g = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+    g.on('pageerror', (e) => out.errs.push(e.message));
+    g.on('console', (m) => { if (m.type() === 'error') out.errs.push(m.text()); });
+    g.on('dialog', (d) => d.accept());
+    try {
+      await g.goto(URL, { waitUntil: 'load' });
+      await g.locator('.cb-item select').first().selectOption(cls);
+      await g.waitForFunction((c) => P.build && P.build.cls === c, cls);
+      const n0 = await g.evaluate(() => P.mechanic.powers(P.variant(), P.data()).length);
+      await spec.pick(g);
+      out.mech = await g.evaluate(() => P.mechanic.powers(P.variant(), P.data()).length) - n0;
+      out.bad = await g.evaluate(() => {
+        const v = P.variant(), D = P.data(), bad = [], mk = (t) => Object.assign(P.newGear('legendary'), { base: Object.values(D.bases).find((b) => b.itemType === t).id });
+        const types = Object.values(D.bases).filter((b) => (b.slots || []).includes('Weapon1')).map((b) => b.itemType), off = Object.values(D.bases).find((b) => (b.slots || []).includes('Offhand'));
+        const wear = (two) => { ['Weapon1', 'Offhand'].forEach((s) => { v.gear[s] = null; }); if (two || !off) v.gear.Weapon1 = mk(types.find((t) => /2H$|Staff|Glaive|Polearm/.test(t))); else { v.gear.Weapon1 = mk(types.includes('Sword') ? 'Sword' : types[0]); v.gear.Offhand = mk(off.itemType); } };
+        window.__learn = (id, mods) => { v.skills.tree = {}; D.skillTree.nodes.forEach((n, i) => { if (n.power === id && (n.kind === 'skill' || (n.kind === 'mod' && mods.includes(n.mod)))) v.skills.tree[i] = 1; }); v.skills.bar = [id, null, null, null, null, null]; };
+        window.__wear = wear;
+        let n = 0;
+        [false, true].forEach((two) => {
+          wear(two);
+          Object.values(D.skills).filter((s) => !s.isPassive).forEach((s) => ['', ...(s.mods || []).map((m) => m.key)].forEach((k) => {
+            window.__learn(s.id, [k]);
+            const b = P.calc.dealsDamage(v, s.id) ? P.calc.skillBreakdown(v, s.id) : null, r = P.calc.run(v, { skill: s.id }), cd = P.calc.cooldown(s, 1, r, v), c = P.calc.resourceCost(s, 1, r);
+            n++;
+            if ((b && !isFinite(b.total)) || (cd && !(cd.value > 0)) || (c && !(c.value >= 0))) bad.push(s.id + ' ' + k);
+          }));
+        });
+        return [n, bad];
+      });
+      out.nums = await g.evaluate(({ list }) => list.map(([id, mods, two, want, dt]) => {
+        const v = P.variant(); window.__wear(!!two); window.__learn(id, mods);
+        const b = P.calc.skillBreakdown(v, id), r = P.calc.run(v, { skill: id });
+        return [id, +(b.hitPct || 0).toFixed(1), r.dtype, Math.abs((b.hitPct || 0) - want) < 0.06 && (!dt || r.dtype === dt), b.total > 0];
+      }), { list: spec.nums });
+      out.extra = spec.extra ? await g.evaluate(spec.extra) : [];
+      await g.evaluate((id) => { window.__wear(true); window.__learn(id, []); P.setBuild(P.build); }, spec.nums[0][0]);
+      await g.waitForTimeout(400);
+      await g.screenshot({ path: OUT + '/11-' + cls + '.png' });
+      for (const t of ['Skills', 'Paragon']) { await g.locator('.sec-tab', { hasText: t }).click(); await g.waitForTimeout(500); await g.screenshot({ path: OUT + '/11-' + cls + '-' + t.toLowerCase() + '.png' }); }
+      out.calc = await g.locator('#sec-calc').textContent();
+      const sh = await g.evaluate(async () => [await P.store.shareUrl(), JSON.stringify(P.build)]);
+      await g.goto('about:blank');
+      await g.goto(sh[0], { waitUntil: 'load' });
+      out.share = (await g.evaluate(() => JSON.stringify(P.build))) === sh[1];
+    } catch (e) { out.errs.push(String(e.message).slice(0, 300)); }
+    await g.close();
+    return out;
+  }));
+  clsRes.forEach((r) => {
+    const N = r.cls[0].toUpperCase() + r.cls.slice(1);
+    check(N + ': chọn được class, bấm chọn cơ chế riêng dưới Talisman, không lỗi JS, share link mở lại khớp', r.mech === NEW_CLASSES[r.cls].mech && !r.errs.length && r.share, JSON.stringify([r.mech, r.share, r.errs.slice(0, 2)]));
+    check(N + ': mọi skill × từng nhánh tính ra số (1 tay + offhand và 2 tay), cooldown / cost hợp lệ', !!r.bad && r.bad[0] > 200 && !r.bad[1].length, JSON.stringify(r.bad && [r.bad[0], r.bad[1].slice(0, 5)]));
+    check(N + ': % sát thương và hệ của skill mẫu khớp mô tả', !!r.nums && r.nums.length > 0 && r.nums.every((x) => x[3] && x[4]), JSON.stringify(r.nums));
+    if ((r.extra || []).length) check(N + ': cơ chế riêng vào đúng rổ', r.extra.every((x) => x[1]), JSON.stringify(r.extra));
+  });
+
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));
   require('fs').writeFileSync(OUT + '/../test-build.json', before); // build mẫu cuối test (để soi tay)

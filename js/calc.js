@@ -764,13 +764,28 @@
       const mod = (s.mods || []).find((x) => x.key === n.mod);
       sentences(mod ? mod.desc : '').forEach((t) => {
         const at = t.indexOf(s.name);
-        const m = at >= 0 && t.slice(at).match(/\b(?:is|becomes)(?: now)?(?: also)? an? ([A-Z]\w+)(?: and an? ([A-Z]\w+))? Skill\b/);
+        const m = at >= 0 && t.slice(at).match(/\b(?:is|becomes)(?: now)?(?: also)? an? ([A-Z]\w+)(?: and an? ([A-Z]\w+))? [Ss]kill\b/);
         if (m) out.push(...m.slice(1).filter(Boolean));
       });
     });
     return out;
   }
-  const skillTags = (v, data, s) => [...new Set([s.category, ...(s.tags || []), ...grantedTags(v, data, s), ...(clsDef().extraTags ? clsDef().extraTags(classEnv(v, data), s) : [])].filter(Boolean))];
+  // Tag của skill sau các nhánh đã học. dropTags[skill][nhánh] (hoặc hàm (skill, mod)) = tag bị thay ("becomes a Core Skill" bỏ tag cũ)
+  function ownTags(v, data, s) {
+    const def = clsDef().dropTags, drop = typeof def === 'function' ? def : def && def[s.id] && ((q, m) => def[q.id][m.key]), alloc = (v.skills && v.skills.tree) || {};
+    const off = drop ? data.skillTree.nodes.filter((n, i) => n.kind === 'mod' && n.power === s.id && alloc[i] > 0).flatMap((n) => { const m = (s.mods || []).find((x) => x.key === n.mod); return (m && drop(s, m)) || []; }) : [];
+    return [s.category, ...(s.tags || []), ...grantedTags(v, data, s)].filter((t) => t && !off.includes(t));
+  }
+  const skillTags = (v, data, s) => [...new Set([...ownTags(v, data, s), ...(clsDef().extraTags ? clsDef().extraTags(classEnv(v, data), s) : [])].filter(Boolean))];
+
+  // Skill không có trên cây mà cơ chế class cho (Soul Shard của Warlock): true = đang có, false = chưa chọn, null = skill thường
+  function granted(v, data, id) {
+    const g = clsDef().grantedSkills;
+    if (!g || !g[id]) return null;
+    if (P.mechanic.state(v).sel.includes(g[id])) return true;
+    const st = P.talisman.setState(v.talisman, v.gear), count = (name) => Object.entries(st.count).reduce((a, [sid, n]) => a + ((data.charmSets[sid] || {}).name === name ? n : 0), 0);
+    return !!clsDef().grantedAll && clsDef().grantedAll(count);
+  }
 
   // Môi trường cho cơ chế riêng của class (js/classes/<class>.js): đồ đang mặc, nhánh skill đã học (theo rank), bonus set, dòng chỉ số.
   // Nhớ theo nội dung build; collect() thêm phần theo skill đang tính (ctx, sk, weapons, arsenal, berserk).
@@ -785,6 +800,12 @@
         aspectIds(slot, g, data).forEach(([, id]) => powers.push({ name: data.aspects[id].name, desc: scaleAspectDesc(rawVals(data.aspects[id].desc), aspectFactor(slot, g, data)), k: 1 }));
         const u = g.kind === 'unique' && data.uniques[g.unique];
         if (u) powers.push({ name: u.name, desc: rawVals(u.desc), k: 1, unique: true });
+      });
+      // unique gắn dạng charm: power của món vẫn có tác dụng
+      const tl = v.talisman || {}, seal = tl.seal && (data.seals || {})[tl.seal.id];
+      (seal ? (tl.charms || []).slice(0, seal.slots) : []).forEach((c) => {
+        const x = c && data.charms[c.id];
+        if (x && !x.set && (x.desc || x.power)) powers.push({ name: x.name, desc: rawVals(x.desc || x.power), k: 1, unique: true, charm: true });
       });
       const worn = weaponsOn(v, data), cache = new Map(), mechs = P.mechanic ? P.mechanic.powers(v, data) : [];
       const learned = (id) => {
@@ -841,6 +862,7 @@
         if (mm) { pct = parseFloat(mm[1]) / 100; pctFrom = 'nâng cấp ' + mod.name; }
       }
     });
+    if (!rank && granted(v, data, id)) rank = 1;
     if (pct == null) {
       const mm = P.plain(s.desc).match(/([\d.]+)% damage/i);
       pct = mm ? parseFloat(mm[1]) / 100 : 0;
@@ -900,7 +922,7 @@
     if (/:horadric$/.test(r.key)) return r.label + ' (Horadric)';
     return r.label;
   }
-  const rankHits = (r, s) => { const t = r.target.replace(/ Skills$/, ''); return t === 'All' || t === s.name || s.category === t || (s.tags || []).includes(t); };
+  const rankHits = (r, s, tags) => { const t = r.target.replace(/ Skills$/, ''); return t === 'All' || t === s.name || tags.includes(t); };
 
   // Rank của 1 skill (như maxroll): điểm skill tree + "+N to …" từ đồ / talisman (chỉ khi skill đã học ≥ 1 điểm),
   // kèm danh sách mod (Upgrade / Side) đã học
@@ -913,7 +935,8 @@
       if (n.kind === 'skill') base += a[i];
       else if (n.kind === 'mod') { const m = (s.mods || []).find((x) => x.key === n.mod); if (m) mods.push(m); }
     });
-    const items = base > 0 ? (rankBonus || []).filter((r) => !r.off && rankHits(r, s)).map((r) => ({ label: rankSrcLabel(r), n: r.n, src: r.src })) : [];
+    if (!base && granted(v, data, s.id)) base = 1;
+    const items = base > 0 ? (rankBonus || []).filter((r) => !r.off && rankHits(r, s, ownTags(v, data, s))).map((r) => ({ label: rankSrcLabel(r), n: r.n, src: r.src })) : [];
     return { base, items, mods, total: base + items.reduce((x, r) => x + r.n, 0) };
   }
 
@@ -936,7 +959,7 @@
         const trig = /^[A-Z]\w+ing (?:your|an?|the)\b|\b(per|each time|when|whenever|after|chance|Killing|killed|Hitting|Critical Strikes with|for each|every)\b/i;
         // "has an additional Charge and refunds a Charge when it kills…": Charge cộng thêm luôn có, điều kiện chỉ của vế sau
         // "now has 3 Charges" (skill chỉ có 1): tổng số Charge
-        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (additional |Maximum )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const all = +q[1] > 1 && !/additional/i.test(q[2] || '') && (ch0 === 1 || /has/i.test(q[0])); // "has 12 Maximum Charges": tổng, không phải thêm
+        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (additional |Maximum )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const all = /only has/i.test(x) || +q[1] > 1 && !/additional/i.test(q[2] || '') && (ch0 === 1 || /has/i.test(q[0])); // "has 12 Maximum Charges": tổng, không phải thêm
           const n = +q[1] ? +q[1] - (all ? ch0 : 0) : 1; o.charges += n; o.charge.push({ label: md.name, value: n }); }
         if (trig.test(x)) continue;
         if ((q = x.match(/Cooldown (?:is )?(?:increased|reduced) to ([\d.]+) seconds?/i) || x.match(/(?:with|has) an? ([\d.]+) second (?:Charge )?Cooldown/i))) o.base = +q[1];
@@ -980,6 +1003,7 @@
     let value = start * (1 - add(all));
     [...own.map((x) => [x]), ...Object.values(tag)].forEach((l) => { value *= 1 - add(l); });
     value = Math.max(value, start * 0.25);
+    if (/does not benefit from Cooldown Reduction/i.test(P.plain(s.desc))) { value = start; all.length = own.length = 0; Object.keys(tag).forEach((k) => delete tag[k]); } // Apocalypse (Warlock)
     return { ...o, start, value, all, tag, own, now: Math.max(0, value - add(o.onCast)) };
   }
 
@@ -989,7 +1013,7 @@
     const own = clsDef().cost && res && res.env;
     if (!m && !own) return null;
     let base = m ? parseFloat(m[2]) : 0;
-    if (own) { base = clsDef().cost(base, res.env.modKeys(s.id).map((k) => res.env.mod(s.id, k)), s.id, res.env.modKeys(s.id)); if (!base) return null; } // nhánh có thể thêm / bỏ hẳn cost
+    if (own) { base = clsDef().cost(base, res.env.modKeys(s.id).map((k) => res.env.mod(s.id, k)), s.id, res.env.modKeys(s.id), res.env); if (!base) return null; } // nhánh có thể thêm / bỏ hẳn cost
     else if (res && res.src) { // nhánh đã học: "Energy Cost is reduced to 20"
       const env = classEnv(P.variant(), P.data());
       env.modKeys(s.id).forEach((k) => { const q = env.mod(s.id, k).match(/ Cost is reduced to ([\d.]+)/i); if (q) base = parseFloat(q[1]); });
@@ -1369,13 +1393,14 @@
     return out;
   }
   // Nguồn cho Ferocity trong build: nhánh của skill trên bar, aspect, unique, dòng seal Grace → { from: [tên], max }
+  const GIVES_FEROCITY = /(?:\b(?:grants?|gains?)\b[^.]*?(?:\d+|a) (?:stacks? of )?|Minimum |^Moving grants )Ferocity/i;
   function ferocity(v, data, imbOpt, free) {
     const from = [];
     let max = KNOWN_MAX_STACKS.Ferocity;
     const read = (label, html) => {
       const t = plainBr(html || '');
-      if (/(?:\b(?:grants?|gain)\b[^.]*?\d+ (?:stacks? of )?|Minimum )Ferocity/i.test(t) && !from.includes(label)) from.push(label);
-      const m = t.match(/Maximum Ferocity stacks are increased by (\d+)/i);
+      if (GIVES_FEROCITY.test(t) && !from.includes(label)) from.push(label);
+      const m = t.match(/Maximum Ferocity (?:stacks are|is) increased by (\d+)/i);
       if (m) max += +m[1];
     };
     const bar = v.skills.bar || [], alloc = v.skills.tree || {};
@@ -1394,6 +1419,7 @@
       const u = g.kind === 'unique' && data.uniques[g.unique];
       if (u) read(u.name, u.desc);
     });
+    (P.mechanic ? P.mechanic.powers(v, data) : []).forEach((x) => read(x.name, x.desc));
     const tl = v.talisman || {};
     if ((tl.charms || []).some((c) => c && /Grace/.test(c.id))) ((tl.seal || {}).affixes || []).forEach((a) => { const x = a && data.affixes[a.id]; if (x) read('Seal', x.text); });
     return { from, max };
@@ -1460,7 +1486,7 @@
     if (sk) {
       // rank luôn tính (không bật / tắt được); chỉ liệt kê "+N to …" áp cho skill này, và chỉ khi skill đã học ≥ 1 điểm (như rankFor / game)
       add({ key: 'rank:tree', src: 'Skill tree', label: 'Điểm đã cộng', bucket: 'skill_rank', value: sk.rank, manual: true });
-      if (sk.rank > 0) rankBonus.filter((r) => !r.off && rankHits(r, sk.s)).forEach((r) => add({ key: r.key, src: r.src, label: rankSrcLabel(r), text: r.text, bucket: 'skill_rank', value: r.n, manual: true }));
+      if (sk.rank > 0) rankBonus.filter((r) => !r.off && rankHits(r, sk.s, ownTags(v, data, sk.s))).forEach((r) => add({ key: r.key, src: r.src, label: rankSrcLabel(r), text: r.text, bucket: 'skill_rank', value: r.n, manual: true }));
     }
 
     // nâng cấp skill (Upgrade / Side mod) đã học trong skill tree: dòng [x] → rổ Skill Passive (passive_mult_list),
@@ -1573,8 +1599,8 @@
       base_skill_pct: sk ? sk.pct : 0,
       skill_rank: Math.max(1, total('skill_rank')),
       main_stat_flat: total('main_stat'), main_stat_pct: total('main_stat_pct'), main_stat: total('main_stat') * (1 + total('main_stat_pct')),
-      dmg_add_list: list('dmg_add_list', (s) => s.cond !== 'crit'),
-      crit_add_list: list('dmg_add_list', (s) => s.cond === 'crit'),
+      dmg_add_list: list('dmg_add_list', (s) => !/^crit(&|$)/.test(s.cond || '')),
+      crit_add_list: list('dmg_add_list', (s) => /^crit(&|$)/.test(s.cond || '')),
       overpower_stacks: +ctx.overpower || 0, per_stack_add_list: list('overpower_add'),
       gear_crit_mult_list: list('gear_crit_mult_list'), gear_vuln_mult_list: list('gear_vuln_mult_list'),
       gear_dot_mult_list: list('gear_dot_mult_list'), gear_elem_mult_list: list('gear_elem_mult_list'),
@@ -1621,6 +1647,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, cooldownBase, resourceCost, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    GIVES_FEROCITY, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

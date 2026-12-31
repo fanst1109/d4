@@ -56,7 +56,11 @@
       },
       // cost sau nhánh đã học
       // COSTS[id][nhánh] = cost mà mô tả nhánh không ghi (đối chiếu công thức cost của maxroll)
-      cost(base, txts0, id, keys) {
+      cost(base, txts0, id, keys, e) {
+        const c = this.branchCost(base, txts0, id, keys);
+        return def.itemCost && e ? def.itemCost(e, id, c) : c;
+      },
+      branchCost(base, txts0, id, keys) {
         const txts = txts0.filter((t) => !/for each stack|for every|your next|cost is reduced by [\d.]+% while/i.test(t)); // giảm theo tình huống: không tính
         const R = '(?:Mana|Spirit|Essence|Vigor|Faith|Wrath|Dominance)';
         const num = (t, re) => { const m = t.match(new RegExp(re.replace(/RES/g, R), 'i')); return m && +m[1]; };

@@ -44,6 +44,8 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
   - `paragon.js`: board, glyph, gắn / xoay board.
   - `mercenary.js`: Mercenary như maxroll (Hired + cây 4 điểm, Reinforcement + skill + điều kiện gọi); bảng `FX` = buff cho nhân vật vào `calc.js`. Data: `go run tools/build-mercs.go` (từ data maxroll) rồi `fetch-icons.go`.
   - `classes/<class>.js`: phần riêng từng class (base stat, main stat, resource, tag, slot, chọn vũ khí, Imbuement). Cách thêm class: `js/classes/README.md`. Không viết cơ chế riêng của 1 class vào `calc.js`.
+  - `classes/kit.js`: khung bảng (FX, PARTS, điều kiện…) cho các class khai báo bằng `P.kit.define`.
+  - `mechanic.js`: cơ chế riêng dưới Talisman như maxroll (Specialization, Enchantments, Spirit Boons, Book of the Dead, Spirit Hall, Oath, Soul Shards), lưu ở `variant.mechanic`.
   - `calc.js`: công thức chung theo FORMULA.md.
   - `stats.js`: card Stats ở sidebar như maxroll (hover hiện nguồn); section Calculations dưới card Equipment (toàn bộ phần tính damage của từng skill, bật tắt nguồn); section Damage Modifiers ngay dưới Calculations (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn; chỉ hiện thông số, không hiện damage); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.

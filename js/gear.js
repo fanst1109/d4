@@ -652,6 +652,7 @@
     const d = D();
     const v = P.variant();
     const allocated = new Set(P.skilltree ? P.skilltree.allocatedPowers() : []);
+    Object.keys((P.CLASS[P.build.cls] || {}).grantedSkills || {}).filter((id) => P.calc.granted(v, d, id)).forEach((id) => allocated.add(id));
     const talents = new Set(d.skillTree.talents || []);
     const keys = ['LMB', 'RMB', '1', '2', '3', '4'];
     return h('div.skillbar', v.skills.bar.map((id, i) => {
@@ -659,7 +660,7 @@
       const el = h('div.sk' + (s ? '' : '.empty') + (s && !allocated.has(id) ? '.warn' : ''), {
         style: s ? bg(s.icon) : {},
         onclick: () => P.picker('Chọn skill — ô ' + keys[i],
-          Object.values(d.skills).filter((x) => !x.isPassive && !talents.has(x.id)).map((x) => ({
+          Object.values(d.skills).filter((x) => !x.isPassive && !talents.has(x.id) && P.calc.granted(v, d, x.id) !== false).map((x) => ({
             id: x.id, name: x.name, desc: x.desc, sub: (x.category || '') + (allocated.has(x.id) ? ' · đã học' : ''), icon: x.icon,
           })),
           (it) => { v.skills.bar[i] = it.id; P.changed('skills'); },
