@@ -1494,6 +1494,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     pot3.foot[0] === '—' && Math.abs(parseFloat(pot3.foot[1].slice(1)) - pot3.pot) < 0.006, JSON.stringify(pot3));
   check('Glyph Tracker: Poisoning kéo dài 40% → ×1.40, Bane → ×1.20, chỉ DoT hệ Poison', JSON.stringify([pot3.tracker, pot3.bane]) === '[[[0.4,"type:Poison&dot"]],[[0.2,"type:Poison&dot"]]]' && pot3.inCalc.join() === '1,1', JSON.stringify([pot3.tracker, pot3.bane, pot3.inCalc]));
 
+  // ---- Rank skill quá 50 vẫn tăng (Table 34 của game: rank 50 = 6.4, 51 = 6.5, 80 = 9.7) ----
+  const rk50 = await page.evaluate(() => { const s = P.data().skills.Rogue_PoisonImbue; return [1, 50, 51, 80].map((r) => +P.plain(P.calc.rankText(s.desc, s.rk, r)).match(/apply ([\d.]+)% of/)[1]); });
+  check('Rank skill trên 50: Poison Imbuement 640% (rank 50) → 650% (51) → 970% (80)', rk50.join() === '100,640,650,970', rk50.join());
+
   // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
   const torch = await page.evaluate(() => {
     const d = P.data(), v = P.variant(), saved = JSON.stringify([v.talisman, v.skills, v.calc]);

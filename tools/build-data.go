@@ -1856,7 +1856,7 @@ type Mod struct {
 // (chỉ ghi số có đổi theo rank). JS thay số thứ i bằng giá trị ở rank hiện tại (như tooltip maxroll).
 type RankVals map[string][]float64
 
-const rankValsMax = 50
+const rankValsMax = 80
 
 var reTag = regexp.MustCompile(`<[^>]*>`)
 var reNum = regexp.MustCompile(`\d+(?:\.\d+)?`)

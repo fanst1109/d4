@@ -196,8 +196,8 @@ Slot ID chuẩn dùng trong UI và build:
 - File: `data/<gameVersion>/<class>.js` + `data/<gameVersion>/version.json` (`{ id, season, generatedAt, classes }`).
   `data/versions.js`: `window.D4VERSIONS = { default, list: [version.json…] }` (mới nhất đứng đầu). `js/loader.js` đọc file này.
 - `meta.season: number` (**thêm**): số season (bảng `seasonOf` trong build-data hoặc `-season N`).
-- `skills[id].rk`, `skills[id].mods[].rk` (**thêm**): `{ "<i>": number[50] }`, số thứ i trong phần text của `desc`
-  (bỏ thẻ HTML) → giá trị ở rank 1..50. Chỉ ghi số có đổi theo rank. JS: `P.calc.rankText(desc, rk, rank)`.
+- `skills[id].rk`, `skills[id].mods[].rk` (**thêm**): `{ "<i>": number[80] }`, số thứ i trong phần text của `desc`
+  (bỏ thẻ HTML) → giá trị ở rank 1..80. Chỉ ghi số có đổi theo rank. JS: `P.calc.rankText(desc, rk, rank)`.
 - `affixes[id].gscale` (**thêm**, nay cả affix / temper / transfig): công thức có `GetTotalAffixBonus()` →
   `Round(gốc × (1 + Greater + Quality% + Masterwork))` rồi mới × hệ số slot (vd +Skill trên Amulet Q25: Round(2 × 1.25) = 3).
 

@@ -796,7 +796,7 @@
     return skillDamageTokens(s.desc).length > 0 || RATIO.test(P.plain(s.desc)) || /^nâng cấp/.test(skillInfo(v, data, { skill: id }).pctFrom);
   }
 
-  // Số trong mô tả skill / mod theo rank (data rk: số thứ i trong text → giá trị ở rank 1..50), như tooltip maxroll
+  // Số trong mô tả skill / mod theo rank (data rk: số thứ i trong text → giá trị ở rank 1..80), như tooltip maxroll
   function rankText(html, rk, rank) {
     if (!rk || !rank || rank <= 1) return html;
     let i = -1;
