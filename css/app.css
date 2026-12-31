@@ -788,7 +788,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .gtip.sktip { font-size: 16px; margin-top: 2.6em; }
 .sktip .sk-frame { font-size: 5em; position: absolute; width: 1em; height: 1em; left: 50%; margin-left: -.5em; top: -.54em; z-index: 1;
   background: url(../assets/ui/skill-frames.webp) 0 0 / 6em 2em; }
-.sktip .sk-frame .sk-ic { position: absolute; inset: .22em; background-size: 100%; }
+.sktip .sk-frame .sk-ic { position: absolute; inset: .22em; width: auto; height: auto; border: 0; background-color: transparent; background-size: 100%; }
 .sktip .sk-frame.passive { background-position: -2em 0; }
 .sktip .sk-frame.passive .sk-ic { inset: .19em; }
 .sktip .sk-frame.upgrade { background-position: -1em 0; }

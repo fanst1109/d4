@@ -3957,6 +3957,7 @@ type VersionInfo struct {
 	Season      int      `json:"season,omitempty"`
 	GeneratedAt string   `json:"generatedAt"`
 	Classes     []string `json:"classes"`
+	Mercenaries bool     `json:"mercenaries,omitempty"` // có mercenaries.js (tools/build-mercs.go)
 }
 
 // writeVersionInfo: ghi <dir>/version.json, danh sách class = các file <class>.js có trong thư mục
@@ -3964,6 +3965,10 @@ func writeVersionInfo(dir string, m Meta) {
 	vi := VersionInfo{ID: m.GameVersion, Season: m.Season, GeneratedAt: m.GeneratedAt}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.js"))
 	for _, f := range files {
+		if filepath.Base(f) == "mercenaries.js" {
+			vi.Mercenaries = true
+			continue
+		}
 		vi.Classes = append(vi.Classes, strings.TrimSuffix(filepath.Base(f), ".js"))
 	}
 	sort.Strings(vi.Classes)

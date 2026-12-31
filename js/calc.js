@@ -968,7 +968,7 @@
   }
   let gearMemo = { key: null, data: null, val: null };
   function buildSources(v, data, cls, main, setSt) {
-    const key = cls + JSON.stringify([v.gear, v.talisman, v.paragon, v.extras]);
+    const key = cls + JSON.stringify([v.gear, v.talisman, v.paragon, v.mercenary, v.extras]);
     if (gearMemo.key !== key || gearMemo.data !== data) gearMemo = { key, data, val: gearSources(v, data, cls, main, setSt) };
     return gearMemo.val;
   }
@@ -1119,7 +1119,14 @@
       });
     }
 
-    // nhập tay (charm, buff, merc…)
+    // buff của Mercenary cho nhân vật (js/mercenary.js)
+    if (P.merc && P.merc.has()) {
+      const mc = P.merc.sources(v);
+      mc.src.forEach(add);
+      mc.raw.forEach((r) => rawAdd(r.src, r.label, r.text));
+    }
+
+    // nhập tay (charm, buff…)
     (v.extras || []).forEach((e, i) => { if (e.bucket && +e.value) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || 'Nhập tay', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1) }); });
     return { src, raw, rankBonus };
   }
@@ -1209,6 +1216,7 @@
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
       if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && sk.s.category !== 'Basic'));
+      if (c === 'hit') return !ctx.dot; // chỉ đòn đánh, không áp lên Overtime
       if (c === 'other') return false;
       return !!ctx[c];
     };

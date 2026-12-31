@@ -27,8 +27,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Trang load, có data', await page.evaluate(() => !!P.data()), await page.evaluate(() => P.data() && P.data().meta.gameVersion));
   const secTabs = await page.locator('.sec-tab').allTextContents();
   const secs = await page.locator('.sec-title').allTextContents();
-  check('Tab Equipment | Skills | Paragon cùng hàng, Stats ở sidebar, section riêng là Calculations rồi Damage Modifiers, không còn Variant',
-    secTabs.join(',') === 'Equipment,Skills,Paragon' && secs.join(',') === 'Calculations,Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
+  check('Tab Equipment | Skills | Paragon | Mercenary cùng hàng, Stats ở sidebar, section riêng là Calculations rồi Damage Modifiers, không còn Variant',
+    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary' && secs.join(',') === 'Calculations,Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
   const myth = await page.evaluate(() => { const u = Object.values(P.data().uniques).find((x) => x.name === 'Crown of Lucion'); return P.plain(u.desc); });
   check('Power unique ở bậc Mythic ×1.3 (Crown of Lucion 9.8%[x] như maxroll)', /9\.8%\[x\]/.test(myth), myth.slice(0, 90));
   const thorns = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && /Thorns/.test(a.text)).map((a) => P.plain(a.text)));
@@ -1275,14 +1275,57 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const sv = await page.evaluate(() => {
     const cur = () => ['.side-col .side-scroll', '.side-col .st-list'].map((q) => { const el = document.querySelector(q); return el ? Math.round(el.scrollTop) : 0; });
     const ls = JSON.stringify({ ...localStorage }), id = P.store.currentId;
-    ['.side-col .side-scroll', '.side-col .st-list'].forEach((q) => { const el = document.querySelector(q); if (el) el.scrollTop = 120; });
+    ['.side-col .side-scroll', '.side-col .st-list'].forEach((q) => { const el = document.querySelector(q); if (el) el.scrollTop = 1e6; }); // cuộn tới cuối: chỗ dễ bị cắt nhất
     const before = cur(), old = document.querySelector('.side-col .st-list');
     [...document.querySelectorAll('.dock button')].find((b) => /Lưu build/.test(b.textContent)).click();
     const r = { before, after: cur(), redrawn: old !== document.querySelector('.side-col .st-list') };
+    P.changed('stats'); r.edit = cur(); // sửa build (vẽ lại Stats) cũng không nhảy
+    P.app.render(); r.all = cur();
     localStorage.clear(); Object.entries(JSON.parse(ls)).forEach(([k, v]) => localStorage.setItem(k, v)); P.store.currentId = id;
     return r;
   });
-  check('Bấm Lưu build: bảng Stats giữ nguyên vị trí cuộn', sv.redrawn && sv.before.some((x) => x > 0) && JSON.stringify(sv.before) === JSON.stringify(sv.after), JSON.stringify(sv));
+  check('Bấm Lưu build / sửa build / vẽ lại: bảng Stats giữ nguyên vị trí cuộn (kể cả ở cuối)', !sv.redrawn && sv.before.some((x) => x > 200) && [sv.after, sv.edit, sv.all].every((x) => JSON.stringify(x) === JSON.stringify(sv.before)), JSON.stringify(sv));
+
+  // ---- Mercenary: widget như maxroll (Hired + cây 4 điểm, Reinforcement + skill + điều kiện gọi), buff vào sát thương nhân vật ----
+  await page.evaluate(() => { window._mercSave = JSON.stringify([P.variant().mercenary, P.variant().skills, P.variant().calc]); P.setTab('merc'); });
+  const mNode = async (re, button = 'left') => {
+    const id = await page.evaluate((r) => P.merc.byId(P.variant().mercenary.id).nodes.find((n) => new RegExp(r + '$').test(n.power || '')).id, re);
+    await page.locator(`.d4t-node[data-node-id="${id}"] .d4t-icon`).click({ button });
+    return page.evaluate(() => P.variant().mercenary.tree.length);
+  };
+  const pickMerc = async (i, name) => { await page.locator('#sec-merc .mercenary_MercenaryButton').nth(i).click(); await page.locator('.merc-pop .mercenary_MercenaryButton', { hasText: name }).click(); };
+  await pickMerc(0, 'Subo');
+  const mSteps = [await mNode('Snipe'), await mNode('Molotov'), await mNode('passiveB1'), await mNode('Snipe'), await mNode('ExplosiveCharge'), await mNode('passiveB5'), await mNode('passiveB6'), await mNode('Molotov', 'right')];
+  await pickMerc(1, 'Raheir');
+  await page.locator('.mercenary_SkillButton').nth(0).click();
+  const mSkills = await page.locator('.mercenary_SkillPicker__name').allTextContents();
+  await page.locator('.mercenary_SkillPicker__skill', { hasText: 'Provoke' }).click();
+  await page.locator('.mercenary_SkillButton').nth(1).click();
+  const mTrig = await page.locator('.mercenary_SkillPicker__name').allTextContents();
+  await page.locator('.mercenary_SkillPicker__skill', { hasText: 'Skill Cast' }).click();
+  await page.locator('#sec-build').screenshot({ path: OUT + '/mercenary.png' });
+  const mUi = await page.evaluate(() => ({ mv: P.variant().mercenary, act: document.querySelectorAll('.mercenary_MercenaryTree .d4t-node.d4t-active[data-node-id]').length, dr: P.calc.run(P.variant()).src.some((s) => s.src === 'Mercenary' && s.bucket === 'dr_sources_list' && s.value === 0.2),
+    share: JSON.stringify(P.merc.normalize(JSON.parse(JSON.stringify(P.variant().mercenary)))) === JSON.stringify(P.variant().mercenary), bad: P.merc.normalize({ id: 'x', tree: [1] }).id }));
+  check('Mercenary: chọn Hired / Reinforcement, cây 4 điểm theo luật maxroll (phải nối tới gốc, mỗi nhóm 1 node, không gỡ node đang có nhánh), skill chi viện + điều kiện gọi',
+    mSteps.join(',') === '0,1,2,3,3,4,4,4' && mUi.act === 4 && mSkills.length === 6 && mTrig.slice(-3).join() === 'Skill Cast,Injured,Control Impaired' && mUi.mv.supportSkills[1] === 'trigger_skill' && mUi.dr && mUi.share && mUi.bad === null,
+    JSON.stringify([mSteps, mSkills, mTrig, mUi]));
+  const mCalc = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = d.skillTree.nodes, id = (re, m) => P.merc.byId(m).nodes.find((n) => new RegExp(re + '$').test(n.power || '')).id;
+    const nd = (p) => T.findIndex((n) => n.power === p && n.kind === 'skill');
+    v.skills.tree = { [nd('Rogue_Flurry')]: 5, [nd('Rogue_PoisonImbue')]: 1 }; v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+    const run = (m, nodes, sup) => { v.mercenary = { id: m, tree: nodes.map((x) => id(x, m)), support: sup ? 'MercenaryClass_BerserkerCrone' : null, supportSkills: [sup || null, null] };
+      const b = P.calc.skillBreakdown(v, 'Rogue_Flurry'), i = P.calc.run(v).inp; return { hit: b.hitFinal, dot: b.dots.find((x) => /^Poison/.test(x.label)).final, crit: i.crit_chance, as: i.as_bucket_2_list.reduce((a, x) => a + x, 0) }; };
+    const S = 'MercenaryClass_ShieldBearer', B = 'MercenaryClass_BountyHunter', C = 'MercenaryClass_CursedChild', V = 'MercenaryClass_BerserkerCrone', o = run(S, []);
+    const k = (r) => [r.hit / o.hit, r.dot / o.dot].map((x) => +x.toFixed(4)).join('/');
+    const r = { subo: k(run(B, ['passiveB1', 'passiveB5'])), taunt: k(run(S, ['PassiveA3', 'PassiveA6'])), insp: k(run(S, ['PassiveB3'])), expose: k(run(V, ['passiveB4'])), crit: +(run(C, ['passiveB2']).crit - o.crit).toFixed(4), as: +(run(S, [], 'Mercenary_BerserkerCrone_Bloodthirst').as - o.as).toFixed(4) };
+    // mọi hiệu ứng đều đọc được số trong mô tả
+    r.fx = Object.entries(P.merc.FX).every(([p, l]) => l.every(([re]) => re.test(P.plain(D4MERCS.skills[p].desc.replace(/<br>/g, ' ')))));
+    [v.mercenary, v.skills, v.calc] = JSON.parse(window._mercSave);
+    P.setTab('gear'); P.changed('all');
+    return r;
+  });
+  check('Mercenary → sát thương (Hit / Poison): Subo ×1.2 / ×1.56, Raheir Taunt + Core ×1.4375 (Poison ×1.15), Inspiration ×1.4375, Varyana Dismembering chỉ đòn đánh ×1.2, Aldkin +15% Crit Chance, chi viện Bloodthirst +10% Attack Speed',
+    mCalc.subo === '1.2/1.56' && /^1\.4375\//.test(mCalc.taunt) && mCalc.insp === '1.4375/1.4375' && mCalc.expose === '1.2/1' && mCalc.crit === 0.15 && mCalc.as === 0.1 && mCalc.fx, JSON.stringify(mCalc));
 
   // ---- Charm: chỉ chọn được rank skill, kháng, Maximum Resource, Total Armor, Movement Speed ----
   const chOpt = await page.evaluate(() => {

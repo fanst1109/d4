@@ -9,11 +9,13 @@
     { id: 'gear', title: 'Equipment', render: (el) => P.renderGear(el) },
     { id: 'skills', title: 'Skills', render: (el) => P.renderSkillTree(el) },
     { id: 'paragon', title: 'Paragon', render: (el) => P.renderParagon(el) },
+    // chỉ có khi version data có mercenary
+    ...(P.merc.has() ? [{ id: 'merc', title: 'Mercenary', render: (el) => P.renderMercenary(el) }] : []),
     // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
     { id: 'calc', title: 'Calculations', render: (el) => P.renderCalc(el) },
     { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
   ];
-  const TABS = ['gear', 'skills', 'paragon'];          // chung 1 card, chọn bằng tab
+  const TABS = ['gear', 'skills', 'paragon', 'merc'].filter((id) => SECTIONS.some((s) => s.id === id));          // chung 1 card, chọn bằng tab
   const TAB_KEY = 'd4planner.tab';
   let tab = (() => { try { return TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : 'gear'; } catch (e) { return 'gear'; } })();
   const visible = (id) => !TABS.includes(id) || id === tab;
@@ -23,6 +25,7 @@
     skills: ['skills', 'gear', 'side', 'calc', 'dmg'],
     paragon: ['paragon', 'side', 'calc', 'dmg'],
     'paragon-select': ['paragon'],
+    mercenary: ['merc', 'side', 'calc', 'dmg'],
     stats: ['side', 'calc', 'dmg'],
   };
   const bodies = {};   // id section → element body
@@ -139,13 +142,19 @@
     const profile = h('div.card.dock',
       h('div.side-head', '◎ Profile', h('span.dock-name', { title: 'Build đang mở' }, P.build.name || '')),
       h('div.side-actions',
-        h('button.btn.primary', { onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); renderAll(); } }, '💾 Lưu build'),
+        h('button.btn.primary', { onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); saved(); } }, '💾 Lưu build'),
         h('button.btn.sm', { onclick: myBuilds }, 'Build của tôi')),
       h('div.side-actions', { style: { paddingTop: 0 } },
-        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); renderAll(); } }, 'Lưu bản mới'),
+        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); saved(); } }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
         h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
     return [h('div.side-scroll', toc, P.sideStats()), profile];
+  }
+
+  // Lưu build không đổi nội dung nào ngoài giờ "Lưu lần cuối" → chỉ vẽ lại hero, phần còn lại (Stats…) đứng yên
+  function saved() {
+    const el = P.$('#app .hero');
+    if (el) el.replaceWith(hero());
   }
 
   // ---------- dialog ----------
@@ -210,7 +219,7 @@
           h('main.main-col', tabCard(), SECTIONS.filter((s) => !TABS.includes(s.id)).map(section)),
           sideEl)));
       window.scrollTo(0, y);
-      fitSide();
+      fitNow(); // đo chiều cao cột phải trước, không thì vị trí cuộn gần cuối bị cắt
       restore();
       if (P.dmgNow) P._lastDmg = P.dmgNow(); // mốc so sánh % sát thương (mở / đổi build)
     } finally {
@@ -228,6 +237,7 @@
       const sec = SECTIONS.find((s) => s.id === id);
       if (sec && bodies[id] && visible(id)) sec.render(bodies[id]);
     });
+    fitNow();
     restore();
   }
 
@@ -252,17 +262,18 @@
   let fitRaf = 0;
   function fitSide() {
     cancelAnimationFrame(fitRaf);
-    fitRaf = requestAnimationFrame(() => {
-      const sc = sideEl && sideEl.querySelector('.side-scroll'), dock = sideEl && sideEl.querySelector('.dock');
-      if (!sc || !dock) return;
-      if (matchMedia('(max-width: 1100px)').matches) { sc.style.maxHeight = ''; return; }
-      const GAP = 12;
-      const r = sideEl.getBoundingClientRect();
-      const top = Math.max(GAP, r.top);
-      // dock dính đáy màn hình, nhưng cuộn tới cuối trang thì bị đáy cột phải đẩy lên → lấy đáy nào cao hơn
-      const dockBottom = Math.min(innerHeight - GAP, r.bottom);
-      sc.style.maxHeight = Math.max(160, dockBottom - dock.offsetHeight - GAP - top) + 'px';
-    });
+    fitRaf = requestAnimationFrame(fitNow);
+  }
+  function fitNow() {
+    const sc = sideEl && sideEl.querySelector('.side-scroll'), dock = sideEl && sideEl.querySelector('.dock');
+    if (!sc || !dock) return;
+    if (matchMedia('(max-width: 1100px)').matches) { sc.style.maxHeight = ''; return; }
+    const GAP = 12;
+    const r = sideEl.getBoundingClientRect();
+    const top = Math.max(GAP, r.top);
+    // dock dính đáy màn hình, nhưng cuộn tới cuối trang thì bị đáy cột phải đẩy lên → lấy đáy nào cao hơn
+    const dockBottom = Math.min(innerHeight - GAP, r.bottom);
+    sc.style.maxHeight = Math.max(160, dockBottom - dock.offsetHeight - GAP - top) + 'px';
   }
   window.addEventListener('scroll', fitSide, { passive: true });
   window.addEventListener('resize', fitSide);

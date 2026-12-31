@@ -1,0 +1,54 @@
+/* mercenary.css — widget Mercenary của maxroll (class mercenary_*, bỏ phần hash; màu --maxroll-color-* của dark theme).
+ * Node .d4t-node-merc-* dùng chung sprite tree-frames.webp với cây skill. */
+.d4t-TreeGraph .d4t-node-merc-root { background-position: 0 -460px; width: 132px; height: 132px; }
+.d4t-TreeGraph .d4t-node-merc-root .d4t-icon { inset: 43px; }
+.d4t-TreeGraph .d4t-node-merc-skill { background-position: 0 -592px; width: 100px; height: 100px; }
+.d4t-TreeGraph .d4t-node-merc-skill.d4t-enabled { background-position-x: -100px; }
+.d4t-TreeGraph .d4t-node-merc-skill.d4t-active { background-position-x: -200px; }
+.d4t-TreeGraph .d4t-node-merc-skill .d4t-icon { inset: 22px; }
+.d4t-TreeGraph .d4t-node-merc-passive { background-position: 0 -692px; width: 72px; height: 72px; }
+.d4t-TreeGraph .d4t-node-merc-passive.d4t-enabled { background-position-x: -72px; }
+.d4t-TreeGraph .d4t-node-merc-passive.d4t-active { background-position-x: -144px; }
+.d4t-TreeGraph .d4t-node-merc-passive .d4t-icon { inset: 16px; }
+.mercenary_MercenaryTree .d4t-TreeGraph .d4t-node.d4t-enabled .d4t-icon { animation-name: mercenary-node-pulse; }
+@keyframes mercenary-node-pulse { 0%, 100% { filter: brightness(100%); } 50% { filter: brightness(40%); } }
+
+.mercenary_MercenaryView { color: #f2f2f2; font-size: 14px; line-height: normal; padding: 12px 0 6px; }
+.mercenary_MercenaryView__treeWrapper { margin: 8px max(16px, 50% - 240px) 0; }
+.mercenary_MercenaryTree { position: relative; height: 0; padding-bottom: 108%; }
+.mercenary_ActiveMercenary { display: flex; flex-direction: row; gap: 12px; justify-content: center; min-width: 256px; }
+.mercenary_ActiveMercenary__block { padding: 3px 0 6px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.mercenary_ActiveMercenary__block.mercenary_group { padding: 3px 6px 6px; background-color: #0a0a0a; }
+.mercenary_ActiveMercenary__content { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.mercenary_ActiveMercenary__skills { display: flex; flex-direction: row; align-items: center; }
+.mercenary_ActiveMercenary__title { color: #95989b; font-size: 12px; line-height: 16px; text-transform: uppercase; text-align: center; }
+.mercenary_MercenaryButton { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 64px; min-height: 64px;
+  padding: 5px 0 3px; border: 1px solid #2b2c2c; border-radius: 6px; background-color: #1c1c1c; cursor: pointer; transition: border-color .15s; }
+.mercenary_MercenaryButton__icon { display: flex; background-color: #0a0a0a; border: 1px solid #2b2c2c; border-radius: 4px; align-items: center; justify-content: center;
+  font-size: 30px; width: 1em; height: 1em; box-sizing: content-box; background-size: auto 1em; color: #5c5c5c; line-height: 1; }
+.mercenary_MercenaryButton__icon:not(.mercenary_empty) { background-image: url(../assets/ui/mercs.webp); }
+.mercenary_MercenaryButton__icon.mercenary_icon_0 { background-position: 0 0; }
+.mercenary_MercenaryButton__icon.mercenary_icon_1 { background-position: -1em 0; }
+.mercenary_MercenaryButton__icon.mercenary_icon_2 { background-position: -2em 0; }
+.mercenary_MercenaryButton__icon.mercenary_icon_3 { background-position: -3em 0; }
+.mercenary_MercenaryButton__name { color: #dadada; font-size: 14px; line-height: 18px; white-space: nowrap; }
+.mercenary_MercenaryButton.mercenary_disabled { cursor: default; }
+.mercenary_MercenaryButton.mercenary_disabled .mercenary_MercenaryButton__icon { filter: grayscale(95%) brightness(50%); }
+.mercenary_MercenaryButton.mercenary_disabled .mercenary_MercenaryButton__name { color: #95989b; }
+.mercenary_SkillButton { position: relative; font-size: 48px; width: 1em; height: 1em; background-image: url(../assets/ui/merc-support.webp); background-size: 2em 2em; background-position-x: -1em; cursor: pointer; }
+.mercenary_SkillButton.mercenary_empty { background-position-x: 0; }
+.mercenary_SkillButton.mercenary_secondary { background-position-y: -1em; }
+.mercenary_SkillButton__icon { position: absolute; inset: .23em; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.mercenary_SkillButton.mercenary_secondary .mercenary_SkillButton__icon { inset: .26em; }
+.merc-pop { position: absolute; z-index: 60; }
+.mercenary_MercenaryPicker, .mercenary_SkillPicker { margin-top: 8px; padding: 8px; border: 1px solid #2b2c2c; border-radius: 8px; background-color: #121212; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.mercenary_MercenaryPicker { display: flex; flex-direction: row; gap: 6px; }
+.mercenary_MercenaryPicker .mercenary_MercenaryButton:hover:not(.mercenary_disabled) { border-color: #057af0; }
+.mercenary_MercenaryPicker .mercenary_MercenaryButton:hover:not(.mercenary_disabled) .mercenary_MercenaryButton__name { color: #fff; }
+.mercenary_SkillPicker { display: flex; flex-direction: column; gap: 2px; min-width: 200px; }
+.mercenary_SkillPicker__skill { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; border-radius: 6px; cursor: pointer; }
+.mercenary_SkillPicker__skill:hover { background-color: #1c1c1c; }
+.mercenary_SkillPicker__icon { flex-shrink: 0; width: 32px; height: 32px; background-size: contain; background-position: center; background-repeat: no-repeat; }
+.mercenary_SkillPicker__name { font-size: 14px; font-weight: 600; color: #dadada; }
+.mercenary_SkillPicker__skill:hover .mercenary_SkillPicker__name { color: #fff; }
+.sktip .c-warning { color: #bf6b31; margin: .5em 0 0; }

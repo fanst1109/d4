@@ -62,6 +62,8 @@
       paragon: { boards: [] },
       // Talisman: seal ở giữa (quyết định số ô charm) + 6 ô charm. Dòng random: { id, greater }
       talisman: { seal: null, charms: [null, null, null, null, null, null] },
+      // Mercenary (js/mercenary.js): Hired + cây 4 điểm, Reinforcement + [skill chi viện, điều kiện gọi]
+      mercenary: { id: null, tree: [], support: null, supportSkills: [null, null] },
       extras: [],   // nhập tay: { id, label, bucket, value }
       calc: {},     // điều kiện tính damage (P.calc.defaultCtx)
     };
@@ -105,6 +107,7 @@
         if (ng.gems) ng.gems = ng.gems.map((id) => (/^S15_Rune_/.test(id || '') ? null : id)); // rune Season 15 đã bỏ
         nv.gear[slot] = ng;
       }
+      if (P.merc) nv.mercenary = P.merc.normalize(nv.mercenary);
       nv.extras = (nv.extras || []).filter((e) => !e.stat || e.bucket); // bản cũ: stat mẫu → bỏ
       // chỉ giữ lựa chọn còn chỉnh được trên UI; bỏ điều kiện của dialog Effects cũ (vuln, overpower, Torment…) → dùng mặc định
       const oc = nv.calc || {};

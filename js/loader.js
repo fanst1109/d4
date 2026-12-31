@@ -15,5 +15,5 @@
   window.D4DATA_KEY = KEY;
   const info = V.list.find((x) => x.id === ver);
   const bust = ((document.currentScript && document.currentScript.src.match(/\?v=[^&#]+/)) || [''])[0];
-  (info ? info.classes : []).forEach((c) => document.write('<script src="data/' + ver + '/' + c + '.js' + bust + '"><\/script>'));
+  (info ? info.classes.concat(info.mercenaries ? ['mercenaries'] : []) : []).forEach((c) => document.write('<script src="data/' + ver + '/' + c + '.js' + bust + '"><\/script>'));
 })();

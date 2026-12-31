@@ -63,6 +63,7 @@ var uiFiles = map[string]string{
 	"skill-frames.webp":      "skill-frames.a03cbd39.webp",
 	"popup-bg.webp":          "popup-bg.ffeec3da.webp",
 	"class-icons-32.webp":    "class32.89eb1642.webp",
+	"merc-support.webp":      "support.ccb7a02a.webp", // ô skill Reinforcement (Mercenary)
 }
 
 var fontFiles = map[string]string{
@@ -81,6 +82,7 @@ var cssEmbeds = map[string]string{
 	"slot-empty.webp":   `.equipment_Slot__empty__`,
 	"slot-active.webp":  `.equipment_active__`,
 	"paragon-edge.webp": `.d4t-ParagonBoard .d4t-edge{`,
+	"mercs.webp":        `:not(.mercenary_empty__`, // chân dung 4 mercenary
 }
 
 var client = &http.Client{Timeout: 90 * time.Second}

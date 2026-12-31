@@ -10,7 +10,7 @@
 //  1. Tải file data của maxroll (.cache/maxroll-data.min.json) nếu chưa có.
 //     File này chỉ dùng để bổ sung hash icon cho unique mà datamine thiếu
 //     (tools/build-data.go tự đọc nếu file tồn tại → chạy lại build-data sau bước này).
-//  2. Đọc data/<class>.js, gom mọi hash icon (skill, aspect, unique, node paragon, glyph).
+//  2. Đọc data/<class>.js (và mercenaries.js nếu có), gom mọi hash icon (skill, aspect, unique, node paragon, glyph).
 //  3. Tải <hash>.webp còn thiếu từ CDN vào assets/icons/ (đã có thì bỏ qua).
 //  4. Ghi assets/icons/manifest.js = danh sách hash đang có, để UI chỉ tải icon có thật.
 //
@@ -119,6 +119,15 @@ func main() {
 	}
 	want := map[uint32]bool{}
 	collect(data, want)
+	// mercenary (tools/build-mercs.go), dùng chung cho mọi class
+	if raw, err := os.ReadFile(filepath.Join("data", *ver, "mercenaries.js")); err == nil {
+		var mercs any
+		t := string(raw)
+		if err := json.Unmarshal([]byte(strings.TrimRight(strings.TrimSpace(t[strings.Index(t, "={")+1:]), ";")), &mercs); err != nil {
+			die("parse mercenaries.js lỗi: " + err.Error())
+		}
+		collect(mercs, want)
+	}
 
 	// 3. tải icon còn thiếu
 	os.MkdirAll(iconDir, 0o755)

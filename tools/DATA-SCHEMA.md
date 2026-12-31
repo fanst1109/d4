@@ -213,3 +213,17 @@ Slot ID chuẩn dùng trong UI và build:
   DR = scalar × (1 − 1 / (1 + giá trị / damping)). JS: `P.calc.armorDR`, `P.calc.resDR` (FORMULA §5).
 - Build: gear có thêm `aspect2` = ô aspect thêm của Amulet (season ≥ 13, như maxroll `mP`: Legendary Amulet 2 aspect,
   Unique Amulet 1). JS: `P.calc.extraAspectSlot(slot, data)`, `P.calc.aspectIds(slot, g, data)`.
+
+## `data/<version>/mercenaries.js`
+
+Sinh bởi `go run tools/build-mercs.go` từ data maxroll (`data.min.json` + `data.enus.json`), dùng chung mọi class. `version.json` /
+`versions.js` có `"mercenaries": true` thì `js/loader.js` mới nạp; version không có file → không có tab Mercenary.
+
+`window.D4MERCS = { version, list, skills, triggers }`
+
+- `list[]`: `{ id, name, portrait, root, skills: [6 skill], nodes, conns }`. `portrait` = vị trí trong `assets/ui/mercs.webp`, `root` = perk gốc.
+  - `nodes[]`: `{ id, x, y, root?, power?, group?, passive? }`. `root` 1 = gốc, 2 = điểm nối; cùng `group` chỉ chọn 1.
+  - `conns[]`: `[node1, node2, [x, y]?]` (chỉ số trong `nodes`; phần tử 3 = góc bẻ).
+- `skills{}`: `{ name, icon, desc, tag?, cooldown? }`. `[N%]` trong `desc` = % sát thương vũ khí (DoT: tổng cả thời gian).
+- `triggers[]`: điều kiện gọi Reinforcement `{ id, name, text, icon }`.
+- Build: `variant.mercenary = { id, tree: [node id], support, supportSkills: [skill, trigger] }` (cùng dạng maxroll).

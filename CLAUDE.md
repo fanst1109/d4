@@ -34,11 +34,12 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
 - Data theo version: `go run tools/build-data.go` ghi `data/<gameVersion>/rogue.js` + `version.json` và sinh lại `data/versions.js` (bản mới nhất là mặc định). Season mới: thêm dòng `seasonOf` trong build-data (hoặc `-season N`). Build lưu `dataVersion`; mở build của version khác thì tự nạp đúng data. Code không kiểm tra số season: cơ chế theo mùa (Horadric, Talisman…) bật theo việc data có hay không.
 - `js/`:
   - `state.js`: build trong localStorage và link share.
-  - `app.js`: layout, các tab Equipment / Skills / Paragon, mục Stats.
+  - `app.js`: layout, các tab Equipment / Skills / Paragon / Mercenary, mục Stats.
   - `gear.js`: paperdoll, khối Runes, dialog item, tooltip.
   - `talisman.js`: seal + charm.
   - `skilltree.js`: cây skill theo DOM của maxroll (`.d4t-TreeGraph`).
   - `paragon.js`: board, glyph, gắn / xoay board.
+  - `mercenary.js`: Mercenary như maxroll (Hired + cây 4 điểm, Reinforcement + skill + điều kiện gọi); bảng `FX` = buff cho nhân vật vào `calc.js`. Data: `go run tools/build-mercs.go` (từ data maxroll) rồi `fetch-icons.go`.
   - `classes/<class>.js`: phần riêng từng class (base stat, main stat, resource, tag, slot, chọn vũ khí, Imbuement). Cách thêm class: `js/classes/README.md`. Không viết cơ chế riêng của 1 class vào `calc.js`.
   - `calc.js`: công thức chung theo FORMULA.md.
   - `stats.js`: card Stats ở sidebar như maxroll (hover hiện nguồn); section Calculations dưới card Equipment (toàn bộ phần tính damage của từng skill, bật tắt nguồn); section Damage Modifiers ngay dưới Calculations (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn; chỉ hiện thông số, không hiện damage); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.

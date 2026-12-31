@@ -12,7 +12,7 @@
   const num = (x, d = 0) => (Number.isFinite(x) ? (NF[d] = NF[d] || new Intl.NumberFormat('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })).format(x) : '∞');
   const pct = (x, d = 1) => num(x * 100, d) + '%';
   const esc = (s) => P.esc(String(s));
-  const COND_LABEL = { crit: 'khi Crit', vuln: 'Vulnerable', dot: 'DoT', close: 'Close', distant: 'Distant', cc: 'Crowd Controlled', elite: 'Elite', healthy: 'Healthy', injured: 'Injured', other: 'chưa đủ điều kiện' };
+  const COND_LABEL = { crit: 'khi Crit', vuln: 'Vulnerable', dot: 'DoT', close: 'Close', distant: 'Distant', cc: 'Crowd Controlled', elite: 'Elite', healthy: 'Healthy', injured: 'Injured', hit: 'đòn đánh', other: 'chưa đủ điều kiện' };
   const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^bar:/.test(x) ? 'bar có ' + x.slice(4).replace(/,/g, '/') : /^not:/.test(x) ? 'trừ ' + x.slice(4).replace(/,/g, '/') : /^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || x)).join(' · '));
   const SRC_COLOR = { Base: 'lightgray', Level: 'lightgray', Paragon: 'resource', Glyph: 'resource', Talisman: 'set', Horadric: 'set', 'Skill tree': 'resource', 'Nhập tay': 'lightgray' };
   const srcCls = (s) => 'd4-color-' + (SRC_COLOR[s] || 'blue');
@@ -277,7 +277,7 @@
     return out;
   }
   // Thứ tự bảng Multiplicative (user chọn): season item → transfig → trang bị Mythic → aspect → charm, seal → node Legendary → glyph → còn lại
-  const IND_ORDER = ['Horadric', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune'];
+  const IND_ORDER = ['Horadric', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune', 'Mercenary'];
   const indRank = (x) => {
     const i = IND_ORDER.indexOf(x.src);
     return (i < 0 ? IND_ORDER.length : i) + (/^tal:seal/.test(x.key) ? 0.2 : /^tal:set/.test(x.key) ? 0.1 : 0);
