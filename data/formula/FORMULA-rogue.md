@@ -22,10 +22,10 @@
 - Potency của vụ nổ riêng (Aspect of Unstable Imbuements, Cowl of the Nameless) không tính vào imbue_potency.
 - Imbuement áp lên skill khi skill Imbueable (Basic Skill cũng được nếu có Etna's Lost Dagger "Basic Skills are now Imbueable") và:
   Imbuement đó trên bar, hoặc Spellbound Steel 2 món (Shadow Imbued mặc định), hoặc Spellbound Steel 5 món (áp MỌI Imbuement,
-  mọi Upgrade của Imbuement miễn phí). Điều kiện "While Inner Sight is active" luôn tính đủ.
+  mọi NHÁNH PHỤ của Imbuement miễn phí; 3 Upgrade chính vẫn phải tự chọn). Điều kiện "While Inner Sight is active" luôn tính đủ.
   Khi skill đang Imbued: damage type = hệ của Imbuement; điều kiện "Imbued Skills" bật tự động.
 - Upgrade tính vào potency: Toxic Touch "40%[x] increased Potency" và "5%[x] mỗi lần, up to 50%[x]" (luôn tính 50%[x])
-  → Poison Imbuement + Spellbound 5 món: potency = 3 × 1.4 × 1.5 = 6.3.
+  → Poison Imbuement + Spellbound 5 món + đã chọn Toxic Touch: potency = 3 × 1.4 × 1.5 = 6.3 (không chọn: 3).
 - Dòng 2 vế "Potency … by 78%[x] and Non-Physical damage by 78%[x]" (Etna): vế 1 vào imbue_potency, vế 2 là [x] riêng cho damage Non-Physical.
 - Set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x], Spellbound Steel 2 món) → [x] nhân riêng (rổ Set Charm),
   chỉ cho đòn của skill đang Imbued (vd Flurry).
@@ -33,6 +33,8 @@
   không phải của skill: KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
 - Poison Imbuement là Damage Over Time (nhận mọi dòng Damage Over Time). Vụ nổ infection của Shadow Imbuement là sát thương TRỰC TIẾP,
   không phải Overtime: KHÔNG nhận dòng Damage Over Time (cả [+] lẫn [x]). Vụ nổ này Crit được (Poisoning thì không).
+- Có Poison Imbuement cùng lúc (vd Spellbound 5 món): KHÔNG tính vụ nổ infection của Shadow (chỉ nổ khi infection hết hạn, khoảng 0.01% tổng).
+  Chỉ dùng Shadow Imbuement thì vẫn tính.
 - Endemic (Upgrade của Shadow Imbuement): quái bị infection nhận 40% damage (theo rank) mỗi giây tới khi infection hết (6 giây)
   → 40% × 6 × potency, là Damage Over Time hệ Shadow (nhận mọi dòng Damage Over Time và Shadow, không Crit).
 ```
@@ -62,3 +64,10 @@
   "Non-Physical damage 15.4%[x]" → nhân riêng trong glyph_mult_list; "+N% bonus to all Rare nodes" → khuếch đại node Rare trong bán kính.
 - Các dòng Additional Bonus ở trên chỉ có tác dụng khi đủ stat yêu cầu trong bán kính glyph.
 ```
+
+## R5. Attack Speed
+
+- **Fist of the Iron Rose:** Marksman +15% và Cutthroat +15%, tính đủ cả hai = **+30% Attack Speed, nhóm 1** (`as_bucket_1_list`).
+- **Ferocity:** mỗi stack **+5% Attack Speed, nhóm 1**, tối đa 4 stack (+20%); aspect "Maximum Ferocity stacks are increased by 6" → 10 stack (+50%). Tự bật khi build có nguồn cho Ferocity, luôn tính max stack.
+- **Cast Speed (nhóm 2):** nhánh Cast Speed của Flurry / Barrage +20%, Invigorating Strike tối đa +20%, Rain of Arrows / Breakneck Quiver +50% (chỉ cho chính skill đó); Way of the Blurring Blade 5 món +40%; glyph sau khi dùng Shade Skill +20%.
+- **Legacy of the Sightless 3 món:** mọi nhánh phụ của Concealment miễn phí → có Ferocity khi Concealment trên bar. Spellbound Steel 5 món: nhánh phụ Shadow Imbuement cũng cho Ferocity.

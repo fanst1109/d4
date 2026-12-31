@@ -533,10 +533,24 @@
         line('cb', 'Base', num(rc.base, 1)),
         line('ci', 'Resource Cost Increase', '+' + pct(rc.inc), srcLines(res, 'resource_cost_inc')),
         line('cr', 'Resource Cost Reduction', '-' + pct(rc.red), srcLines(res, 'resource_cost_red'))], { cls: 'd4-color-resource' }) : null;
+      const bp = cl ? null : P.calc.breakpoint(v, id, res);
+      const gray = (t) => ` <span class="d4-color-lightgray">${t}</span>`;
+      const perSec = (n) => num(60 / n, 2) + ' lần / giây';
+      // nhóm đã đầy 100% thì cộng thêm vô ích → ghi đúng loại còn tác dụng
+      const bpNeed = !bp || bp.b1 < 1 ? 'Attack Speed' : bp.b2 < 1 ? 'Cast Speed (Attack Speed đã đầy 100%)' : '(cả 2 nhóm đã đầy)';
+      const bpLine = !bp ? null : bp.channel ? line('bp', 'Attack Speed Breakpoint', 'không có' + gray('(skill giữ để tung)'))
+        : line('bp', 'Attack Speed Breakpoint', `${bp.cur.frames} khung hình` + gray(`· ${perSec(bp.cur.frames)}${bp.cur.est ? ' · ước tính' : ''} · `
+          + (bp.next ? `thêm +${num(bp.next.need - bp.as, 1)}% ${bpNeed} để lên ${bp.next.frames} khung (nhanh hơn ${pct(bp.cur.frames / bp.next.frames - 1)})` : 'đã ở mốc cao nhất')), [
+          line('bpa', 'Attack Speed', num(bp.as, 1) + '%' + gray(`· Weapon Speed ${num(bp.aps, 2)}`), [
+            line('bp1', 'Nhóm 1 · Attack Speed', pct(Math.min(bp.b1, 1)) + gray('/ tối đa 100%'), srcLines(res, 'as_bucket_1_list')),
+            line('bp2', 'Nhóm 2 · Cast Speed', pct(Math.min(bp.b2, 1)) + gray('/ tối đa 100%'), srcLines(res, 'as_bucket_2_list'))]),
+          line('bpt', 'Các mốc', `${bp.i + 1} / ${bp.rows.length}` + gray('· nguồn: bảng đo của maxroll, "ước tính" = tính từ animation'), bp.rows.map((r, i) =>
+            line('bpr' + r.frames, `${r.frames} khung`, `${num(r.need, 1)}%` + gray(`· ${perSec(r.frames)}${r.est ? ' · ước tính' : ''}${i === bp.i ? ' · đang ở đây' : ''}`), null, { cls: i === bp.i ? 'd4-color-green' : '' })))]);
       return h('div.calc-content',
         params,
         h('div.sk-tree',
           costLine,
+          bpLine,
           line('dmg', 'Hit', num(b.hitFinal), hitKids, { cls: 'd4-color-green' }),
           dotLines,
           line('tot', 'Sát thương cuối', num(b.total) + ` <span class="d4-color-lightgray">(${['Hit', ...new Set(b.dots.map(kindOf))].join(' + ')}, không Crit)</span>`, null, { cls: 'd4-color-green' }),

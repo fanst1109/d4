@@ -10,6 +10,7 @@
 | `tags` | Tag skill riêng của class |
 | `slots` | Bố cục trang bị (cột trái / phải) |
 | `pickWeapons(sk, ws)` | Vũ khí nào tính damage cho skill. Không có thì dùng mọi vũ khí |
+| `breakpoints` | Mốc Attack Speed từng skill: `base` (khung hình gốc) + `table` (bảng đo của maxroll, nếu có) |
 | `imbue` | Chỉ Rogue: skill Imbuement áp lên skill chính |
 
 ## Thêm class

@@ -31,9 +31,9 @@
     NPC_Mercenary_ShieldBearer_Provoke: [[/up to ([\d.]+)%/, 'dr_sources_list', null, '% Damage Reduction']],
     // Varyana
     Mercenary_BerserkerCrone_MassacrePassive2: [[/100 Stacks\s*:\s*([\d.]+)%/, null, null, '% Movement Speed']], // perk gốc, 100 stack
-    NPC_Mercenary_BerserkerCrone_passiveA1: [[/up to ([\d.]+)%\[\+\]/, 'as_bucket_2_list', null, '% Attack Speed']],
-    NPC_Mercenary_BerserkerCrone_passiveA4: [[/Attack Speed by ([\d.]+)%/, 'as_bucket_2_list', null, '% Attack Speed']],
-    Mercenary_BerserkerCrone_Bloodthirst: [[/grants ([\d.]+)%\[\+\] Attack Speed to you/, 'as_bucket_2_list', null, '% Attack Speed']],
+    NPC_Mercenary_BerserkerCrone_passiveA1: [[/up to ([\d.]+)%\[\+\]/, 'as_bucket_1_list', null, '% Attack Speed']],
+    NPC_Mercenary_BerserkerCrone_passiveA4: [[/Attack Speed by ([\d.]+)%/, 'as_bucket_1_list', null, '% Attack Speed']],
+    Mercenary_BerserkerCrone_Bloodthirst: [[/grants ([\d.]+)%\[\+\] Attack Speed to you/, 'as_bucket_1_list', null, '% Attack Speed']],
     NPC_Mercenary_BerserkerCrone_passiveB3: [[X, M]],
     NPC_Mercenary_BerserkerCrone_passiveB4: [[X, M, 'hit']], // "your next hit"
     // Aldkin

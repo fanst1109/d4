@@ -54,8 +54,8 @@ Misc (Merc/Ultimate/Buff)   — misc_mult_list         — %    — nhân từng
 
 # Cơ chế phụ trợ & Phòng thủ
 Critical Strike Chance      — crit_chance            — %    — cộng (cap 100%)
-Attack Speed Bucket 1 (Gear)— as_bucket_1_list       — %    — cộng (cap 100%)
-Attack Speed Bucket 2 (Buff)— as_bucket_2_list       — %    — cộng (cap 100%)
+Attack Speed (Bucket 1)     — as_bucket_1_list       — %    — cộng (cap 100%)
+Cast Speed (Bucket 2)       — as_bucket_2_list       — %    — cộng (cap 100%)
 Lucky Hit Chance Bonus      — lucky_hit_bonus        — %    — cộng
 Armor                       — total_armor            — flat — cộng, rồi × (1 + % Total Armor) (§5)
 Total Armor %               — armor_pct              — %    — cộng (paragon "+1.5% Total Armor", charm…)
@@ -191,8 +191,8 @@ overpower_mult_factor = prod(1 + (overpower_stacks * y_i))
 
 ```text
 # Diablo 4 chia Attack Speed thành 2 rổ (Bucket 1 & Bucket 2), mỗi rổ tối đa +100% (1.0):
-# - Bucket 1 (Gear & Elixir): dòng Attack Speed trên Găng, Nhẫn, Dây chuyền, Vũ khí, Elixir...
-# - Bucket 2 (Skill & Aspect): Accelerating Aspect, Aspect of Moonrise, Asheara's Khanjar, Rapid/Frenzy buffs...
+# - Bucket 1: mọi dòng ghi "Attack Speed" (gear, Elixir, Paragon, Ferocity, Accelerating, Moonrise, Asheara's Khanjar, Fist of the Iron Rose, Mercenary...)
+# - Bucket 2: mọi dòng ghi "Cast Speed" (nhánh Cast Speed của skill, Way of the Blurring Blade 5 món...)
 total_attack_speed_bonus = min(sum(as_bucket_1_list), 1.0) + min(sum(as_bucket_2_list), 1.0)
 
 # Tốc độ đánh thực tế (Hits per second):

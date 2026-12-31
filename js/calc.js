@@ -62,8 +62,8 @@
     main_stat_pct: { label: 'Main Stat %', unit: '%' },
     skill_rank: { label: 'Skill Rank', unit: 'flat' },
     crit_chance: { label: 'Critical Strike Chance', unit: '%' },
-    as_bucket_1_list: { label: 'Attack Speed Bucket 1 (Gear)', unit: '%' },
-    as_bucket_2_list: { label: 'Attack Speed Bucket 2 (Buff)', unit: '%' },
+    as_bucket_1_list: { label: 'Attack Speed (nhóm 1)', unit: '%' },
+    as_bucket_2_list: { label: 'Cast Speed (nhóm 2)', unit: '%' },
     dmg_add_list: { label: 'Additive [+]', unit: '%' },
     overpower_add: { label: '[+] mỗi Overpower stack', unit: '%' },
     overpower_base: { label: 'Overpower [+] (15% × số stack)', unit: '%' }, // chỉ để hiển thị: formula() tự cộng phần gốc này
@@ -98,6 +98,7 @@
   //   "…, stacking up to 6 times." → 6 · "For each stack of Momentum…" + "…stack of Momentum, up to 10" → 10
   // stack tối đa của cơ chế mà mô tả không ghi số (maxroll: Ferocity = power Spiritborn_Plains_Passive, max 4 + MaxStacks)
   const KNOWN_MAX_STACKS = { Ferocity: 4 };
+  const FEROCITY_AS = 0.05; // mỗi stack +5% Attack Speed (datamine Spiritborn_Plains_Passive SF_4)
   function maxStacks(t, i) {
     const a = t.lastIndexOf('. ', i) + 1;
     const e = t.indexOf('. ', i);
@@ -409,6 +410,11 @@
   // Điều kiện của 1 câu mô tả aspect/unique/glyph: tên skill, tag skill, loại damage, trạng thái quái.
   // Nhiều điều kiện nối bằng '&' (phải thỏa tất cả).
   let skillNames = null;
+  // tên skill nhắc trong câu (undefined nếu không có)
+  function ownSkill(sentence) {
+    if (!skillNames) skillNames = Object.values((P.data() || {}).skills || {}).filter((x) => !x.isPassive).map((x) => x.name).sort((a, b) => b.length - a.length);
+    return skillNames.find((n) => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b(?!\\s+Skills)').test(sentence));
+  }
   // focus: các cụm sát con số (sau số đến " and " / ",", trước số từ dấu "," gần nhất) — tag skill tìm ở đây trước,
   // vd "When you Cast a Marksman Basic Skill, … 15%[x] increased damage for your Marksman Skills" → chỉ Marksman
   function condFor(sentence, near, focus) {
@@ -416,8 +422,7 @@
     const non = sentence.match(/\bNon-([A-Z]\w+) and Non-([A-Z]\w+) Skills\b/); // "Non-Basic and Non-Core Skills" (glyph Versatility)
     if (non) return `not:${non[1]},${non[2]}`;
     if (/affected by (your )?Trap Skills/i.test(sentence)) return 'bar:Trap';
-    if (!skillNames) skillNames = Object.values((P.data() || {}).skills || {}).filter((x) => !x.isPassive).map((x) => x.name).sort((a, b) => b.length - a.length);
-    const sk = skillNames.find((n) => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b(?!\\s+Skills)').test(sentence));
+    const sk = ownSkill(sentence);
     if (sk) c.push('skill:' + sk);
     const tagIn = (txt) => TAGS.filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*[Ss]kills?\\b').test(txt) && !(sk && sk === g));
     let tags = [];
@@ -484,7 +489,15 @@
       const after = t.slice(re.lastIndex, sEnd);
       const before = t.slice(sStart, m.index);
       const focus = [after.split(/ and |, /)[0], before.split(/, /).pop()];
-      if (/^\s*(increased |bonus )?Attack Speed/i.test(after) || /Attack Speed( bonus)? (by|of)\s*\+?$/i.test(before)) { outPush({ bucket: 'as_bucket_2_list', value: v, cond: condFor(sentence, '') }); continue; }
+      // "Marksman or Cutthroat Skills each grant a +15% Attack Speed bonus" (Fist of the Iron Rose): đủ cả 2 = +30%, nhóm 1
+      if (/\w+ or \w+ Skills each grants? an?\s*\+?$/i.test(before) && /^\s*Attack Speed/i.test(after)) { outPush({ bucket: 'as_bucket_1_list', value: v * 2, cond: null }); continue; }
+      if (/^\s*(increased |bonus )?Attack Speed/i.test(after) || /Attack Speed( bonus)? (by|of)\s*\+?$/i.test(before)) { outPush({ bucket: 'as_bucket_1_list', value: v, cond: condFor(sentence, '') }); continue; }
+      // Cast Speed → nhóm 2: "Flurry gains +20% increased Cast Speed", "Cast Speed is increased by +50%", "Cast Speed by 5% …, up to 20%" (tính 20%)
+      if (/^\s*(increased )?Cast Speed/i.test(after) || /Cast Speed (is )?(increased )?by\s*\+?$/i.test(before)) {
+        const cap = /Cast Speed/i.test(before) && after.match(/up to ([\d.]+)%/i), own = ownSkill(sentence);
+        outPush({ bucket: 'as_bucket_2_list', value: cap ? parseFloat(cap[1]) / 100 : v, cond: own ? 'skill:' + own : (sentence.match(/after using an? (\w+) Skill/i) || []).slice(1).map((x) => 'bar:' + x)[0] || null });
+        continue;
+      }
       if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: 'other' }); continue; }
       if (/^\s*(increased )?Damage Reduction/i.test(after)) { outPush({ bucket: 'dr_sources_list', value: v, cond: 'other' }); continue; }
       // "Resource Cost is increased by +30%" (Crown of Lucion) — × max stack (§6.4c)
@@ -862,6 +875,38 @@
     const red = Math.min(on.filter((x) => x.bucket === 'resource_cost_red').reduce((a, x) => a + x.value, 0), 1);
     return { type: m[1], base, inc, red, value: Math.max(0, base * (1 + inc) * (1 - red)) };
   }
+  // ---- Mốc Attack Speed (breakpoint): game chạy 60 khung / giây nên 1 lần tung luôn là số khung nguyên ----
+  // Các mốc của 1 Weapon Speed: [{ frames, need (% Attack Speed), est }], chậm → nhanh. Có bảng đo thì dùng bảng;
+  // chỗ chưa đo ước tính = 1 + ceil((base − 1) / đòn mỗi giây) (lệch trung bình 1–2.5% so với bảng đo)
+  function breakpointRows(def, aps) {
+    const MAX = 200, est = [];
+    for (let n = 1 + Math.ceil((def.base - 1) / aps - 1e-9), first = true; n > 1; n--, first = false) {
+      const need = first ? 0 : ((def.base - 1) / (n - 1) / aps - 1) * 100;
+      if (need > MAX) break;
+      est.push({ frames: n, need, est: true });
+    }
+    const key = def.table && Object.keys(def.table).find((k) => Math.abs(k - aps) < 0.01);
+    if (!key) return est;
+    const rows = Object.entries(def.table[key]).map(([n, need]) => ({ frames: +n, need, est: false })).sort((a, b) => b.frames - a.frames);
+    // lỗ hổng "Unknown" trong bảng đo (Penetrating Shot): điền số ước tính nằm giữa 2 mốc đo
+    const fill = est.filter((e) => {
+      const prev = rows.filter((r) => r.frames > e.frames).pop(), next = rows.find((r) => r.frames < e.frames);
+      return !rows.some((r) => r.frames === e.frames) && next && (prev ? e.need > prev.need : rows[0].need > 0) && e.need < next.need;
+    });
+    return [...rows, ...fill].sort((a, b) => b.frames - a.frames);
+  }
+  function breakpoint(v, id, res) {
+    const data = P.data(), sk = data.skills[id], def = (clsDef().breakpoints || {})[id];
+    if (!sk || !def) return null;
+    if (def.channel) return { channel: true };
+    const aps = res.inp.weapon_base_aps;
+    if (!aps) return null;
+    const b1 = sum(res.inp.as_bucket_1_list), b2 = sum(res.inp.as_bucket_2_list);
+    const as = (Math.min(b1, 1) + Math.min(b2, 1)) * 100;
+    const rows = breakpointRows(def, aps);
+    const i = rows.reduce((k, r, j) => (r.need <= as + 1e-6 ? j : k), 0);
+    return { aps, as, b1, b2, rows, i, cur: rows[i], next: rows[i + 1] || null };
+  }
   // "100% of their Base damage as additional Poisoning damage over 6 seconds"
   const RATIO = /([\d.]+)% of (?:its|their) Base damage as (?:additional )?([\w-]+) damage over ([\d.]+) seconds/i;
   // Token "N% damage" trong mô tả skill (đã theo rank): { pct, dot, off, len } — bỏ "% increased / bonus damage";
@@ -934,20 +979,22 @@
       const mod = (s.mods || []).find((x) => x.key === n.mod);
       if (mod) addRatio(BASE_SKILL + ' — ' + mod.name, rankText(mod.desc, mod.rk, rank));
     });
-    // Imbuement trên bar áp lên skill + Upgrade đã học (Spellbound Steel 5 món: mọi Upgrade miễn phí)
+    // Imbuement trên bar áp lên skill + Upgrade chính đã học (set chỉ cho miễn phí nhánh phụ, nhánh phụ không gây damage riêng)
     (r.imbue ? r.imbue.list : []).forEach((x) => {
       const o2 = data.skills[x];
       const rk2 = Math.max(1, rankFor(o2, v, data, r.rankBonus).total);
       addRatio(o2.name, rankText(o2.desc, o2.rk, rk2), o2.name);
       const inf = parseFloat((P.plain(o2.desc).match(/infect enemies for ([\d.]+) seconds/i) || [])[1]) || 0;
       const learned = new Set(tree.nodes.filter((n, i) => n.kind === 'mod' && n.power === x && alloc[i] > 0).map((n) => n.mod));
-      (o2.mods || []).filter((md) => learned.has(md.key) || (r.imbue.freeUp && /^Upgrade/.test(md.key))).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name, inf));
+      (o2.mods || []).filter((md) => learned.has(md.key)).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name, inf));
     });
     // skill khác trên bar áp lên skill này ("your <Tag> Skills … apply …"), trừ Imbuement (đã tính ở trên)
     (v.skills.bar || []).filter((x) => x && x !== s.id && data.skills[x] && !isImbue(x)).forEach((x) => {
       const o2 = data.skills[x], m2 = P.plain(o2.desc).match(/your ([\w-]+) Skills[^.]*?apply/i);
       if (m2 && r.sk.tags.includes(m2[1])) addRatio(o2.name, o2.desc);
     });
+    // có Poison Imbuement → bỏ vụ nổ infection của Shadow: chỉ nổ khi infection hết hạn (không theo từng lần tung) và không đáng kể so với độc
+    if (dots.some((x) => x.imbue === 'Poison')) dots.splice(0, dots.length, ...dots.filter((x) => !x.burst));
     const dotPct = dots.reduce((a, x) => a + x.pct, 0);
     const dotSecs = [...new Set(dots.map((x) => x.sec).filter(Boolean))];
     const base1 = o.weapon_avg_damage * o.main_stat_multiplier / 100; // 1% damage của skill
@@ -1149,6 +1196,47 @@
     (v.extras || []).forEach((e, i) => { if (e.bucket && +e.value) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || 'Nhập tay', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1) }); });
     return { src, raw, rankBonus };
   }
+  // "… gain(s) all Upgrades for free" (Spellbound Steel 5: mọi Imbuement; Legacy of the Sightless 3: Concealment) = mọi NHÁNH PHỤ (Side1..4),
+  // không phải 3 Upgrade chính (loại trừ nhau, phải tự chọn) → Map id skill → tên set
+  function freeSides(data, setSt) {
+    const out = new Map();
+    if (setSt) Object.entries(data.charmSets || {}).forEach(([sid, cs]) => cs.bonuses.forEach((b) => {
+      if ((setSt.count[sid] || 0) < setSt.need(b)) return;
+      const m = P.plain(b.text).match(/(?:Your )?([A-Z][\w ]*?) gains? all Upgrades for free/);
+      if (m) Object.values(data.skills).filter((s) => !s.isPassive && (s.name === m[1] || s.category + 's' === m[1])).forEach((s) => out.set(s.id, `${cs.name} ${setSt.need(b)} món`));
+    }));
+    return out;
+  }
+  // Nguồn cho Ferocity trong build: nhánh của skill trên bar, aspect, unique, dòng seal Grace → { from: [tên], max }
+  function ferocity(v, data, imbOpt, free) {
+    const from = [];
+    let max = KNOWN_MAX_STACKS.Ferocity;
+    const read = (label, html) => {
+      const t = plainBr(html || '');
+      if (/(?:\b(?:grants?|gain)\b[^.]*?\d+ (?:stacks? of )?|Minimum )Ferocity/i.test(t) && !from.includes(label)) from.push(label);
+      const m = t.match(/Maximum Ferocity stacks are increased by (\d+)/i);
+      if (m) max += +m[1];
+    };
+    const bar = v.skills.bar || [], alloc = v.skills.tree || {};
+    ((data.skillTree || {}).nodes || []).forEach((n, i) => {
+      if (n.kind !== 'mod' || !(alloc[i] > 0) || !(bar.includes(n.power) || imbOpt.ids.includes(n.power) || cloneFrom(v, data, n.power))) return;
+      const s = data.skills[n.power], m = s && (s.mods || []).find((x) => x.key === n.mod);
+      if (m) read(s.name + ' — ' + m.name, m.desc);
+    });
+    free.forEach((set, id) => {
+      const s = data.skills[id];
+      if (bar.includes(id) || imbOpt.ids.includes(id)) (s.mods || []).filter((m) => /^Side/.test(m.key)).forEach((m) => read(s.name + ' — ' + m.name, m.desc));
+    });
+    Object.entries(v.gear || {}).forEach(([slot, g]) => {
+      if (!g) return;
+      aspectIds(slot, g, data).forEach(([, id]) => read(data.aspects[id].name, data.aspects[id].desc));
+      const u = g.kind === 'unique' && data.uniques[g.unique];
+      if (u) read(u.name, u.desc);
+    });
+    const tl = v.talisman || {};
+    if ((tl.charms || []).some((c) => c && /Grace/.test(c.id))) ((tl.seal || {}).affixes || []).forEach((a) => { const x = a && data.affixes[a.id]; if (x) read('Seal', x.text); });
+    return { from, max };
+  }
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
@@ -1205,16 +1293,22 @@
       classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
     });
 
-    // Imbuement: Spellbound Steel 5 món → mọi Upgrade của các Imbuement miễn phí (mod chưa học vẫn tính)
+    // Ferocity: +5% Attack Speed mỗi stack (nhóm 1), luôn tính max stack. Build có nguồn cho Ferocity → tự bật; chưa có → vẫn hiện dòng để tick tay
+    const free = freeSides(data, setSt);
+    const fero = ferocity(v, data, imbOpt, free);
+    add({ key: 'ferocity', src: 'Buff', label: `Ferocity (${fero.max} stack${fero.from.length ? ' · ' + fero.from.join(', ') : ' · build chưa có nguồn'})`, text: `Mỗi stack Ferocity +5% Attack Speed, tối đa ${fero.max} stack`,
+      bucket: 'as_bucket_1_list', value: FEROCITY_AS * fero.max, cond: fero.from.length ? null : 'other' });
+
     const imbue = clsDef().imbue ? clsDef().imbue.info(imbOpt, imbActive, sk, src) : null;
-    if (imbue && imbue.freeUp) imbue.used.forEach((id) => {
+    // set cho miễn phí nhánh phụ (vd Spellbound Steel 5 món: mọi Imbuement) → nhánh phụ chưa học vẫn tính
+    free.forEach((from, id) => {
       const s = data.skills[id];
-      if (!s) return;
+      if (isImbue(id) ? !imbue || !imbue.used.includes(id) : !(v.skills.bar || []).includes(id)) return;
       const rk = rankCache[id] || (rankCache[id] = rankFor(s, v, data, rankBonus).total);
-      (s.mods || []).filter((m) => /^Upgrade/.test(m.key)).forEach((m) => {
+      (s.mods || []).filter((m) => /^Side/.test(m.key)).forEach((m) => {
         if (src.some((x) => x.key.startsWith(`mod:${id}:${m.key}:`))) return;
         const html = rankText(m.desc, m.rk, Math.max(1, rk));
-        classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name + ' (Spellbound Steel: miễn phí)', text: plainBr(html), ...c }));
+        classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${id}:${m.key}:${j}`, src: 'Skill tree', label: `${s.name} — ${m.name} (${from}: miễn phí)`, text: plainBr(html), ...c }));
       });
     });
 
@@ -1321,7 +1415,7 @@
     BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

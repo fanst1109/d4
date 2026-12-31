@@ -574,8 +574,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     inputs: [...document.querySelectorAll('#sec-calc .prm-name')].map((x) => x.textContent).filter((t) => /base_skill_pct|skill_rank/.test(t)).length,
     rank: (document.querySelector('#sec-calc .ch-rank') || {}).title,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
-  check('Calculations: cây Energy Cost / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
-    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') &&
+  check('Calculations: cây Energy Cost / Attack Speed Breakpoint / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
+    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Attack Speed Breakpoint' && tree.lines[2] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') &&
     tree.hit === tree.want && tree.inputs === 0 && /^Rank \d+ = \d+ điểm skill tree/.test(tree.rank || '') &&
     tree.rankSrc.length >= 1 && tree.rankSrc.every((x) => x.m && !x.c), JSON.stringify(tree));
   // mở Main Stat → tắt 1 nguồn → damage đổi
@@ -784,7 +784,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return { crown: cp('Crown of Lucion'), sea: cp("Sea Lord's Fine Gloves"), pav: cp("Death's Pavane"), exp: cp('Aspect of the Expectant'), moon: cp('Aspect of the Moonrise'), shown: /9\.8%/.test(P.plain(by('Crown of Lucion').desc)) };
   });
   check('Stack max: Crown 9.75×6 = 58.5%[x] + cost +180% · Sea Lord 7.8×10 · Pavane 39×3 · Expectant 8×10 · Moonrise AS 4×5 (tooltip vẫn hiện 9.8)',
-    stk.crown === 'unique_mult_list:0.585,resource_cost_inc:1.8' && stk.sea === 'unique_mult_list:0.78' && stk.pav === 'unique_mult_list:1.17' && stk.exp === 'unique_mult_list:0.8' && stk.moon === 'as_bucket_2_list:0.2,unique_mult_list:1' && stk.shown, JSON.stringify(stk));
+    stk.crown === 'unique_mult_list:0.585,resource_cost_inc:1.8' && stk.sea === 'unique_mult_list:0.78' && stk.pav === 'unique_mult_list:1.17' && stk.exp === 'unique_mult_list:0.8' && stk.moon === 'as_bucket_1_list:0.2,unique_mult_list:1' && stk.shown, JSON.stringify(stk));
 
   // ---- Tooltip skill: Energy Cost sau tăng / giảm cost + số damage thật sau "N% damage" ----
   await page.evaluate(() => {
@@ -901,7 +901,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const pot = JSON.stringify(P.calc.classifyPower(d.charmSets.Talisman_Rogue_04.bonuses.find((b) => b.n === 5).text, 'charm_mult_list', 1).map((c) => [c.bucket, c.value]));
     // Flurry + Poison Imbuement + Spellbound 5 món → overtime = 100% × (1 + 2.0)
     const v = P.variant(), saved = JSON.stringify({ bar: v.skills.bar, t: v.talisman });
-    // không có Imbuement trên bar: Spellbound 5 món vẫn áp cả 3 Imbuement + Upgrade miễn phí (Toxic Touch 40%[x] × tối đa 50%[x])
+    // không có Imbuement trên bar: Spellbound 5 món vẫn áp cả 3 Imbuement; chỉ nhánh phụ miễn phí, Upgrade chính (Toxic Touch, Dark Dance) phải tự chọn
     v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
     v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
     v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 5).map((id) => ({ id })).concat([null]);
@@ -917,9 +917,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       indRatio: poi && b.poolsHit.ind / poi.pools.ind, poiElem: poi && poi.imbue,
       poi: poi && Math.round(poi.potency * 1e3) / 1e3, poiPct: poi && Math.round(poi.pct / b.hitPct * 1e3) / 1e3, sh: sh && Math.round(sh.pct * 10) / 10 };
   });
-  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món (không cần Imbuement trên bar): áp cả 3 Imbuement, Poison potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3, Shadow infection 60% × 3 × 1.5 (Dark Dance miễn phí) · 2 món: Shadow mặc định, có Poison trên bar thì tính 1 cái mạnh hơn',
+  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món (không cần Imbuement trên bar): áp cả 3 Imbuement, Poison potency ×3 (Upgrade chính không miễn phí), bỏ vụ nổ Shadow vì đã có Poison · 2 món: Shadow mặc định, có Poison trên bar thì tính 1 cái mạnh hơn',
     st5.sk === '[["unique_mult_list",0.78,"tags:Marksman"]]' && st5.exp === '[["unique_mult_list",0.8,null]]' && st5.pot === '[["imbue_potency_list",2]]' &&
-    st5.imb.split(',').length === 3 && st5.none === 'Rogue_ShadowImbue/Rogue_PoisonImbue/' && ['Poison', 'Shadow', 'Cold'].includes(st5.dtype) && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === 270, JSON.stringify(st5));
+    st5.imb.split(',').length === 3 && st5.none === 'Rogue_ShadowImbue/Rogue_PoisonImbue/' && ['Poison', 'Shadow', 'Cold'].includes(st5.dtype) && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 3 && st5.poiPct === 3 && !st5.sh, JSON.stringify(st5));
   const pot2 = await page.evaluate(() => {
     const d = P.data();
     const by = (n) => Object.values(d.uniques).find((x) => x.name === n) || Object.values(d.aspects).find((x) => x.name === n);
@@ -1329,7 +1329,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const nd = (p) => T.findIndex((n) => n.power === p && n.kind === 'skill');
     v.skills.tree = { [nd('Rogue_Flurry')]: 5, [nd('Rogue_PoisonImbue')]: 1 }; v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
     const run = (m, nodes, sup) => { v.mercenary = { id: m, tree: nodes.map((x) => id(x, m)), support: sup ? 'MercenaryClass_BerserkerCrone' : null, supportSkills: [sup || null, null] };
-      const b = P.calc.skillBreakdown(v, 'Rogue_Flurry'), i = P.calc.run(v).inp; return { hit: b.hitFinal, dot: b.dots.find((x) => /^Poison/.test(x.label)).final, crit: i.crit_chance, as: i.as_bucket_2_list.reduce((a, x) => a + x, 0) }; };
+      const b = P.calc.skillBreakdown(v, 'Rogue_Flurry'), i = P.calc.run(v).inp; return { hit: b.hitFinal, dot: b.dots.find((x) => /^Poison/.test(x.label)).final, crit: i.crit_chance, as: i.as_bucket_1_list.reduce((a, x) => a + x, 0) }; };
     const S = 'MercenaryClass_ShieldBearer', B = 'MercenaryClass_BountyHunter', C = 'MercenaryClass_CursedChild', V = 'MercenaryClass_BerserkerCrone', o = run(S, []);
     const k = (r) => [r.hit / o.hit, r.dot / o.dot].map((x) => +x.toFixed(4)).join('/');
     const r = { subo: k(run(B, ['passiveB1', 'passiveB5'])), taunt: k(run(S, ['PassiveA3', 'PassiveA6'])), insp: k(run(S, ['PassiveB3'])), expose: k(run(V, ['passiveB4'])), crit: +(run(C, ['passiveB2']).crit - o.crit).toFixed(4), as: +(run(S, [], 'Mercenary_BerserkerCrone_Bloodthirst').as - o.as).toFixed(4) };
@@ -1556,10 +1556,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const run = (off) => { v.calc.off = off ? { [key]: true } : {}; v.calc.on = off ? {} : { [key]: true }; const b = P.calc.skillBreakdown(v, 'Rogue_Flurry'), g = (re) => (b.dots.find((x) => re.test(x.label)) || {}).final; return [b.hitFinal, g(/^Poison/), g(/infection/)]; };
     v.skills.tree = { [nd('Rogue_ShadowImbue')]: 1, [nd('Rogue_ShadowImbue', 'UpgradeB')]: 1 };
     const a = run(true), b = run(false);
+    // chỉ Shadow Imbuement → có vụ nổ
+    v.talisman.charms = [null, null, null, null, null, null]; v.skills.bar[1] = 'Rogue_ShadowImbue';
+    const a2 = run(true), b2 = run(false);
     [v.skills, v.talisman, v.calc] = JSON.parse(saved);
-    return b.map((x, i) => +(x / a[i]).toFixed(4));
+    return [b[0] / a[0], b[1] / a[1], b2[2] / a2[2], b[2] === undefined ? 0 : 1].map((x) => +x.toFixed(4));
   });
-  check('Dark Dance chỉ nhân vụ nổ infection của Shadow Imbuement (rank 1: ×1.5), không nhân Hit và Poison', JSON.stringify(dark) === '[1,1,1.5]', JSON.stringify(dark));
+  check('Dark Dance chỉ nhân vụ nổ infection của Shadow Imbuement (rank 1: ×1.5), không nhân Hit và Poison; có Poison Imbuement thì không có vụ nổ', JSON.stringify(dark) === '[1,1,1.5,0]', JSON.stringify(dark));
 
   // ---- "Damage to Elites" ở board Start phải được tính và hiện số trong Damage Modifiers ----
   const eliteOn = await page.evaluate(() => {
@@ -1717,6 +1720,57 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   if (opTxt) { await opRow.first().scrollIntoViewIfNeeded(); await page.screenshot({ path: OUT + '/9-overpower.png' }); }
   check('Overpower: mặc định 4 stack, +15% [+] mỗi stack (4 stack = +60%, thêm temper 4.5% = +78%), hiện trong Damage Modifiers',
     op.def === 4 && [1, 1.6, 1.78].every((x, i) => Math.abs(op.f[i] - x) < 1e-9) && Math.abs(op.diff - op.want) < 1e-9 && /60(\.0)?%/.test(opTxt), JSON.stringify(op) + ' ' + opTxt);
+
+  // ---- Attack Speed Breakpoint: đúng bảng đo của maxroll, Cast Speed chỉ dùng để tìm mốc ----
+  const bpt = await page.evaluate((flurry) => {
+    const keep = JSON.parse(JSON.stringify(P.build));
+    const def = P.CLASS.rogue.breakpoints, row = (id, a, n) => { const r = P.calc.breakpointRows(def[id], a).find((x) => x.frames === n); return r && [+r.need.toFixed(1), r.est]; };
+    const mono = Object.values(def).filter((x) => !x.channel).every((x) => [0.9, 1.1, 1.15, 1.2].every((a) => P.calc.breakpointRows(x, a).every((r, i, l) => !i || (r.need > l[i - 1].need && r.frames < l[i - 1].frames))));
+    const at = (as, cast) => { // Puncture, 2 dao găm
+      const v = { skills: { tree: {}, bar: [] }, paragon: { boards: [] } };
+      const b = P.calc.breakpoint(v, 'Rogue_Puncture', { inp: { weapon_base_aps: 1.2, as_bucket_1_list: [as], as_bucket_2_list: [cast] }, src: [], rankBonus: [] });
+      return [b.cur.frames, b.next && b.next.frames, b.as];
+    };
+    const res = { t: [row('Rogue_Puncture', 1.2, 15), row('Rogue_Puncture', 1.2, 14), row('Rogue_Flurry', 1.1, 16), row('Rogue_Barrage', 0.9, 13), row('Rogue_PenetratingShot', 0.9, 20)], gap: row('Rogue_PenetratingShot', 0.9, 30), mono,
+      at: [at(0.6, 0), at(0.725, 0), at(0.5, 0.225), at(3, 0)], dance: def.Rogue_DanceOfKnives.channel };
+    P.setBuild(flurry);
+    const v = P.variant(), r = P.calc.run(v, { skill: 'Rogue_Flurry' }), b = P.calc.breakpoint(v, 'Rogue_Flurry', r);
+    // Fist of the Iron Rose +30% nhóm 1; Ferocity: chưa có nguồn → tắt, tick tay được; có nguồn → tự bật; aspect +6 → 10 stack
+    const b1 = (x) => +P.calc.run(x, { skill: 'Rogue_Flurry' }).inp.as_bucket_1_list.reduce((a, q) => a + q, 0).toFixed(3);
+    const fe = (x) => { const q = P.calc.run(x, { skill: 'Rogue_Flurry' }).src.find((y) => y.key === 'ferocity'); return [q.on, +q.value.toFixed(3)]; };
+    const cp = (f) => { const x = JSON.parse(JSON.stringify(v)); f(x); return x; };
+    const node = P.data().skillTree.nodes.findIndex((n) => n.kind === 'mod' && n.power === 'Rogue_Stealth' && /Ferocity/.test(((P.data().skills[n.power].mods || []).find((m) => m.key === n.mod) || {}).desc || ''));
+    const asp = Object.keys(P.data().aspects).find((k) => /Maximum Ferocity stacks|Maximum <[^>]*>.*Ferocity/.test(P.data().aspects[k].desc) || /Maximum Ferocity stacks/.test(P.plain(P.data().aspects[k].desc)));
+    const tick = cp((x) => { x.calc.on.ferocity = true; }), none = (x) => { x.talisman = { seal: null, charms: [null, null, null, null, null, null] }; delete x.calc.on.ferocity; };
+    const bare = cp(none), learned = cp((x) => { none(x); x.skills.tree[node] = 1; }), more = cp((x) => { none(x); x.skills.tree[node] = 1; x.gear.Boots.aspect = asp; });
+    none(tick); tick.calc.on.ferocity = true;
+    const fist = r.src.find((x) => x.label === 'Fist of the Iron Rose' && /^as_/.test(x.bucket));
+    Object.assign(res, { fist: fist && [fist.bucket, fist.value, fist.on], b1: [b1(v), b1(bare), b1(tick)], fe: [fe(v), fe(bare), fe(tick), fe(learned), fe(more)],
+      from: r.src.find((x) => x.key === 'ferocity').label, free: r.src.filter((x) => /miễn phí/.test(x.label)).map((x) => x.key.split(':')[2].replace(/\d/, '')).filter((x, i, a) => a.indexOf(x) === i).join(),
+      cast: JSON.stringify(P.calc.classifyPower(P.data().charmSets.Talisman_Rogue_02.bonuses.find((x) => x.n === 5).text, 'charm_mult_list', 1).slice(0, 2).map((x) => [x.bucket, x.value])) });
+    Object.assign(res, { fl: [b.aps, +b.as.toFixed(1), b.cur.frames, b.next.frames, b.next.need], total: P.calc.skillBreakdown(v, 'Rogue_Flurry').total, aps: r.out.actual_aps });
+    return Object.assign(res, { keep });
+  }, JSON.parse(require('fs').readFileSync(__dirname + '/rogue-flurry.json', 'utf8')).build);
+  await wait(300);
+  const bpLine = page.locator('.sk-line[data-id="bp"]');
+  const bpTxt = await bpLine.locator('> .sk-head').textContent();
+  await bpLine.locator('> .sk-head .sk-toggle').click();
+  await page.locator('.sk-line[data-id="bpt"] > .sk-head .sk-toggle').click();
+  await bpLine.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: OUT + '/9-breakpoint.png' });
+  const bpHere = await page.locator('.sk-line[data-id^="bpr"]', { hasText: 'đang ở đây' }).allTextContents();
+  check('Attack Speed Breakpoint: đúng bảng maxroll (Puncture, Flurry, Barrage, Penetrating Shot), chỗ chưa đo ghi ước tính, mốc luôn tăng dần',
+    JSON.stringify(bpt.t) === JSON.stringify([[58.8, false], [72.5, false], [187.1, false], [186.6, false], [128, false]]) && bpt.gap && bpt.gap[1] === true && bpt.mono && bpt.dance === true, JSON.stringify([bpt.t, bpt.gap, bpt.mono]));
+  check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
+    JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
+  check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 829.04e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+  check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
+    JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
+  check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',
+    /Shadow Imbuement — Ferocity/.test(bpt.from) && /Concealment — Ferocity/.test(bpt.from) && bpt.free === 'Side' && bpt.cast === '[["as_bucket_2_list",0.4],["charm_mult_list",2.5]]', JSON.stringify([bpt.from, bpt.free, bpt.cast]));
+  await page.evaluate((k) => P.setBuild(k), bpt.keep);
+  await wait(200);
 
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));
