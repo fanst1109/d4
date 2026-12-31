@@ -111,10 +111,14 @@
         if (ng.setcount) { ng.horadric = ng.horadric || ng.setcount; delete ng.setcount; } // bản cũ: Horadric chỉ trên trang sức
         if (ng.kind !== 'legendary') delete ng.horadric; // như maxroll: Unique / Mythic không có Horadric Aspect
         if (P.calc && P.calc.fixAffixTypes) P.calc.fixAffixTypes(slot, ng); // dòng của loại vũ khí khác → đúng loại
+        if (ng.gems) ng.gems = ng.gems.map((id) => (/^S15_Rune_/.test(id || '') ? null : id)); // rune Season 15 đã bỏ
         nv.gear[slot] = ng;
       }
       nv.extras = (nv.extras || []).filter((e) => !e.stat || e.bucket); // bản cũ: stat mẫu → bỏ
-      nv.calc = nv.calc || {};
+      // chỉ giữ lựa chọn còn chỉnh được trên UI; bỏ điều kiện của dialog Effects cũ (vuln, overpower, Torment…) → dùng mặc định
+      const oc = nv.calc || {};
+      nv.calc = {};
+      ['skill', 'dtype', 'off', 'on'].forEach((k) => { if (k in oc) nv.calc[k] = oc[k]; });
       const t = nv.talisman = Object.assign({ seal: null, charms: [] }, nv.talisman);
       t.charms = (t.charms || []).slice(0, 6);
       while (t.charms.length < 6) t.charms.push(null);

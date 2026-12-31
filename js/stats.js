@@ -15,7 +15,8 @@
   const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || x)).join(' · '));
   const SRC_COLOR = { Base: 'lightgray', Level: 'lightgray', Paragon: 'resource', Glyph: 'resource', Talisman: 'set', Horadric: 'set', 'Skill tree': 'resource', 'Nhập tay': 'lightgray' };
   const srcCls = (s) => 'd4-color-' + (SRC_COLOR[s] || 'blue');
-  const ctxOf = () => { const v = P.variant(); v.calc = Object.assign(P.calc.defaultCtx(), v.calc || {}); return v.calc; };
+  // chỉ lưu lựa chọn của user (skill, damage type, nguồn bật / tắt); điều kiện khác lấy P.calc.defaultCtx
+  const ctxOf = () => { const v = P.variant(); v.calc = Object.assign({ skill: null, dtype: 'auto', off: {}, on: {} }, v.calc || {}); return v.calc; };
 
   // ======================================================================
   // Bảng Stats: gom mọi dòng chỉ số (res.raw) theo tên stat
@@ -314,7 +315,8 @@
     }).filter(Boolean);
 
     // [+] Additive: gom theo tên stat, cộng chung 1 rổ
-    const add = src.filter((x) => x.bucket === 'dmg_add_list' || x.bucket === 'overpower_add');
+    const add = src.filter((x) => ['dmg_add_list', 'overpower_add', 'overpower_base'].includes(x.bucket))
+      .map((x) => (x.bucket === 'overpower_add' ? { ...x, value: x.value * (+res.ctx.overpower || 0) } : x)); // dòng "mỗi stack" × số stack
     const byName = {};
     add.forEach((x) => { (byName[nameOf(x)] = byName[nameOf(x)] || []).push(x); });
     const addRows = Object.keys(byName).sort((a2, b2) => (a2 === 'All Damage' ? -1 : b2 === 'All Damage' ? 1 : a2.localeCompare(b2))).map((n) => {
@@ -354,80 +356,18 @@
         foot('Multiplicative', (p) => p.ind),
         h('tr.dm-total', h('td', 'Tổng hệ số = Multiplier × Additive × Multiplicative'), cols.map((c) => h('td.dm-c', xv(c.p.gear * c.p.add * c.p.ind))))));
     // chọn skill để xem (mọi skill gây damage trên bar) — cùng lựa chọn với Calculations → Skills
-    const d = P.data(), v = P.variant(), now = P.dmgNow(v);
+    const d = P.data(), v = P.variant();
     const ids = barSkills(v);
     const tabs = ids.length > 1 ? h('div.dm-skills', ids.map((id) => h('button.dm-skill' + (bk && bk.id === id ? '.on' : ''), {
       onclick: () => { ctxOf().skill = id; P.changed('stats'); },
-    }, h('span.sk-ic', { style: { backgroundImage: P.hasIcon(d.skills[id].icon) ? `url(${P.iconUrl(d.skills[id].icon)})` : '' } }), h('span', d.skills[id].name), h('b', Math.round((now.all[id] || {}).total || 0).toLocaleString('en-US'))))) : null;
-    return h('div.dm-sec', tabs, h('div.dm-tablewrap', table), finalBlock());
+    }, h('span.sk-ic', { style: { backgroundImage: P.hasIcon(d.skills[id].icon) ? `url(${P.iconUrl(d.skills[id].icon)})` : '' } }), h('span', d.skills[id].name)))) : null;
+    return h('div.dm-sec', tabs, h('div.dm-tablewrap', table));
   }
 
-  // Sát thương cuối của skill (không Crit): base (Weapon × Skill % × Main Stat, số trong tooltip skill)
-  // × các rổ → hit; + phần overtime (rổ có điều kiện DoT bật) → final
-  function finalBlock() {
-    const b = P.calc.skillBreakdown(P.variant());
-    if (!b) return null;
-    const n0 = (x) => num(x, 0);
-    const cls = P.build.cls;
-    const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[cls] || 'dex'];
-    const res = P.calc.run(P.variant(), { skill: b.id, dot: false });
-    const mainVal = res.inp.main_stat, rate = res.out.main_stat_rate;
-    // bảng từng bước: [phép, tên, hệ số, giải thích] → cột cuối là kết quả cộng dồn
-    const table = (title, start, steps) => {
-      let acc = start.value;
-      const rows = [h('div.dm-step.first', h('span.dm-op', ''), h('span.dm-sname', start.name), h('span.dm-sfac', start.fac), h('span.dm-snote', start.note), h('span.dm-sval', n0(acc)))];
-      steps.forEach((st) => {
-        acc *= st.k;
-        rows.push(h('div.dm-step' + (st.cls || ''), h('span.dm-op', '×'), h('span.dm-sname', st.name), h('span.dm-sfac', xv2(st.k)), h('span.dm-snote', st.note), h('span.dm-sval', n0(acc))));
-      });
-      return { el: h('div.dm-steps', h('div.dm-steps-head', title), h('div.dm-step.head', h('span.dm-op', ''), h('span.dm-sname', 'Bước'), h('span.dm-sfac', 'Hệ số'), h('span.dm-snote', 'Giải thích'), h('span.dm-sval', 'Kết quả')), rows), value: acc };
-    };
-    const poolSteps = (p) => [
-      { name: 'Multiplier [x]', k: p.gear, note: 'Các rổ [x] của gear (Vulnerable / DoT / Elemental): cộng trong rổ, nhân giữa các rổ' },
-      { name: 'Additive [+]', k: p.add, note: '1 + tổng mọi dòng "+%" (All Damage, Damage vs …): cộng chung 1 rổ' },
-      { name: 'Multiplicative', k: p.ind, note: `${p.nInd} nguồn [x] (aspect, unique, paragon, glyph, charm…): mỗi nguồn nhân riêng (1 + x)` },
-      p.vuln !== 1 ? { name: 'Vulnerable', k: p.vuln, note: 'Quái đang Vulnerable: +20%[x]' } : null,
-      { name: 'Enemy DR', k: p.dr, note: `Quái endgame tự giảm ${pct(1 - p.dr, 0)} mọi sát thương nhận vào (FORMULA: monster_dr = ${num(1 - p.dr, 2)}) → damage thật trúng quái chỉ còn ${pct(p.dr, 0)}` },
-    ].filter(Boolean);
-    const baseStart = { name: 'Weapon Damage', fac: '', note: 'Trung bình (min + max) / 2 của vũ khí skill dùng', value: b.weapon };
-    const baseSteps = (pctV, note) => [
-      { name: 'Skill', k: pctV / 100, note },
-      { name: mainName, k: b.main, note: `1 + ${n0(mainVal)} ${mainName} × ${rate * 100}% → số trong tooltip skill` },
-    ];
-    const hit = table('Hit — 1 đòn, không Crit', baseStart, [...baseSteps(b.hitPct, `${num(b.hitPctBase, 1)}% damage của skill ở rank ${b.rank}` + (b.asK !== 1 ? ` × tốc độ đánh ${num(b.asK, 2)} (Attack Speed tăng damage)` : '')), ...poolSteps(b.poolsHit)]);
-    const blocks = [hit.el];
-    let dot = null;
-    if (b.imbue && b.imbue.applied) {
-      const nm = (id) => (P.data().skills[id] || {}).name || id;
-      blocks.unshift(h('div.dm-imbue', `Imbued: ${b.imbue.list.map(nm).join(', ')}` + (b.imbue.all ? ' (Spellbound Steel 5 món: áp mọi Imbuement, mọi Upgrade miễn phí)' : b.imbue.shadow ? ' (Spellbound Steel 2 món: Shadow Imbued mặc định)' : ' (trên bar)') + ` · damage type ${b.imbue.elem}`));
-    } else if (b.imbue && !b.imbue.imbueable) blocks.unshift(h('div.dm-imbue', 'Skill không Imbueable → không có phần Imbuement'));
-    // Overtime: mỗi nguồn 1 bảng riêng, đi từ đúng con số nó dựa vào
-    //   "X% of their Base damage" (Poison Imbuement) → Base damage của skill (= Weapon × Skill % × Dex, như bảng Hit) × X% × potency × rổ (DoT bật)
-    //   nguồn ghi "N% damage" (Shadow infection, DoT của chính skill) → Weapon × N% × Dex × potency × rổ
-    const dotVals = [];
-    b.dots.forEach((x) => {
-      const pot = (x.potParts || []).map((q) => ({ name: 'Potency', k: q.k, note: q.label }));
-      let t;
-      if (x.ratio) {
-        t = table(`Overtime — ${x.label}`, { name: `Base damage ${b.name}`, fac: '', note: 'Weapon × Skill % × Dex — đúng số ở bảng Hit trước khi nhân rổ', value: b.hitBase },
-          [{ name: x.label, k: x.ratio / 100, note: `${num(x.ratio, 0)}% Base damage của skill thành ${esc(x.kind || '')} damage${x.sec ? ` trong ${x.sec}s` : ''}` + (x.imbue ? ` · damage của Imbuement (hệ ${x.imbue}, không nhận dòng "Imbued Skills deal …")` : '') }, ...pot, ...poolSteps(x.pools)]);
-      } else {
-        t = table(`Overtime — ${x.label}`, baseStart,
-          [{ name: x.label, k: x.raw / 100, note: `${num(x.raw, 1)}% damage${x.sec ? ` trong ${x.sec}s` : ''}` },
-            { name: mainName, k: b.main, note: `1 + ${n0(mainVal)} ${mainName} × ${rate * 100}%` }, ...pot, ...poolSteps(x.pools)]);
-      }
-      blocks.push(t.el);
-      dotVals.push([x.label, t.value]);
-    });
-    if (dotVals.length) dot = { value: dotVals.reduce((a, x) => a + x[1], 0) };
-    const sum = h('div.dm-fin-row.total', h('span.dm-fin-label', 'Sát thương cuối'),
-      h('span.dm-fin-formula', dot ? `Hit ${n0(hit.value)} + ${dotVals.map((x) => `${esc(x[0])} ${n0(x[1])}`).join(' + ')} (không Crit)` : 'Hit (không Crit)'), h('span.dm-fin-val', n0(b.total)));
-    return h('div.dm-final', h('div.dm-fin-head', `${b.name} · Rank ${b.rank}`), blocks, sum);
-  }
   const xv2 = (x) => '×' + num(x, 2);
 
   // ======================================================================
-  // Card Calculations + dialog Effects / Skills
+  // Card Calculations + dialog Skills (không có tab Effects: điều kiện tính dùng mặc định của P.calc.defaultCtx)
   // ======================================================================
   function calcCard() {
     const d = P.data();
@@ -437,61 +377,17 @@
         h('div.calc-status', `Tính theo FORMULA.md · data ${d ? d.meta.gameVersion : '—'}.`),
         P.lastDmgChange ? h('div.calc-last', { html: `<div>Lần đổi gần nhất (${esc(P.lastDmgChange.what)}):</div>` + P.dmgDiffHtml(P.lastDmgChange.r, 3) }) : null,
         h('div.calc-btns',
-          h('button.btn.outline', { onclick: () => openCalc('effects') }, 'Effects'),
-          h('button.btn.outline', { onclick: () => openCalc('skills') }, 'Skills'))));
+          h('button.btn.outline', { onclick: () => openCalc() }, 'Skills'))));
   }
 
   let calcSkill = null; // skill đang xem ở tab Skills ('ehp' = Effective Health)
-  function openCalc(startTab) {
-    let tab = startTab;
+  function openCalc() {
     const dlg = h('div.dlg.calc-dlg', { role: 'dialog' });
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     const wrap = h('div.modal-wrap', { onmousedown: (e) => { if (e.target === wrap) close(); } }, dlg);
     const changed = () => { P.changed('stats'); draw(); };
     const open = new Set(['dmg', 'ehp']); // dòng cây đang mở
-
-    function effects() {
-      const ctx = ctxOf();
-      const v = P.variant();
-      const flag = (k, label) => h('label', h('input', { type: 'checkbox', checked: !!ctx[k], onchange: (e) => { ctx[k] = e.target.checked; changed(); } }), ' ' + label);
-      const param = (k, label, opts = {}) => h('label',
-        h('span.prm-name', label),
-        h('span.prm-val', h('input.input.sm.num', { type: 'number', step: 'any', value: ctx[k] ?? '', placeholder: opts.ph ?? '', style: { width: (opts.w || 80) + 'px' },
-          onchange: (e) => { ctx[k] = e.target.value === '' ? null : parseFloat(e.target.value); changed(); } })),
-        h('span.prm-hint.muted.sm', opts.hint || ''));
-      const group = (title, ...kids) => h('div.set-group', h('div.set-title', title), ...kids);
-      const B = P.calc.BUCKETS;
-      return h('div.calc-content',
-        h('div.calc-reset', h('button.btn.sm', { onclick: () => { const keep = v.calc.skill; v.calc = Object.assign(P.calc.defaultCtx(), { skill: keep }); changed(); } }, 'Reset')),
-        group('Player',
-          h('div.set-flags', flag('imbued', 'Imbued')),
-          h('div.set-params',
-            h('label', h('span.prm-name', 'Damage type'), h('span.prm-val', h('select.input.sm', { onchange: (e) => { ctx.dtype = e.target.value; changed(); } },
-              h('option', { value: 'auto', selected: ctx.dtype === 'auto' }, 'Physical (mặc định)'),
-              P.calc.DAMAGE_TYPES.filter((t) => t !== 'Physical').map((t) => h('option', { value: t, selected: ctx.dtype === t }, t)))),
-              h('span.prm-hint.muted.sm', 'vd Poison Imbuement → Poison: bật các dòng "x Poison Damage"')),
-            param('overpower', 'Overpower stacks', { w: 60 }),
-            h('label', h('span.prm-name', 'Torment'), h('span.prm-val', h('select.input.sm.torment-sel', { onchange: (e) => { ctx.tormentLevel = +e.target.value; changed(); } },
-              h('option', { value: 0, selected: P.calc.tormentOf(ctx, P.data()).level === 0 }, 'Không'),
-              (P.data().torment || []).map((t) => h('option', { value: t.level, selected: P.calc.tormentOf(ctx, P.data()).level === t.level }, t.name)))),
-            h('span.prm-hint.muted.sm', (() => { const t = P.calc.tormentOf(ctx, P.data()); return t.level ? `Ideal Armor +${pct(t.armor)} · Ideal Resistance +${pct(t.res)} → trừ ${pct(t.armor / (1 + t.armor))} Armor, ${pct(t.res / (1 + t.res))} kháng` : 'không trừ Armor / kháng'; })())))),
-        group('Distance', h('div.set-flags', flag('close', 'Close'), flag('distant', 'Distant'))),
-        group('Enemy',
-          h('div.set-flags', flag('vuln', 'Vulnerable'), flag('cc', 'Crowd Controlled'), flag('elite', 'Elite'),
-            flag('healthy', 'Healthy'), flag('injured', 'Injured'), flag('dot', 'Đòn Damage Over Time')),
-          h('div.set-params', param('monsterDr', 'Monster DR', { w: 60, ph: '0.8', hint: 'quái endgame 0.8 (FORMULA §0)' }))),
-        group('Nhập tay (buff, merc, passive…)',
-          h('div.muted.sm', 'Giá trị % nhập dạng số phần trăm (vd 25 = 25%).'),
-          (v.extras || []).map((e, i) => h('div.affix-row',
-            h('input.input', { value: e.label || '', placeholder: 'Ghi chú', onchange: (ev) => { e.label = ev.target.value; changed(); } }),
-            h('select.input.sm', { onchange: (ev) => { e.bucket = ev.target.value || null; changed(); } },
-              h('option', { value: '' }, '— rổ —'),
-              Object.entries(B).filter(([k]) => k !== 'weapon_flat').map(([k, b]) => h('option', { value: k, selected: k === e.bucket }, b.label))),
-            h('input.input.sm.num', { type: 'number', step: 'any', value: e.value ?? 0, onchange: (ev) => { e.value = parseFloat(ev.target.value) || 0; changed(); } }),
-            h('button.btn.ghost.icon-btn', { onclick: () => { v.extras.splice(i, 1); changed(); } }, '✕'))),
-          h('div', h('button.btn.ghost.sm', { onclick: () => { v.extras = v.extras || []; v.extras.push({ id: P.uid(), label: '', bucket: 'misc_mult_list', value: 0 }); changed(); } }, '+ Thêm dòng'))));
-    }
 
     // ---- cây damage (như label_SkillLine của maxroll) ----
     function line(id, label, value, kids, opts = {}) {
@@ -520,6 +416,12 @@
     const sumOf = (res, b, f) => res.src.filter((s) => s.bucket === b && s.on && (!f || f(s))).reduce((m, s) => m + s.value, 0);
     const xPct = (m) => `+${pct(m - 1, 2)}<span class="d4-color-lightgray">[x]</span>`;
 
+    function imbueNote(b) {
+      if (!b.imbue) return null;
+      if (!b.imbue.applied) return b.imbue.imbueable ? null : h('div.dm-imbue', 'Skill không Imbueable → không có phần Imbuement');
+      const why = b.imbue.all ? 'Spellbound Steel 5 món: áp mọi Imbuement, mọi Upgrade miễn phí' : b.imbue.shadow ? 'Spellbound Steel 2 món: Shadow Imbued mặc định' : 'trên bar';
+      return h('div.dm-imbue', `Imbued: ${b.imbue.list.map((x) => (P.data().skills[x] || {}).name || x).join(', ')} (${why}) · damage type ${b.imbue.elem}`);
+    }
     // Cây damage của 1 skill — CÙNG số với section Damage Modifiers (P.calc.skillBreakdown): Hit + từng phần Overtime
     function skillTree(id) {
       const v = P.variant();
@@ -538,13 +440,14 @@
             h('option', { value: 'auto', selected: ctx.dtype === 'auto' }, `Tự động (${res.dtype})`),
             P.calc.DAMAGE_TYPES.map((t) => h('option', { value: t, selected: ctx.dtype === t }, t)))), h('span.prm-hint.muted.sm', 'tự động: Physical, hoặc hệ của Imbuement khi skill đang Imbued'))),
         h('div.muted.sm', rankTxt + ' (theo bảng Skills + đồ / talisman)'),
-        h('div.muted.sm', 'Tags: ' + sk.tags.join(', ')));
+        h('div.muted.sm', 'Tags: ' + sk.tags.join(', ')),
+        imbueNote(b));
       const srcOf = (p, buckets, f) => [].concat(...[].concat(buckets).map((bk) => srcLines({ src: p.src }, bk, f)));
       const sumOn = (p, bk) => p.src.filter((x) => x.on && x.bucket === bk).reduce((t, x) => t + x.value, 0);
       // các rổ (thứ tự như Damage Modifiers): Multiplier → Additive → Multiplicative → Vulnerable → Enemy DR
       const poolKids = (pre, p) => [
         line(pre + 'gear', 'Multiplier [x]', xv2(p.gear), GEAR_B.map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk)))),
-        line(pre + 'add', 'Additive [+]', xv2(p.add), srcOf(p, ['dmg_add_list', 'overpower_add'], (x) => x.cond !== 'crit')),
+        line(pre + 'add', 'Additive [+]', xv2(p.add), srcOf(p, ['dmg_add_list', 'overpower_base', 'overpower_add'], (x) => x.cond !== 'crit')),
         line(pre + 'ind', 'Multiplicative', xv2(p.ind), srcOf(p, IND_B)),
         line(pre + 'vuln', 'Vulnerable', p.vuln !== 1 ? '×' + num(p.vuln, 2) : '—'),
         line(pre + 'mdr', 'Enemy Damage Reduction', xv2(p.dr) + ` <span class="d4-color-lightgray">(quái giảm ${pct(1 - p.dr, 0)})</span>`),
@@ -617,10 +520,10 @@
       const top = scroll ? scroll.scrollTop : 0;
       dlg.replaceChildren(
         h('div.dlg-head',
-          [['effects', 'Effects'], ['skills', 'Skills']].map(([id, label]) => h('button.dlg-tab' + (tab === id ? '.on' : ''), { 'data-tab': id, onclick: () => { tab = id; draw(); } }, label)),
+          h('button.dlg-tab.on', { 'data-tab': 'skills' }, 'Skills'),
           h('span.dlg-slot', 'Calculations'),
           h('button.dlg-x', { title: 'Đóng', onclick: close }, '✕')),
-        h('div.dlg-body.calc-body', tab === 'effects' ? effects() : skills()));
+        h('div.dlg-body.calc-body', skills()));
       const sc = dlg.querySelector('.calc-content');
       if (sc) sc.scrollTop = top;
     }

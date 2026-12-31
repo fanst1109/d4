@@ -9,7 +9,7 @@ Planner build Diablo 4 chạy hoàn toàn trên trình duyệt: HTML/JS thuần,
 - Không có trong datamine nên chưa làm: Horadric Aspect, Talisman, Runes, Specialization.
 - **Skill Tree**: vẽ cây skill theo toạ độ trong game. Click trái +1 rank, click phải −1 rank. Có kiểm tra node nối nhau, nhóm chỉ được chọn 1, nhánh mở theo level. Passive (talent) ở panel bên phải.
 - **Paragon**: ghép nhiều board qua gate, xoay board, gắn glyph (có hiện vùng bán kính), cộng điểm theo luật ô kề nhau.
-- **Stats**: tổng stat từ mọi nguồn, chi tiết theo nguồn, dòng stat nhập tay, và kết quả tính theo `FORMULA.md`.
+- **Stats**: tổng stat từ mọi nguồn, chi tiết theo nguồn, và kết quả tính theo `FORMULA.md`.
 - **Variant**: mỗi build có nhiều variant (ví dụ leveling / endgame).
 
 ## Lưu build (không cần DB)
@@ -42,7 +42,6 @@ Nguồn chuẩn là **`FORMULA.md`** (Season 16 · 3.3.0). Bạn sửa file đó
   - gem `[x]` → `gear_elem_mult_list`.
   - node paragon: thường / magic / rare vào additive; node Legendary `[x]` → `paragon_mult_list`.
   - glyph: phần "mỗi 5 stat trong bán kính" (Manhattan, bán kính 5) vào additive; phần `[x]` → `glyph_mult_list`.
-  - nhập tay: charm, buff, merc, passive.
 - `classifyLine` / `classifyPower`: đọc text để biết dòng nào vào rổ nào và đi kèm điều kiện gì (Close, Vulnerable, tên skill, tag skill, loại damage…). Điều kiện chưa rõ thì mặc định tắt; bật / tắt từng nguồn ở mục Stats.
 - `weaponOf`: sát thương vũ khí = `round((base − delta) × (1 + quality/100))`, cộng `2 × delta` ra max. Khớp maxroll: Bow 3,140–4,396, Dagger 1,440–2,016.
 - skill: `base_skill_pct` lấy từ "N% damage" trong mô tả skill (nếu đã chọn nâng cấp "deals N% damage" thì lấy số đó). `skill_rank` = điểm đã cộng + dòng "+N to …". Cả hai đều nhập đè được.

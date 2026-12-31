@@ -550,7 +550,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('.stats-card').screenshot({ path: OUT + '/6-stats.png' });
   await page.screenshot({ path: OUT + '/6-stats-tip.png' });
   await page.mouse.move(5, 5);
-  // Calculations → dialog Effects / Skills
+  // Calculations → dialog Skills (không còn Effects)
+  const calcBtns = await page.locator('.calc-btns .btn').allTextContents();
+  check('Calculations chỉ còn nút Skills (đã bỏ Effects)', calcBtns.join() === 'Skills', calcBtns.join());
   await page.locator('.calc-btns .btn', { hasText: 'Skills' }).click();
   await wait(200);
   const tree = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.calc-dlg .dlg-tab')].map((b) => b.textContent), slots: document.querySelectorAll('.calc-dlg .sk-slot').length,
@@ -562,7 +564,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     rank: (document.querySelector('.calc-dlg .set-group > .muted.sm') || {}).textContent,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
   check('Calculations → tab Skills: cây Energy Cost / Hit / [Overtime] / Sát thương cuối / Crit / DPS, số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
-    tree.tabs.join() === 'Effects,Skills' && tree.slots >= 2 && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') && tree.lines.includes('Expected DPS (Hit)') &&
+    tree.tabs.join() === 'Skills' && tree.slots >= 2 && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') && tree.lines.includes('Expected DPS (Hit)') &&
     tree.hit === tree.want && tree.inputs === 0 && /^Rank \d+ = \d+ điểm skill tree/.test(tree.rank || '') &&
     tree.rankSrc.length >= 1 && tree.rankSrc.every((x) => x.m && !x.c), JSON.stringify(tree));
   // mở Main Stat → tắt 1 nguồn → damage đổi
@@ -575,13 +577,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Bật / tắt từng nguồn trong cây → damage tính lại', hasChk && dmgBefore !== dmgAfter, dmgBefore + ' → ' + dmgAfter);
   if (hasChk) { await page.locator('.calc-dlg .sk-line[data-id=main] .sk-check:not(:checked)').first().click(); await wait(150); }
   await page.locator('.calc-dlg').screenshot({ path: OUT + '/8-calc-skills.png' });
-  await page.locator('.calc-dlg .dlg-tab[data-tab=effects]').click();
-  await wait(150);
-  const groups = await page.locator('.calc-dlg .set-title').allTextContents();
-  check('Tab Effects: nhóm Player / Distance / Enemy / Nhập tay', groups.length === 4 && /Enemy/i.test(groups.join()), groups.join(', '));
-  const tsel = await page.evaluate(() => { const s = document.querySelector('.calc-dlg .torment-sel'); return s ? { v: s.value, n: s.options.length, txt: s.options[s.selectedIndex].textContent } : null; });
-  check('Effects: chọn Torment (Không + I…XII), mặc định Torment XII', tsel && tsel.v === '12' && tsel.n === 13 && tsel.txt === 'Torment XII', JSON.stringify(tsel));
-  await page.locator('.calc-dlg').screenshot({ path: OUT + '/8-calc-effects.png' });
+  // build cũ còn điều kiện của Effects + rune Season 15 → nạp lại dùng mặc định, giữ lựa chọn nguồn / skill
+  const mig = await page.evaluate(() => {
+    const b = JSON.parse(JSON.stringify(P.build)), v = b.variants[b.active || 0];
+    v.calc = { skill: 'Rogue_Flurry', dtype: 'Cold', overpower: 0, vuln: false, tormentLevel: 3, off: { 'base:crit': true }, on: {} };
+    const slot = Object.keys(v.gear)[0];
+    v.gear[slot].gems = ['S15_Rune_Condition_Amn', 'Rune_Effect_CritBuff'];
+    const n = P.normalizeBuild(b).variants[0], c = P.calc.collect(n, P.data()).ctx;
+    return { calc: n.calc, gems: n.gear[slot].gems, op: c.overpower, vuln: c.vuln, tor: c.tormentLevel, s15: Object.keys(P.data().runes).filter((x) => /^S15_/.test(x)).length };
+  });
+  check('Build cũ: bỏ điều kiện Effects (Overpower → 4, Vulnerable, Torment XII), giữ skill / damage type / nguồn tắt; rune Season 15 → socket trống, data không còn rune S15',
+    JSON.stringify(mig.calc) === '{"skill":"Rogue_Flurry","dtype":"Cold","off":{"base:crit":true},"on":{}}' && JSON.stringify(mig.gems) === '[null,"Rune_Effect_CritBuff"]' && mig.op === 4 && mig.vuln === true && mig.tor === 12 && mig.s15 === 0, JSON.stringify(mig));
   await page.locator('.calc-dlg .dlg-x').click();
   await page.screenshot({ path: OUT + '/0-page.png', fullPage: true });
 
@@ -1011,18 +1017,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // Sát thương cuối: Base (Weapon × Skill % × Dex) × Additive × Gear × Multiplicative (+ overtime)
   const fin = await page.evaluate(() => {
     const b = P.calc.skillBreakdown(P.variant());
-    const rows = [...document.querySelectorAll('#sec-dmg .dm-final .dm-fin-row')].map((r) => r.querySelector('.dm-fin-label').textContent + '=' + r.querySelector('.dm-fin-val').textContent);
-    const tb = document.querySelector('#sec-dmg .dm-final .dm-steps');
-    const steps = tb ? [...tb.querySelectorAll('.dm-step:not(.head)')].map((r) => r.querySelector('.dm-sname').textContent) : [];
-    const lastVal = tb ? [...tb.querySelectorAll('.dm-step:not(.head)')].pop().querySelector('.dm-sval').textContent : '';
     const run = P.calc.run(P.variant(), { dot: false }).out;
-    return { rows, steps, lastVal, hit: Math.round(b.hitFinal).toLocaleString('en-US'), total: Math.round(b.total).toLocaleString('en-US'), hitOk: Math.abs(b.hitFinal - b.hitBase * b.poolsHit.total) < 1e-6,
+    const sec = document.querySelector('#sec-dmg');
+    return { calcUi: sec.querySelectorAll('.dm-final, .dm-step, .dm-skill b').length, txt: /Sát thương cuối|Weapon Damage/.test(sec.textContent), total: !!sec.querySelector('.dm-total'), hitOk: Math.abs(b.hitFinal - b.hitBase * b.poolsHit.total) < 1e-6,
       sameRun: b.hitPct ? Math.abs(b.hitFinal - run.non_crit_damage * b.hitPct / (run.skill_multiplier * 100)) / Math.max(1, b.hitFinal) < 1e-9 : true };
   });
-  await page.locator('#sec-dmg').screenshot({ path: OUT + '/9-dmg-final-steps.png' });
-  check('Damage Modifiers: bảng từng bước Weapon → Skill → Dex → Multiplier → Additive → Multiplicative → [Vulnerable] → Enemy DR = Hit, + Sát thương cuối, khớp §4',
-    fin.steps[0] === 'Weapon Damage' && fin.steps[1] === 'Skill' && fin.steps.includes('Additive [+]') && fin.steps.includes('Multiplier [x]') && fin.steps.includes('Multiplicative') && fin.steps[fin.steps.length - 1] === 'Enemy DR' &&
-    fin.lastVal === fin.hit && fin.rows[fin.rows.length - 1] === 'Sát thương cuối=' + fin.total && fin.hitOk && fin.sameRun, JSON.stringify(fin));
+  check('Damage Modifiers chỉ hiện thông số (hệ số từng rổ + tổng hệ số), không còn bảng tính damage / số damage; calc khớp §4', fin.calcUi === 0 && !fin.txt && fin.total && fin.hitOk && fin.sameRun, JSON.stringify(fin));
   // overtime: skill có "damage over N seconds"
   const ot = await page.evaluate(() => {
     const d = P.data();
@@ -1036,23 +1036,23 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       dotPools: !!b.poolsDot && b.poolsDot.gear >= b.poolsHit.gear, trap: trap.dotPct + '/' + trap.hitPct };
   });
   check('Overtime: Flurry + Poison Imbuement = Hit + 100% Base thành Poisoning (rổ DoT bật) · Poison Trap chỉ có overtime', ot.dotPct === ot.hitPct && /^540\/0$|^[\d.]+\/0$/.test(ot.trap) && ot.hitPct > 0 && Math.abs(ot.total - ot.sum) < 1e-6 && ot.dotPools, JSON.stringify(ot));
-  // bảng Overtime trên trang: Poison Imbuement đi từ Base damage của Flurry (= bảng Hit trước rổ) × 100% × rổ DoT
-  await page.evaluate(() => { const v = P.variant(); window.__barSaved = JSON.stringify(v.skills.bar); v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; P.changed('stats'); });
-  await page.waitForTimeout(300);
+  // Calculations → Skills: Overtime Poison Imbuement đi từ Base damage của Flurry × 100% × rổ DoT; Sát thương cuối = Hit + Overtime
+  await page.evaluate(() => { const v = P.variant(); window.__barSaved = JSON.stringify(v.skills.bar); v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; P.changed('stats'); P.openCalc(); });
+  await wait(200);
+  await page.locator('.calc-dlg .sk-slot', { hasText: 'Flurry' }).click();
+  await wait(150);
+  await page.locator('.calc-dlg .sk-line[data-id=ot0] > .sk-head .sk-toggle').click();
+  await wait(150);
   const otUi = await page.evaluate(() => {
-    const tabs = [...document.querySelectorAll('#sec-dmg .dm-final .dm-steps')];
-    const rows = (t) => [...t.querySelectorAll('.dm-step:not(.head)')];
-    const hit = tabs[0], poi = tabs.find((t) => /Overtime — Poison Imbuement/.test(t.querySelector('.dm-steps-head').textContent));
-    const hitBase = rows(hit)[2].querySelector('.dm-sval').textContent; // Weapon → Skill → Dex
-    const val = (t) => +rows(t).pop().querySelector('.dm-sval').textContent.replace(/,/g, '');
-    const fin = document.querySelector('#sec-dmg .dm-fin-row.total');
-    return { n: tabs.length, hitBase, poiStart: poi && rows(poi)[0].querySelector('.dm-sname').textContent + '=' + rows(poi)[0].querySelector('.dm-sval').textContent,
-      poiStep: poi && rows(poi)[1].querySelector('.dm-sfac').textContent, sum: val(hit) + (poi ? val(poi) : 0), total: +fin.querySelector('.dm-fin-val').textContent.replace(/,/g, ''), formula: fin.querySelector('.dm-fin-formula').textContent };
+    const val = (id) => { const e = document.querySelector(`.calc-dlg .sk-line[data-id=${id}] > .sk-head`); return e ? { l: e.querySelector('.sk-label').textContent, v: parseFloat(e.querySelector('.sk-value').textContent.replace(/,/g, '')) } : null; };
+    const b = P.calc.skillBreakdown(P.variant(), 'Rogue_Flurry');
+    return { hit: val('dmg'), ot: val('ot0'), base: val('ob0'), pct: val('or0'), tot: val('tot'), hitBase: b.hitBase, note: (document.querySelector('.calc-dlg .dm-imbue') || {}).textContent || '' };
   });
-  await page.locator('#sec-dmg .dm-final').screenshot({ path: OUT + '/9-dmg-overtime-imbue.png' });
+  await page.locator('.calc-dlg').screenshot({ path: OUT + '/9-calc-overtime-imbue.png' });
+  await page.locator('.calc-dlg .dlg-x').click();
   await page.evaluate(() => { const v = P.variant(); v.skills.bar = JSON.parse(window.__barSaved); P.changed('stats'); });
-  check('Overtime trên trang: bảng riêng "Overtime — Poison Imbuement" bắt đầu từ Base damage Flurry (= số ở bảng Hit) × 100% → Sát thương cuối = Hit + Poison Imbuement',
-    otUi.n === 2 && otUi.poiStart === 'Base damage Flurry=' + otUi.hitBase && otUi.poiStep === '×1.00' && Math.abs(otUi.sum - otUi.total) <= 1 && /Poison Imbuement/.test(otUi.formula), JSON.stringify(otUi));
+  check('Calculations → Skills: "Overtime · Poison Imbuement" từ Base damage Flurry × 100% → Sát thương cuối = Hit + Overtime, có ghi chú Imbued',
+    !!otUi.ot && /Poison Imbuement/.test(otUi.ot.l) && Math.abs(otUi.base.v - otUi.hitBase) <= 1 && otUi.pct.v === 100 && Math.abs(otUi.hit.v + otUi.ot.v - otUi.tot.v) <= 2 && /Imbued: Poison Imbuement/.test(otUi.note), JSON.stringify(otUi));
   await page.evaluate(() => { const v = P.variant(), r = JSON.parse(window.__ringSaved); if (r) v.gear.Ring1 = r; else delete v.gear.Ring1; P.changed('gear'); });
   await page.evaluate(() => window.scrollTo(0, 0));
 
@@ -1162,27 +1162,44 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     grp.n > 1 && grp.main.includes(`Paragon Start: Dexterity ×${grp.n}`) && grp.dexVal === (grp.n * 5).toFixed(1) && grp.add.some((x) => /Start: Damage to Elites ×\d+/.test(x)) && !grp.dupMain.length && !grp.dupAdd.length, JSON.stringify(grp));
   await page.evaluate(() => { const b = P.variant().paragon.boards[0]; b.alloc = JSON.parse(window.__pgSaved); P.changed('paragon'); });
 
-  // ---- Invocation Rune (runeword) vào tính toán: War Cry +7.5%[x], Vex +1 rank mọi skill, Ith +125 Weapon Damage ----
+  // ---- Invocation Rune (runeword) vào tính toán: War Cry +7.5%[x], Vex +1 rank mọi skill, Gar +10% Crit Chance ----
   const rune = await page.evaluate(() => {
     const v = P.variant(), keep = {};
     const before = P.calc.run(v), b0 = P.calc.skillBreakdown(v);
     const put = (slot, eff) => { keep[slot] = JSON.stringify(v.gear[slot]); v.gear[slot].gems = ['Rune_Condition_AllSkillsOnCD', eff]; };
     const slots = ['Helm', 'Chest', 'Pants'].filter((s) => v.gear[s]);
-    put(slots[0], 'Rune_Effect_Barbarian_WarCry'); put(slots[1], 'Rune_Effect_BonusToAllSkills'); put(slots[2], 'S15_Rune_Effect_Ith');
+    put(slots[0], 'Rune_Effect_Barbarian_WarCry'); put(slots[1], 'Rune_Effect_BonusToAllSkills'); put(slots[2], 'Rune_Effect_CritBuff');
     const r = P.calc.run(v), b1 = P.calc.skillBreakdown(v);
     const wc = r.src.find((x) => x.src === 'Rune' && x.bucket === 'misc_mult_list');
     const res = { slots, wc: wc && [wc.label, wc.value, wc.on], ind: [before.out.independent_multiplier, r.out.independent_multiplier],
-      rank: [b0.rank, b1.rank], wmin: [before.inp.weapon_min, r.inp.weapon_min], rs: r.src.filter((x) => x.bucket === 'skill_rank' && x.src === 'Rune').map((x) => x.label) };
+      rank: [b0.rank, b1.rank], crit: [before.inp.crit_chance, r.inp.crit_chance], rs: r.src.filter((x) => x.bucket === 'skill_rank' && x.src === 'Rune').map((x) => x.label) };
     // tắt War Cry → hết ×1.075
     v.calc.off[wc.key] = true; res.offInd = P.calc.run(v).out.independent_multiplier; delete v.calc.off[wc.key];
     Object.keys(keep).forEach((s) => { v.gear[s] = JSON.parse(keep[s]); });
     P.changed('gear');
     return res;
   });
-  check('Invocation Rune vào tính toán: War Cry ×1.075 (tắt được), Vex +1 rank, Ith +125 Weapon Damage',
+  check('Invocation Rune vào tính toán: War Cry ×1.075 (tắt được), Vex +1 rank, Gar +10% Crit Chance',
     rune.slots.length === 3 && !!rune.wc && rune.wc[1] === 0.075 && rune.wc[2] && Math.abs(rune.ind[1] / rune.ind[0] - 1.075) < 1e-9 && Math.abs(rune.offInd - rune.ind[0]) < 1e-9 &&
-    rune.rank[1] === rune.rank[0] + 1 && rune.rs.length === 1 && rune.wmin[1] === rune.wmin[0] + 125, JSON.stringify(rune));
+    rune.rank[1] === rune.rank[0] + 1 && rune.rs.length === 1 && Math.abs(rune.crit[1] - rune.crit[0] - 0.1) < 1e-9, JSON.stringify(rune));
 
+
+  // ---- Overpower (FORMULA §4.2): mỗi stack +15% [+], cộng với dòng "Damage Per Overpower Stack" ----
+  const op = await page.evaluate(() => {
+    const v = P.variant(), def = P.calc.run(v).inp.overpower_stacks;
+    const at = (n) => { v.calc.overpower = n; return P.calc.run(v).out.additive_bucket_multiplier; };
+    const f = (n, l) => P.calc.formula({ class: 'rogue', overpower_stacks: n, per_stack_add_list: l }).additive_bucket_multiplier;
+    const per = P.calc.run(v).src.filter((x) => x.on && x.bucket === 'overpower_add').reduce((t, x) => t + x.value, 0);
+    const res = { f: [f(0, []), f(4, []), f(4, [0.045])], diff: at(4) - at(0), want: 4 * (0.15 + per) };
+    delete v.calc.overpower; P.changed('stats');
+    return Object.assign(res, { def });
+  });
+  await wait(200);
+  const opRow = page.locator('.dm-table tr.dm-row', { hasText: 'Overpower (4 stack)' });
+  const opTxt = (await opRow.count()) ? await opRow.first().textContent() : '';
+  if (opTxt) { await opRow.first().scrollIntoViewIfNeeded(); await page.screenshot({ path: OUT + '/9-overpower.png' }); }
+  check('Overpower: mặc định 4 stack, +15% [+] mỗi stack (4 stack = +60%, thêm temper 4.5% = +78%), hiện trong Damage Modifiers',
+    op.def === 4 && [1, 1.6, 1.78].every((x, i) => Math.abs(op.f[i] - x) < 1e-9) && Math.abs(op.diff - op.want) < 1e-9 && /60(\.0)?%/.test(opTxt), JSON.stringify(op) + ' ' + opTxt);
 
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));

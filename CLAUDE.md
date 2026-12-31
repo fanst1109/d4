@@ -37,7 +37,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
   - `skilltree.js`: cây skill theo DOM của maxroll (`.d4t-TreeGraph`).
   - `paragon.js`: board, glyph, gắn / xoay board.
   - `calc.js`: công thức theo FORMULA.md.
-  - `stats.js`: sidebar như maxroll: card Calculations (dialog Effects / Skills, bật tắt nguồn) và card Stats (hover hiện nguồn); section Damage Modifiers riêng dưới card Equipment (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn, bảng từng bước sát thương cuối); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
+  - `stats.js`: sidebar như maxroll: card Calculations (dialog Skills: toàn bộ phần tính damage, bật tắt nguồn) và card Stats (hover hiện nguồn); section Damage Modifiers riêng dưới card Equipment (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn; chỉ hiện thông số, không hiện damage); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.
 - `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data.
 - `.cache/` (không commit): datamine, data và JS maxroll, ảnh chụp test.

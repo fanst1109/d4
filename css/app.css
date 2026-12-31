@@ -572,8 +572,6 @@ select.input { cursor: pointer; }
 details.src { margin-bottom: 8px; }
 details.src summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .extras { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 8px; }
-.affix-row { display: flex; gap: 6px; align-items: center; width: 100%; }
-.affix-row .input:first-child { flex: 1; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) {
@@ -759,11 +757,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .calc-dlg { width: min(880px, 100%); }
 .calc-body { overflow: hidden; }
 .calc-content { flex: 1 1 0; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 12px 4px; padding: 0 16px; }
-.calc-reset { display: flex; justify-content: flex-end; }
 .set-group { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid #202022; border-radius: 10px; background: #202022; flex: none; }
 .set-title { color: var(--grey-1); font-size: 12px; font-weight: 700; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
-.set-flags { column-width: 160px; }
-.set-flags label { display: block; color: var(--ink-2); padding: 1px 0; cursor: pointer; }
 .set-params { display: table; width: 100%; }
 .set-params label { display: table-row; }
 .set-params .prm-name { display: table-cell; white-space: nowrap; color: var(--grey-1); vertical-align: middle; width: 1%; padding: 3px 0; }
@@ -796,7 +791,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .sk-children { position: relative; padding-left: 16px; }
 .sk-children:before { content: ''; position: absolute; left: 5px; top: 0; bottom: 10px; border-left: 1px solid #444; }
 .sk-children > .sk-line > .sk-head:before { content: ''; position: absolute; left: -11px; top: calc(50% - 1px); width: 11px; border-top: 1px solid #444; }
-.set-flags label { break-inside: avoid; }
 
 /* ---- Tooltip skill (maxroll .d4t-GameTooltip.d4t-tip-skill) ---- */
 .gtip.sktip { font-size: 16px; margin-top: 2.6em; }
@@ -936,31 +930,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-badge { min-width: 26px; padding: 1px 4px; border-radius: 4px; background: var(--dm); color: #111; font-size: 11px; text-align: center; font-weight: 800; }
 .dm-title { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
 .dm-total { margin-left: auto; color: var(--dm); font-variant-numeric: tabular-nums; }
-.dm-final { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.dm-fin-head { padding: 0 6px 6px; font-weight: 700; color: var(--grey-1); }
-.dm-fin-row { display: flex; align-items: baseline; gap: 10px; padding: 3px 6px; color: var(--grey-1); }
-.dm-fin-label { flex: 0 0 110px; color: #fff; }
-.dm-fin-formula { flex: 1 1; min-width: 0; color: var(--grey-3); font-size: 13px; }
-.dm-fin-val { flex: 0 0 auto; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
-.dm-steps { margin: 6px 0 10px; }
 .dm-imbue { margin: 6px 6px 0; padding: 6px 10px; border-left: 3px solid #6fae5a; background: #1c211b; color: var(--grey-1); font-size: 13px; }
-.dm-dots { margin: 0 0 10px; }
-.dm-dot { display: grid; grid-template-columns: 220px 1fr 90px; gap: 8px; padding: 3px 6px 3px 30px; align-items: baseline; }
-.dm-dot .dm-sname { color: #fff; }
-.dm-dot .dm-snote { color: var(--grey-3); font-size: 13px; }
-.dm-dot .dm-sval { text-align: right; font-weight: 600; color: #dba864; font-variant-numeric: tabular-nums; }
-.dm-steps-head { padding: 4px 6px; color: #fff; font-weight: 700; }
-.dm-step { display: grid; grid-template-columns: 16px 130px 80px 1fr 110px; align-items: baseline; gap: 8px; padding: 3px 6px; color: var(--grey-1); border-radius: 4px; }
-.dm-step:hover { background: #232326; }
-.dm-step.head { color: var(--grey-3); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
-.dm-step .dm-op { color: var(--grey-3); text-align: center; }
-.dm-step .dm-sname { color: #fff; }
-.dm-step .dm-sfac { font-variant-numeric: tabular-nums; color: #dba864; }
-.dm-step .dm-snote { color: var(--grey-3); font-size: 13px; min-width: 0; }
-.dm-step .dm-sval { text-align: right; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) { .dm-step { grid-template-columns: 16px 110px 70px 1fr 90px; } .dm-step .dm-snote { font-size: 12px; } }
-.dm-fin-row.total { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
-.dm-fin-row.total .dm-fin-val { color: #8fdf6f; font-weight: 800; }
 .dm-total-row { display: flex; justify-content: space-between; margin-top: 12px; padding: 10px 6px 2px; border-top: 1px solid var(--line); font-weight: 800; color: #fff; }
 .hero-src li.off { opacity: .55; }
 /* tooltip skill: số damage thật (1 hit không Crit) sau "N% damage" */
@@ -1014,7 +984,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-skill:hover { border-color: #444; }
 .dm-skill.on { border-color: var(--blue, #3b82f6); background: #16213a; color: #fff; }
 .dm-skill .sk-ic { width: 26px; height: 26px; border-radius: 4px; background-size: cover; background-color: #000; }
-.dm-skill b { color: #6fdc6f; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .dmg-delta .dd-rows { display: grid; gap: 2px; flex: 1 1 100%; }
 .dmg-delta .dd-row { display: grid; grid-template-columns: 220px 150px 1fr 1fr; gap: 10px; align-items: baseline; }

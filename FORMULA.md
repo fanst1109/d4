@@ -169,9 +169,12 @@ expected_crit_factor = 1 + (effective_crit_chance * 0.50)
 base_vuln_factor = 1.20 (khi quái dính trạng thái Vulnerable)
 
 # Overpower Stacking (Lord of Hatred):
+# Mỗi stack: +15% damage [+] (datamine Overpower_Power: 0.15 + Overpower_Damage_Bonus_Per_Stack), mỗi stack kéo dài 4 giây.
 # Tối đa 4 stack cơ bản (có thể nâng lên tối đa 16 stack nhờ Aspect/Talisman).
-# Các dòng "+X% damage per Overpower stack" cộng vào additive_bucket_multiplier:
-overpower_add_bonus = overpower_stacks * sum(per_stack_add_list)
+# Các dòng "+X% damage per Overpower stack" cộng thêm vào 15% gốc, tất cả vào additive_bucket_multiplier:
+overpower_add_bonus = overpower_stacks * (0.15 + sum(per_stack_add_list))
+# Planner luôn tính 4 stack.
+# Vd 4 stack, không có dòng nào khác: +60% [+]; thêm temper +4.5% mỗi stack: 4 × 19.5% = +78% [+]
 # Các dòng "[x]Y% damage per Overpower stack" nhân độc lập theo tổng stack:
 overpower_mult_factor = prod(1 + (overpower_stacks * y_i))
 
@@ -275,12 +278,11 @@ effective_hp = max_life / (1 - total_dr)
   Qax (Resource→Damage)  → misc_mult_list +100%   (tối đa, tiêu hết Primary Resource)
   Vex                    → +1 rank mọi skill
   Gar                    → crit_chance +10%       (2% × 5 stack)
-  Ith                    → weapon_flat +125       (5 × 25 stack, cộng 1 lần vào Weapon Damage của đòn)
   Xal                    → life_pct +20%
-  Sol / Lac              → dr_sources_list +15% / +40%
+  Lac                    → dr_sources_list +40%
   Mot (Dark Shroud)      → 5 shadow: +40% kháng mọi hệ, +20% DR
   Qua / Ner / Kel        → Movement Speed (chỉ hiển thị)
-- Chưa tính: Lo (Deadly Strike), Yom (Petrify: crit damage [x] riêng cho đòn Crit) — FORMULA chưa có rổ.
+- Chưa tính: Yom (Petrify: crit damage [x] riêng cho đòn Crit) — FORMULA chưa có rổ.
 ```
 
 ### 6.4 Paragon (node + glyph)

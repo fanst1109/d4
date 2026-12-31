@@ -2094,7 +2094,6 @@ type Rune struct {
 	Cooldown float64 `json:"cooldown,omitempty"`
 	Overflow string  `json:"overflow,omitempty"`
 	Phrase   string  `json:"phrase,omitempty"` // tên runeword: prefix (condition) / suffix (effect)
-	Seasonal bool    `json:"seasonal,omitempty"`
 	Icon     *uint32 `json:"icon"`
 }
 
@@ -3235,9 +3234,8 @@ func (b *Builder) itemPowerDamage(ip float64) float64 {
 
 func (b *Builder) buildRunes(out *Out) {
 	for _, kind := range []string{"Condition", "Effect"} {
-		// Rune_* (thường) + S15_Rune_* (rune season hiện tại, maxroll cũng có)
-		ids := append(b.L.TreeList("base/meta/Item", "Rune_"+kind+"_", ".itm.json"), b.L.TreeList("base/meta/Item", "S15_Rune_"+kind+"_", ".itm.json")...)
-		for _, id := range ids {
+		// chỉ Rune_* (thường); bỏ rune theo season (S15_Rune_*)
+		for _, id := range b.L.TreeList("base/meta/Item", "Rune_"+kind+"_", ".itm.json") {
 			it := b.L.Load("base/meta/Item/" + id + ".itm.json")
 			if it == nil {
 				continue
@@ -3252,7 +3250,6 @@ func (b *Builder) buildRunes(out *Out) {
 				Offering: int(num(it["dwRunicPowerAmount"])), Rarity: int(num(it["eRuneRarity"])),
 				Cooldown: num(it["flICDOverrideSeconds"]), Overflow: stl["RuneOverflowBehavior"],
 				Phrase: stl["RunewordPhrasePrefix"] + stl["RunewordPhraseSuffix"]}
-			r.Seasonal = strings.HasPrefix(id, "S15_")
 			out.Runes[id] = r
 		}
 	}
@@ -3309,9 +3306,7 @@ func sparsePatterns(c classCfg) []string {
 		"/json/base/meta/Item/Gem_*",
 		"/json/base/meta/Item/Rune_*",
 		"/json/base/meta/ItemType/",
-		"/json/base/meta/Item/S15_Rune_*",
 		"/json/enUS_Text/meta/StringList/Item_Rune_*",
-		"/json/enUS_Text/meta/StringList/Item_S15_Rune_*",
 		"/json/base/meta/Recipe/Tempering_*",
 		"/json/enUS_Text/meta/StringList/Item_*_Legendary_Generic_*",
 		"/json/enUS_Text/meta/StringList/Item_Gem_*",

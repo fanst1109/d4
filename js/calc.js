@@ -44,6 +44,7 @@
   const resDR = (res, def = DEFENSE_DEFAULT) => drCurve(res, def.resScalar, def.resDamping);
   const MONSTER_DR = 0.80;         // §0 / §1
   const CRIT_FACTOR = 1.50;        // §4.1
+  const OVERPOWER_PER_STACK = 0.15; // §4.2: mỗi Overpower stack +15% [+]
   const VULN_FACTOR = 1.20;        // §4.2
 
   // Hiệu ứng Invocation Rune (runeword = 1 Ritual + 1 Invocation trong cùng món), số như maxroll, lấy MAX (đủ stack).
@@ -55,14 +56,11 @@
     Rune_Effect_BonusToAllSkills: { rank: 1, note: '+1 rank mọi skill' },
     Rune_Effect_CritBuff: { b: [['crit_chance', 0.10]], raw: ['+10% Critical Strike Chance'], note: '+2% Crit Chance × 5 stack' },
     Rune_Effect_MaxHPIncrease: { b: [['life_pct', 0.20]], raw: ['+20% Maximum Life'] },
-    S15_Rune_Effect_Ith: { b: [['weapon_flat', 125]], raw: ['+125 Weapon Damage'], note: '+5 Weapon Damage × 25 stack' },
-    S15_Rune_Effect_Sol: { b: [['dr_sources_list', 0.15]], raw: ['+15% Damage Reduction'] },
     Rune_Effect_Barbarian_ChallengingShout: { b: [['dr_sources_list', 0.40]], raw: ['+40% Damage Reduction'] },
     Rune_Effect_Rogue_DarkShroud: { b: [['dr_sources_list', 0.20]], raw: ['+40% Resistance to All Elements', '+20% Damage Reduction'], note: '5 shadow: +8% kháng mỗi shadow, đủ 5 → +20% DR' },
     Rune_Effect_Rogue_Concealment: { raw: ['+60% Movement Speed'] },
     Rune_Effect_MobilityBuff: { raw: ['+50% Movement Speed'], note: '+10% × 5 stack' },
     Rune_Effect_Paladin_Rally: { raw: ['+20% Movement Speed'] },
-    S15_Rune_Effect_Lo: { raw: ['+25% Deadly Strike Chance'], note: 'Deadly Strike chưa có trong FORMULA' },
   };
   const runesOf = (g, data) => (g.gems || []).map((id) => id && (data.runes || {})[id]).filter(Boolean);
   function runewordOf(g, data) {
@@ -81,6 +79,7 @@
     as_bucket_2_list: { label: 'Attack Speed Bucket 2 (Buff)', unit: '%' },
     dmg_add_list: { label: 'Additive [+]', unit: '%' },
     overpower_add: { label: '[+] mỗi Overpower stack', unit: '%' },
+    overpower_base: { label: 'Overpower [+] (15% × số stack)', unit: '%' }, // chỉ để hiển thị: formula() tự cộng phần gốc này
     gear_crit_mult_list: { label: 'Gear Crit Damage [x]', unit: '%' },
     gear_vuln_mult_list: { label: 'Gear Vulnerable Damage [x]', unit: '%' },
     gear_dot_mult_list: { label: 'Gear DoT Damage [x]', unit: '%' },
@@ -273,7 +272,7 @@
     const r = inp.skill_rank || 1;
     o.skill_multiplier = (inp.base_skill_pct || 0) * (1 + 0.10 * (r - 1) + 0.05 * Math.floor(r / 5));
     // bước 3 (+ Overpower §4.2: per-stack [+] cộng vào rổ additive)
-    o.overpower_add_bonus = (inp.overpower_stacks || 0) * sum(inp.per_stack_add_list);
+    o.overpower_add_bonus = (inp.overpower_stacks || 0) * (OVERPOWER_PER_STACK + sum(inp.per_stack_add_list));
     o.additive_bucket_multiplier = 1 + sum(inp.dmg_add_list) + o.overpower_add_bonus;
     // bước 4: 4 rổ gear [x]; crit chỉ khi Crit, vuln chỉ khi Vulnerable, dot chỉ khi DoT
     o.gear_crit_bucket = 1 + sum(inp.gear_crit_mult_list);
@@ -630,7 +629,7 @@
   const tormentPenalty = () => 0;
 
   const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: false, elite: false, healthy: false, injured: false,
-    dtype: 'auto', overpower: 0, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
+    dtype: 'auto', overpower: 4, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
 
   function skillInfo(v, data, ctx) {
     const bar = (v.skills.bar || []).filter(Boolean);
@@ -865,6 +864,8 @@
     add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
     add({ key: 'base:life', src: 'Base', label: 'Base Life (Level 70)', bucket: 'max_life', value: BASE_LIFE });
     add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT });
+    const opStacks = +ctx.overpower || 0;
+    if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
 
     const sk = skillInfo(v, data, ctx);
     const rankBonus = [];
@@ -1016,7 +1017,7 @@
     }
 
     // nhập tay (charm, buff, merc…)
-    (v.extras || []).forEach((e, i) => { if (e.bucket) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || '—', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1), manual: true }); });
+    (v.extras || []).forEach((e, i) => { if (e.bucket) add({ key: 'extra:' + (e.id || i), src: 'Nhập tay', label: e.label || '—', bucket: e.bucket, value: (+e.value || 0) / (BUCKETS[e.bucket] && BUCKETS[e.bucket].unit === '%' ? 100 : 1) }); });
 
     // skill rank: điểm skill tree + "+N to <Skill / Category> Skills"
     if (sk) {
@@ -1097,7 +1098,7 @@
     const avg = (f) => (use.length ? add(f) / use.length : 0);
     const inp = {
       class: P.build.cls,
-      // + Weapon Damage không thuộc món nào (Ith Rune…) cộng 1 lần vào đòn đánh
+      // + Weapon Damage không thuộc món nào cộng 1 lần vào đòn đánh
       weapon_min: add((w) => w.min) + total('weapon_flat'), weapon_max: add((w) => w.max) + total('weapon_flat'), weapon_base_aps: avg((w) => w.aps),
       as_bucket_1_list: list('as_bucket_1_list'), as_bucket_2_list: list('as_bucket_2_list'),
       // % skill và rank luôn lấy từ data + skill tree / đồ (không nhập tay) — như tooltip skill
