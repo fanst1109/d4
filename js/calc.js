@@ -657,8 +657,8 @@
   // Season 16: Torment không trừ Armor / kháng (FORMULA §5) — m (Ideal modifier) chỉ chỉnh damage quái
   const tormentPenalty = () => 0;
 
-  // elite: true — mục tiêu mặc định là Elite / Boss, nên "Damage to Elites" luôn tính
-  const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: false, elite: true, healthy: false, injured: false,
+  // Lấy MAX: mục tiêu mặc định là Elite, bị khống chế (CC), còn nhiều máu (Healthy) và Vulnerable, đứng gần
+  const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: true, elite: true, healthy: true, injured: false,
     dtype: 'auto', overpower: 4, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
 
   function skillInfo(v, data, ctx) {
@@ -1045,7 +1045,7 @@
         const lab = label + (bo.met ? ' (Bonus)' : ` (Bonus: cần ${bo.need} ${bo.attr}, có ${Math.round(bo.have)})`);
         const sm = P.plain(bo.text).match(/^\+?([\d.]+) (Strength|Dexterity|Intelligence|Willpower)$/);
         if (sm) { if (bo.met && STAT_NAME[main] === sm[2]) add({ key: `pg:${bi}:${idx}:B`, src: 'Paragon', rar: 'rare', label: lab, text: P.plain(bo.text), bucket: 'main_stat', value: +sm[1] }); return; }
-        classifyLine(bo.text, main).forEach((c, j) => add({ key: `pg:${bi}:${idx}:B${j}`, src: 'Paragon', rar: 'rare', label: lab, text: P.plain(bo.text), ...c, cond: bo.met ? c.cond : 'other' }));
+        classifyLine(bo.text, main).forEach((c, j) => add({ key: `pg:${bi}:${idx}:B${j}`, src: 'Paragon', rar: 'rare', label: lab, text: P.plain(bo.text), ...c, ...(bo.met ? null : { cond: 'other', unmet: true }) }));
       });
     }
 

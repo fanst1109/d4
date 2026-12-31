@@ -958,8 +958,11 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-row .dm-note { color: var(--grey-3); font-size: 12px; }
 .dm-table .dm-c.no { color: #555; }
 .dm-table .dm-row td.dm-c:not(.no) { color: #6fdc6f; }
-.dm-table .dm-src.off .dm-name { color: #666; text-decoration: line-through; }
-.dm-table .dm-src label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.dm-table .dm-src.off .dm-name, .dm-table .dm-add-row.off .dm-name { color: #666; text-decoration: line-through; }
+.dm-table .dm-src label, .dm-table .dm-add-row label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.dm-table .dm-fixed { display: inline-flex; gap: 8px; align-items: center; padding-left: 21px; }
+.tooltip .vi { font-family: 'Source Sans 3', sans-serif; font-size: .88em; line-height: 1.4; }
+.tooltip .vi .vi { font-size: 1em; }
 .dm-table .dm-foot td { color: #dba864; font-weight: 600; border-bottom: 1px solid #333; }
 .dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }
 .dm-table .dm-total td { padding-top: 10px; color: #fff; font-weight: 700; border-bottom: 0; }

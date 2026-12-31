@@ -276,9 +276,10 @@
     return out;
   }
   // bật / tắt 1 nhóm nguồn (lưu ở v.calc.on / off)
-  function flipGroup(members, want) {
+  // autoOf: nguồn có tự bật không (Damage Modifiers: xét mọi cột, vì nguồn DoT chỉ tự bật ở cột Overtime)
+  function flipGroup(members, want, autoOf = (x) => x.auto) {
     const ctx = ctxOf();
-    members.forEach((x) => { delete ctx.off[x.key]; delete ctx.on[x.key]; if (want !== x.auto) (want ? ctx.on : ctx.off)[x.key] = true; });
+    members.forEach((x) => { delete ctx.off[x.key]; delete ctx.on[x.key]; if (want !== !!autoOf(x)) (want ? ctx.on : ctx.off)[x.key] = true; });
   }
   function dmgSection(res) {
     const { out, src } = res;
@@ -302,6 +303,17 @@
     }
     cols.forEach((c) => { c.on = new Map(c.p.src.map((x) => [x.key, x.on])); });
     const onIn = (c, s) => !!c.on.get(s.key);
+    const autoKeys = new Set([].concat(...cols.map((c) => c.p.src.filter((x) => x.auto).map((x) => x.key))));
+    const autoOf = (x) => autoKeys.has(x.key);
+    // vì sao có cột "—": điều kiện damage type, hoặc nguồn chỉ dành cho đòn đánh / cho Overtime
+    const partNote = (items, sums) => {
+      const on = sums.map((x) => !!x);
+      if (on.every((x) => x)) return '';
+      const conds = [...new Set(items.filter((x) => !x.unmet).map((x) => x.cond).filter(Boolean))];
+      if (!on.some((x) => x)) return conds.length ? 'cần ' + conds.map(condText).join(' / ') : '';
+      if (conds.length === 1 && /^types?:/.test(conds[0])) return 'chỉ ' + condText(conds[0]);
+      return on[0] ? 'chỉ Hit' : on.slice(1).every((x) => x) ? 'chỉ Overtime' : '';
+    };
     const cell = (txt, on) => h('td.dm-c' + (on ? '' : '.no'), txt);
     const head = (badge, cls, title, desc) => h('tr.dm-gh.' + cls, h('th', { colSpan: 1 + cols.length }, h('span.dm-badge', badge), h('span.dm-title', title), h('span.dm-desc', desc)));
     const foot = (label, f) => h('tr.dm-foot', h('td', label), cols.map((c) => h('td.dm-c', xv(f(c.p)))));
@@ -322,8 +334,14 @@
     const byName = {};
     add.forEach((x) => { (byName[nameOf(x)] = byName[nameOf(x)] || []).push(x); });
     const addRows = Object.keys(byName).sort((a2, b2) => (a2 === 'All Damage' ? -1 : b2 === 'All Damage' ? 1 : a2.localeCompare(b2))).map((n) => {
-      const tr = h('tr.dm-row', h('td', h('span.dm-name', n)),
-        cols.map((c) => { const v = byName[n].filter((x) => onIn(c, x)).reduce((t, x) => t + x.value, 0); return cell(v ? '+' + pct(v) : '—', !!v); }));
+      const items = byName[n], own = items.filter((x) => !x.manual && !x.unmet), miss = items.filter((x) => x.unmet);
+      const sums = cols.map((c) => items.filter((x) => onIn(c, x)).reduce((t, x) => t + x.value, 0));
+      const on = sums.some((x) => x);
+      const note = [partNote(items, sums), miss.length ? `thiếu +${pct(miss.reduce((t, x) => t + x.value, 0))} vì chưa đủ stat` : ''].filter(Boolean).join(' · ');
+      const name = [h('span.dm-name', n), note ? h('span.dm-note', note) : null];
+      const tr = h('tr.dm-row.dm-add-row' + (on ? '' : '.off'),
+        h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
+        sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
       P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
       return tr;
     });
@@ -331,8 +349,8 @@
     // × Multiplicative: từng nguồn nhân riêng; checkbox bật / tắt nguồn (lưu ở v.calc.on / off như Calculations)
     const ind = groupSrc(src.filter((x) => IND_B.includes(x.bucket)));
     const anyOn = (x) => cols.some((c) => onIn(c, x.members[0]));
-    ind.sort((a2, b2) => anyOn(b2) - anyOn(a2));
-    const flip = (x) => () => { flipGroup(x.members, !anyOn(x)); P.changed('stats'); };
+    // giữ nguyên thứ tự khi bật / tắt (không dồn dòng tắt xuống cuối) để bấm lại được đúng chỗ
+    const flip = (x) => () => { flipGroup(x.members, !anyOn(x), autoOf); P.changed('stats'); };
     const indRows = ind.map((x) => {
       const tr = h('tr.dm-row.dm-src' + (anyOn(x) ? '' : '.off'),
         h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),

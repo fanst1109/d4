@@ -1110,6 +1110,35 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('.sec-tab', { hasText: 'Equipment' }).click();
   await wait(200);
 
+  // ---- Damage Modifiers: bật / tắt không đổi chỗ dòng; bấm lần 2 về như cũ (cả nguồn chỉ chạy ở Overtime); Additive có checkbox; tooltip tiếng Việt đúng font ----
+  const dmTog = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), pd = d.paragon, saved = JSON.stringify([v.paragon, v.skills.bar, v.calc]);
+    const bane = Object.values(pd.glyphs).find((g) => g.name === 'Bane').id;
+    const ids = ['00', '01', '03', '07'].map((x) => Object.keys(pd.boards).find((i) => i.endsWith('_' + x)));
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+    v.paragon.boards = ids.map((id, i) => ({ id, x: i, y: 0, rot: 0, glyph: i === 3 ? bane : null, glyphLvl: 100, alloc: pd.boards[id].cells.map((c, k) => (c ? k : -1)).filter((k) => k >= 0) }));
+    P.changed('stats');
+    const rows = () => [...document.querySelectorAll('#sec-dmg .dm-src, #sec-dmg .dm-add-row')];
+    const names = () => rows().map((r) => r.querySelector('.dm-name').textContent), tot = () => P.calc.skillBreakdown(v).total;
+    const n0 = names(), t0 = tot(), bad = [];
+    n0.forEach((name, i) => {
+      if (!rows()[i].querySelector('.dm-chk')) return;
+      const was = rows()[i].querySelector('.dm-chk').checked, txt = rows()[i].textContent;
+      rows()[i].querySelector('.dm-chk').click();
+      if (names().join('|') !== n0.join('|') || rows()[i].querySelector('.dm-chk').checked === was) bad.push(name + ' (lần 1)');
+      rows()[i].querySelector('.dm-chk').click();
+      if (rows()[i].textContent !== txt || Math.abs(tot() / t0 - 1) > 1e-9) bad.push(name + ' (lần 2)');
+    });
+    const get = (re) => (rows().find((r) => re.test(r.textContent)) || {}).textContent || '';
+    const res = { n: n0.length, bad, cc: get(/Crowd Controlled/), healthy: get(/Healthy/), elite: get(/Elites/) };
+    const r = rows().find((x) => x.classList.contains('dm-add-row')); r.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
+    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /Cộng vào rổ/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : ''; P.hideTip();
+    [v.paragon, v.skills.bar, v.calc] = JSON.parse(saved); P.changed('stats');
+    return res;
+  });
+  check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip tiếng Việt dùng Source Sans 3',
+    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^"?Source Sans 3/.test(dmTog.font), JSON.stringify(dmTog));
+
   // ---- Dark Dance: chỉ nhân vụ nổ infection của Shadow Imbuement, không nhân Hit / Poison ----
   const dark = await page.evaluate(() => {
     const d = P.data(), v = P.variant(), T = d.skillTree.nodes, saved = JSON.stringify([v.skills, v.talisman, v.calc]);

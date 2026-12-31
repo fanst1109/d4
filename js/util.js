@@ -86,6 +86,13 @@ window.P = window.P || {};
 
   // Tooltip dùng chung: P.tip(el, () => htmlString)
   let tipEl = null;
+  // font game (DiabloSerif…) không có dấu tiếng Việt → khối chữ có tiếng Việt dùng Source Sans 3 (class .vi)
+  const VI = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]/;
+  const BLOCK = 'li,p,div,td';
+  function markVi(t) {
+    const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) if (VI.test(w.currentNode.data)) { const b = w.currentNode.parentElement.closest(BLOCK); if (b && b !== t) b.classList.add('vi'); }
+  }
   function ensureTip() {
     if (!tipEl) { tipEl = P.h('div.tooltip'); document.body.append(tipEl); }
     return tipEl;
@@ -106,6 +113,7 @@ window.P = window.P || {};
       if (!html) return;
       const t = ensureTip();
       t.innerHTML = html;
+      markVi(t);
       t.classList.toggle('bare', html.startsWith('<div class="gtip')); // tooltip kiểu game tự có khung
       t.classList.add('show');
       placeTip(e);
