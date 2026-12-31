@@ -1327,6 +1327,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Mercenary → sát thương (Hit / Poison): Subo ×1.2 / ×1.56, Raheir Taunt + Core ×1.4375 (Poison ×1.15), Inspiration ×1.4375, Varyana Dismembering chỉ đòn đánh ×1.2, Aldkin +15% Crit Chance, chi viện Bloodthirst +10% Attack Speed',
     mCalc.subo === '1.2/1.56' && /^1\.4375\//.test(mCalc.taunt) && mCalc.insp === '1.4375/1.4375' && mCalc.expose === '1.2/1' && mCalc.crit === 0.15 && mCalc.as === 0.1 && mCalc.fx, JSON.stringify(mCalc));
 
+  // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
+  const torch = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), saved = JSON.stringify([v.talisman, v.skills, v.calc]);
+    v.skills.tree = { [d.skillTree.nodes.findIndex((n) => n.power === 'Rogue_Flurry' && n.kind === 'skill')]: 5 }; v.skills.bar = ['Rogue_Flurry', null, null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+    v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
+    v.talisman.charms = [null, null, null, null, null, null];
+    const run = () => { const r = P.calc.run(v), b = P.calc.skillBreakdown(v), c = P.calc.coreTotals(r.raw, 'rogue'); return { main: r.inp.main_stat, rank: r.inp.skill_rank, dex: c.Dexterity, str: c.Strength, set: P.talisman.setState(v.talisman, v.gear).count.Talisman_Rogue_04 || 0, k: b.main }; };
+    const a = run();
+    v.talisman.charms[0] = { id: 'S15_Charm_Unique_HellfireTorch', affixes: [], torch: 'HellfireTorch_Rogue_04' };
+    const b = run();
+    [v.talisman, v.skills, v.calc] = JSON.parse(saved);
+    const flat = P.calc.run(v).inp;
+    return { flat: flat.main_stat_flat * (1 + flat.main_stat_pct) === flat.main_stat, inc: +((b.main - a.main) / a.main).toFixed(4), str: +((b.str - a.str) / a.str).toFixed(4), same: Math.abs(b.main - b.dex) < 1e-6, rank: b.rank - a.rank, set: b.set - a.set, up: b.k > a.k,
+      dex10: P.calc.classifyLine('+10% Dexterity', 'dex')[0], str10: P.calc.classifyLine('+10% Strength', 'dex').length };
+  });
+  check('Hellfire Torch: +20% All Stats nhân tổng stat (Dexterity vào sát thương, cả Strength), +4 rank, +1 set count; "+10% Dexterity" cũng tính',
+    torch.flat && torch.inc > 0.1 && torch.inc <= 0.2 && torch.str > 0.1 && torch.str <= 0.2 && torch.same && torch.rank === 4 && torch.set === 1 && torch.up && torch.dex10 && torch.dex10.bucket === 'main_stat_pct' && torch.dex10.value === 0.1 && !torch.str10, JSON.stringify(torch));
+
   // ---- Charm: chỉ chọn được rank skill, kháng, Maximum Resource, Total Armor, Movement Speed ----
   const chOpt = await page.evaluate(() => {
     const t = P.variant().talisman, saved = JSON.stringify(t), d = P.data();
@@ -1490,7 +1508,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     grp.n > 1 && grp.main.includes(`Paragon Start: Dexterity ×${grp.n}`) && grp.dexVal === (grp.n * 5).toFixed(1) && grp.add.some((x) => /Start: Damage to Elites ×\d+/.test(x)) && !grp.dupMain.length && !grp.dupAdd.length, JSON.stringify(grp));
   await page.evaluate(() => { const b = P.variant().paragon.boards[0]; b.alloc = JSON.parse(window.__pgSaved); P.changed('paragon'); });
 
-  // ---- Invocation Rune (runeword) vào tính toán: War Cry +7.5%[x], Vex +1 rank mọi skill, Gar +10% Crit Chance ----
+  // ---- Invocation Rune (runeword) vào tính toán: War Cry +7.5%[x], Vex +3 rank mọi skill (Overflow max), Gar +10% Crit Chance ----
   const rune = await page.evaluate(() => {
     const v = P.variant(), keep = {};
     const before = P.calc.run(v), b0 = P.calc.skillBreakdown(v);
@@ -1507,9 +1525,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.changed('gear');
     return res;
   });
-  check('Invocation Rune vào tính toán: War Cry ×1.075 (tắt được), Vex +1 rank, Gar +10% Crit Chance',
+  check('Invocation Rune vào tính toán: War Cry ×1.075 (tắt được), Vex +3 rank, Gar +10% Crit Chance',
     rune.slots.length === 3 && !!rune.wc && rune.wc[1] === 0.075 && rune.wc[2] && Math.abs(rune.ind[1] / rune.ind[0] - 1.075) < 1e-9 && Math.abs(rune.offInd - rune.ind[0]) < 1e-9 &&
-    rune.rank[1] === rune.rank[0] + 1 && rune.rs.length === 1 && Math.abs(rune.crit[1] - rune.crit[0] - 0.1) < 1e-9, JSON.stringify(rune));
+    rune.rank[1] === rune.rank[0] + 3 && rune.rs.length === 1 && Math.abs(rune.crit[1] - rune.crit[0] - 0.1) < 1e-9, JSON.stringify(rune));
 
 
   // ---- Overpower (FORMULA §4.2): mỗi stack +15% [+], cộng với dòng "Damage Per Overpower Stack" ----

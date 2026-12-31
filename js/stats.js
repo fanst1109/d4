@@ -148,12 +148,14 @@
         const items = calcEntries(res, 'main_stat');
         core.push(statRow(st, num(inp.main_stat), () => heroTip(st, num(inp.main_stat),
           [`Increases Skill Damage by <span class="d4-color-number">+${num((out.main_stat_multiplier - 1) * 100, 1)}%</span>`],
-          [{ title: 'Sum', total: num(inp.main_stat), unit: 'flat', items }])));
+          [{ title: 'Sum', total: num(inp.main_stat_flat), unit: 'flat', items },
+            ...(inp.main_stat_pct ? [{ title: 'Increased', total: '+' + pct(inp.main_stat_pct), unit: '%', items: calcEntries(res, 'main_stat_pct') }] : [])])));
         return;
       }
       const items = [{ src: 'Base', label: 'Base', value: base[KEY[st]] || 0 }, ...o.flat];
-      const tot = sumV(items);
-      core.push(statRow(st, num(tot), () => heroTip(st, num(tot), null, [{ title: 'Sum', total: num(tot), unit: 'flat', items }])));
+      const sum = sumV(items), inc = sumV(o.inc), tot = sum * (1 + inc);
+      core.push(statRow(st, num(tot), () => heroTip(st, num(tot), null, [{ title: 'Sum', total: num(sum), unit: 'flat', items },
+        ...(inc ? [{ title: 'Increased', total: '+' + pct(inc), unit: '%', items: o.inc }] : [])])));
     });
 
     // ---- Resistances ----
@@ -478,7 +480,7 @@
         line('type', 'Type', esc(res.dtype)),
         line('wd', 'Weapon Damage', `${num(b.weapon)} <span class="d4-color-lightgray">[${num(inp.weapon_min)} - ${num(inp.weapon_max)}]</span>`, null, { title: res.weapons.map((w) => P.SLOT_LABEL[w.slot] + ': ' + w.type).join(' + ') }),
         line('coef', 'Skill', `${cl ? `${num(cl.hitPct, 1)}% × ${num(cl.pct, 1)}% = ` : ''}${num(b.hitPct, 1)}% <span class="d4-color-lightgray">· Rank ${b.rank}${b.asK !== 1 ? ` · ${num(b.hitPctBase, 1)}% × tốc độ đánh ${num(b.asK, 2)}` : ''}</span>`, cl ? null : srcLines(res, 'skill_rank')),
-        line('main', mainName, xv2(b.main), srcLines(res, 'main_stat')),
+        line('main', mainName, xv2(b.main), [...srcLines(res, 'main_stat'), ...srcLines(res, 'main_stat_pct')]),
         ...poolKids('h', b.poolsHit),
       ];
       const dotLines = b.dots.map((x, i) => {

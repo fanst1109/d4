@@ -39,7 +39,7 @@
   const RUNE_FX = {
     Rune_Effect_Barbarian_WarCry: { b: [['misc_mult_list', 0.075]], note: 'War Cry: +7.5%[x] damage' },
     Rune_Effect_ResourceToDamage: { b: [['misc_mult_list', 1]], note: 'tiêu hết Primary Resource: tối đa +100%[x] damage trong 1s' },
-    Rune_Effect_BonusToAllSkills: { rank: 1, note: '+1 rank mọi skill' },
+    Rune_Effect_BonusToAllSkills: { rank: 3, note: '+3 rank mọi skill (Overflow tối đa 3)' },
     Rune_Effect_CritBuff: { b: [['crit_chance', 0.10]], raw: ['+10% Critical Strike Chance'], note: '+2% Crit Chance × 5 stack' },
     Rune_Effect_MaxHPIncrease: { b: [['life_pct', 0.20]], raw: ['+20% Maximum Life'] },
     Rune_Effect_Barbarian_ChallengingShout: { b: [['dr_sources_list', 0.40]], raw: ['+40% Damage Reduction'] },
@@ -59,6 +59,7 @@
   const BUCKETS = {
     weapon_flat: { label: '+Weapon Damage', unit: 'flat' },
     main_stat: { label: 'Main Stat', unit: 'flat' },
+    main_stat_pct: { label: 'Main Stat %', unit: '%' },
     skill_rank: { label: 'Skill Rank', unit: 'flat' },
     crit_chance: { label: 'Critical Strike Chance', unit: '%' },
     as_bucket_1_list: { label: 'Attack Speed Bucket 1 (Gear)', unit: '%' },
@@ -338,6 +339,8 @@
     if (/Weapon Damage$/.test(t) && !/%/.test(t)) return [{ bucket: 'weapon_flat', value: n }];
     if (new RegExp('^\\+?[\\d.]+ ' + STAT_NAME[mainStat] + '$').test(t)) return [{ bucket: 'main_stat', value: n }];
     if (/^\+?[\d.]+ All Stats$/.test(t)) return [{ bucket: 'main_stat', value: n }];
+    // "+20% All Stats" (Hellfire Torch…), "+10% Dexterity": nhân tổng stat (game: (Σ stat) × (1 + Σ %))
+    if (new RegExp('^\\+?[\\d.]+% (' + STAT_NAME[mainStat] + '|All Stats)$').test(t)) return [{ bucket: 'main_stat_pct', value: pct }];
     if ((m = t.match(/^x[\d.]+% (\w+) and (\w+) Damage Multiplier$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: 'type:' + m[1] }];
     if (/^\+?[\d.]+ Maximum Life$/.test(t)) return [{ bucket: 'max_life', value: n }];
     if (/^\+?[\d.]+% Maximum Life$/.test(t)) return [{ bucket: 'life_pct', value: pct }];
@@ -661,18 +664,20 @@
     if (per) per.value = per.pct * per.have / 5;
     return { g, active, stats, attr, need, have, met: active && have >= need, per };
   }
-  // tổng Strength / Dexterity / Intelligence / Willpower (gốc + các dòng "+N <Stat>" / "+N All Stats")
+  // tổng Strength / Dexterity / Intelligence / Willpower: (gốc + các dòng "+N <Stat>" / "+N All Stats") × (1 + Σ "+N% <Stat>" / "+N% All Stats")
   // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
   const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023 };
   function coreTotals(raw, cls) {
     const bs = BASE_STATS[cls] || {};
     const t = { Strength: bs.str || 0, Dexterity: bs.dex || 0, Intelligence: bs.int || 0, Willpower: bs.wil || 0 };
+    const inc = { Strength: 0, Dexterity: 0, Intelligence: 0, Willpower: 0 };
     (raw || []).forEach((r) => {
-      const m = String(r.text).replace(/,/g, '').match(/^\+?([\d.]+) (Strength|Dexterity|Intelligence|Willpower|All Stats)$/);
+      const m = String(r.text).replace(/,/g, '').match(/^\+?([\d.]+)(%?) (Strength|Dexterity|Intelligence|Willpower|All Stats)$/);
       if (!m) return;
-      if (m[2] === 'All Stats') CORE_NAMES.forEach((k) => { t[k] += +m[1]; });
-      else t[m[2]] += +m[1];
+      const o = m[2] ? inc : t, x = m[2] ? +m[1] / 100 : +m[1];
+      (m[3] === 'All Stats' ? CORE_NAMES : [m[3]]).forEach((k) => { o[k] += x; });
     });
+    CORE_NAMES.forEach((k) => { t[k] *= 1 + inc[k]; });
     return t;
   }
   // số node sau khuếch đại: ≥ 10 làm tròn số nguyên như maxroll (10% × 4.975 → +50% Damage)
@@ -1255,7 +1260,7 @@
       // % skill và rank luôn lấy từ data + skill tree / đồ (không nhập tay) — như tooltip skill
       base_skill_pct: sk ? sk.pct : 0,
       skill_rank: Math.max(1, total('skill_rank')),
-      main_stat: total('main_stat'),
+      main_stat_flat: total('main_stat'), main_stat_pct: total('main_stat_pct'), main_stat: total('main_stat') * (1 + total('main_stat_pct')),
       dmg_add_list: list('dmg_add_list', (s) => s.cond !== 'crit'),
       crit_add_list: list('dmg_add_list', (s) => s.cond === 'crit'),
       overpower_stacks: +ctx.overpower || 0, per_stack_add_list: list('overpower_add'),
