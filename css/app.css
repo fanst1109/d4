@@ -872,9 +872,10 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4t-ParagonBoard .d4t-labels .d4t-index { box-shadow: inset 0 0 10px red; width: 64px; height: 64px; text-align: center; font: 48px/64px Exocet, serif; color: #fff; margin-right: 8px; cursor: pointer; background: #000a; }
 .d4t-ParagonBoard .d4t-labels .d4t-name { color: #ff8000; margin: 0 8px; }
 .d4t-ParagonBoard .d4t-labels .d4t-glyph-name { margin: 0 4px; }
-.d4t-ParagonBoard .d4t-right-labels { position: absolute; top: 0; right: 0; z-index: 9; display: flex; align-items: center; }
-.d4t-ParagonBoard .d4t-right-labels .d4t-stats { margin-top: 2px; color: #9b9b9b; font: 32px DiabloSerif, Georgia, serif; white-space: nowrap; }
-.d4t-ParagonBoard .d4t-buttons { display: flex; padding: 2px; }
+.d4t-ParagonBoard .d4t-right-labels { position: absolute; top: 0; right: 0; z-index: 9; display: flex; flex-direction: column; align-items: flex-end; }
+.d4t-ParagonBoard .d4t-right-labels .d4t-stats { margin-top: 2px; color: #9b9b9b; font: 32px 'Source Sans 3', sans-serif; white-space: nowrap; transform: scale(max(1, calc(.175 / var(--scale, .15)))); transform-origin: top right; }
+.d4t-ParagonBoard .d4t-buttons { display: flex; padding: 2px; margin-top: 16px; opacity: 0; transition: opacity .15s; }
+.d4t-ParagonBoard:hover .d4t-buttons { opacity: 1; }
 .d4t-ParagonBoard .d4t-button { margin: 2px; width: 60px; height: 60px; background: #2a2a2e; color: #ddd; font-size: 32px; line-height: 60px; text-align: center; cursor: pointer; }
 .d4t-ParagonBoard .d4t-button:hover { background: #3a3a40; color: #fff; }
 .d4t-ParagonBoard .pb-ctl { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; gap: 40px; }
@@ -895,7 +896,31 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .pgtip .pg-sub { margin-top: .8em; }
 .pgtip ul.pg-stats, .pgtip ul.pg-req { margin: .3em 0; }
 .pgtip .pg-bonus { margin-top: .4em; }
-.pgtip .pg-why { margin-top: .4em; font-family: var(--font, inherit); font-size: 12px; line-height: 1.4; color: #9b9b9b; }
+.pgtip .pg-gl { position: absolute; inset: 0; background: center / 130% no-repeat; }
+.pgtip.pg-socket .sk-header + .sk-title { margin-top: .3em; }
+.pgtip.pg-socket ul.pg-stats li { color: var(--d4-tooltip); }
+.pgtip.pg-socket ul.pg-stats li.d4-color-green { color: #0f0; }
+.gtip ul.pg-stats li.d4-color-legendary { color: #ff8000 !important; }
+/* cột phải tab Paragon: Total Stats (maxroll .d4t-ParagonSummary), stat từng board, glyph */
+.d4t-ParagonSummary { font-size: 14px; display: flex; flex-direction: column; flex: none; }
+.d4t-ParagonSummary .d4t-header { display: flex; align-items: center; justify-content: center; gap: 6px; height: 24px; font-weight: 700; cursor: pointer; }
+.d4t-ParagonSummary .d4t-caret { font-size: 11px; transition: transform .25s ease-out; }
+.d4t-ParagonSummary.d4t-collapsed .d4t-caret { transform: rotate(180deg); }
+.d4t-ParagonSummary .d4t-body { padding: 6px 0 0; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.d4t-ParagonSummary.d4t-collapsed .d4t-body { display: none; }
+.d4t-ParagonSummary .d4t-line { padding: 2px 6px; border-radius: 4px; color: #c8c8cc; cursor: pointer; line-height: 1.35; }
+.d4t-ParagonSummary .d4t-line:hover { background: #26262a; }
+.d4t-ParagonSummary .d4t-value { color: #7c7cfb; font-weight: 600; }
+.pg-pts { display: flex; align-items: center; justify-content: space-between; }
+.pg-pts h4 { margin: 0; }
+.pb-row { flex-wrap: wrap; }
+.pb-stats { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--grey-3); font-variant-numeric: tabular-nums; }
+.pb-stats b { color: var(--grey-1); font-weight: 600; }
+.pb-stats .ok b { color: #6fdc6f; } .pb-stats .no b { color: #ff6b6b; }
+.pg-glyph { font-size: 14px; color: #c8c8cc; }
+.pg-glyph h4 { color: #ff8000; }
+.pg-glyph ul { list-style: disc; margin: 2px 0 8px; padding-left: 18px; }
+.pg-glyph .c-number { color: var(--orange); }
 
 /* ---- Stats: Damage Modifiers (tách [+] additive / [x] gear / × multiplicative) ---- */
 /* section Damage Modifiers (dưới card Equipment): 3 cột */
@@ -1001,3 +1026,27 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dmg-delta .dd-pools { flex: 1 1 100%; font-size: 13px; color: #bbb; }
 .dmg-delta .dd-pools .dd-part { display: inline-block; margin-right: 14px; }
 .dmg-delta .dd-pools > .dd-lab { margin-right: 10px; }
+
+/* ---- Calculations: đầu mục skill (tên, rank, tag, damage type, Imbuement) ---- */
+.calc-head { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid #26262a; border-radius: 10px; background: linear-gradient(180deg, #1d1d20, #18181a); }
+.ch-top { display: flex; align-items: center; gap: 14px; }
+.sk-ic.ch-ic { width: 52px; height: 52px; flex: none; border-radius: 8px; background-size: cover; box-shadow: 0 0 0 1px #3a3a40; }
+.ch-main { min-width: 0; }
+.ch-name { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 19px; font-weight: 700; line-height: 1.2; }
+.ch-rank { padding: 2px 8px; border-radius: 999px; background: #0b2a4d; color: #6cb6ff; font-size: 12px; font-weight: 700; }
+.ch-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ch-tag { padding: 1px 8px; border-radius: 4px; background: #2a2a2e; color: var(--grey-1); font-size: 12px; }
+.ch-row { display: flex; align-items: baseline; gap: 12px; font-size: 13px; color: var(--grey-1); }
+.ch-lab { flex: 0 0 90px; color: var(--grey-3); font-size: 12px; }
+.ch-src b { color: #fff; font-weight: 600; }
+.dt-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.dt-btn { --dt: #b8b8bd; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid #303036; border-radius: 6px; background: #141416; color: var(--grey-1); font: inherit; font-size: 13px; cursor: pointer; }
+.dt-btn:hover { border-color: #4a4a52; color: #fff; }
+.dt-btn.on { border-color: var(--dt); background: color-mix(in srgb, var(--dt) 16%, #141416); color: #fff; }
+.dt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dt); }
+.dt-btn[data-type=Fire] { --dt: #ff7a3c; } .dt-btn[data-type=Lightning] { --dt: #ffd84a; } .dt-btn[data-type=Cold] { --dt: #6cc7ff; }
+.dt-btn[data-type=Poison] { --dt: #6fdc4f; } .dt-btn[data-type=Shadow] { --dt: #a98bff; } .dt-btn[data-type=Holy] { --dt: #ffe9a8; }
+.calc-head .dm-imbue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px solid #26262a; background: none; }
+.ch-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 6px; background: #1c251b; color: #cfe8c8; font-size: 13px; }
+.ch-chip .sk-ic { width: 22px; height: 22px; border-radius: 4px; background-size: cover; }
+.ch-from { flex: 1 1 100%; padding-left: 96px; color: var(--grey-3); font-size: 12px; }

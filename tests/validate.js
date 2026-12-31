@@ -562,7 +562,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     hit: (document.querySelector('#sec-calc .sk-line[data-id=dmg] > .sk-head .sk-value') || {}).textContent,
     want: (() => { const id = document.querySelector('#sec-calc .sk-slot.active span:last-child').textContent; const sid = Object.values(P.data().skills).find((x) => x.name === id).id; return Math.round(P.calc.skillBreakdown(P.variant(), sid).hitFinal).toLocaleString('en-US'); })(),
     inputs: [...document.querySelectorAll('#sec-calc .prm-name')].map((x) => x.textContent).filter((t) => /base_skill_pct|skill_rank/.test(t)).length,
-    rank: (document.querySelector('#sec-calc .set-group > .muted.sm') || {}).textContent,
+    rank: (document.querySelector('#sec-calc .ch-rank') || {}).title,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
   check('Calculations: cây Energy Cost / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
     !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') &&
@@ -695,7 +695,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.screenshot({ path: OUT + '/9-paragon-rare-tip.png' });
   check('Glyph Efficacy khuếch đại node Rare trong bán kính ×4.975 (calc + tooltip "Rare Node", số xanh, dòng Bonus "+có / cần Stat")',
     Math.abs(pga.k - 4.975) < 1e-6 && Math.abs(pga.val - pga.base * 4.975) < 1e-6 && pga.txt === '+50% Damage' && pga.src.length >= 2 && pga.src.some((s) => /glyph ×4\.975/.test(s)) &&
-    !!pgTip && pgTip.sub === 'Rare Node' && pgTip.green >= 1 && pgTip.req && /Bonus: Another/.test(pgTip.txt) && /^Gốc: \+10% Damage · 10 Dexterity× 4\.975 \(glyph Efficacy lv 150/.test(pgTip.why), JSON.stringify({ pga, pgTip }));
+    !!pgTip && pgTip.sub === 'Rare Node' && pgTip.green >= 1 && pgTip.req && /Bonus: Another/.test(pgTip.txt) && !pgTip.why && /\+50% Damage\+50 Dexterity/.test(pgTip.txt), JSON.stringify({ pga, pgTip }));
   // ---- Paragon như maxroll: ô vừa cộng loé xanh / vừa bỏ loé đỏ rồi tắt; hover socket glyph / chỉ số ở nhãn phải → sáng ô có chỉ số đó trong bán kính ----
   const glow = await page.evaluate(() => {
     P.hideTip();
@@ -1190,6 +1190,31 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Multiplicative xếp: season item → transfig → Mythic → aspect → charm / seal → node Legendary → glyph; tăng rank skill tính lại đúng và nhanh (< 150 ms)',
     ord.seq.join() === 'Horadric,Transfiguration,Unique,Aspect,Talisman,Paragon,Glyph' && ord.memo && ord.ms < 150, JSON.stringify(ord));
+
+  // ---- Glyph như maxroll (đối chiếu build ld12qt02): điều kiện "purchased in range", số cộng liên tục, tooltip socket, nhãn board, Total Stats; chọn damage type ----
+  const gly = await page.evaluate(async () => {
+    const d = P.data(), v = P.variant(), pd = d.paragon, saved = JSON.stringify([v.paragon, v.skills, v.calc]);
+    const id = Object.keys(pd.boards).find((i) => i.endsWith('_00')), def = pd.boards[id], canny = Object.values(pd.glyphs).find((g) => g.name === 'Canny').id;
+    const sock = def.cells.findIndex((k) => k && pd.nodes[k].rarity === 'socket'), full = def.cells.map((c, k) => (c ? k : -1)).filter((k) => k >= 0);
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null];
+    const at = (alloc, on) => { v.calc = { skill: 'Rogue_Flurry', on: on || {} }; v.paragon.boards = [{ id, x: 0, y: 0, rot: 0, glyph: canny, glyphLvl: 100, alloc }]; return P.calc.run(v).src.filter((x) => x.key.startsWith('glyph:0:')).map((x) => [x.key.slice(8), x.label, +(x.value * 100).toFixed(1), x.on, x.unmet || ''].join('|')); };
+    const few = at([sock], { 'glyph:0:1': true }), all = at(full);
+    P.app.setTab('paragon'); P.changed('paragon');
+    const label = document.querySelector('#sec-paragon .d4t-right-labels .d4t-stats').textContent.replace(/\s+/g, ' ').trim();
+    const tipOf = () => { document.querySelector('#sec-paragon .d4t-node.d4t-socket').dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); const t = document.querySelector('.tooltip.show .pg-socket').textContent.replace(/\s+/g, ' '); P.hideTip(); return t; };
+    const tip = tipOf(), sum = [...document.querySelectorAll('.d4t-ParagonSummary .d4t-line')].map((e) => e.textContent);
+    at([sock]); P.changed('paragon');
+    const tip0 = tipOf();
+    const names = [...document.querySelectorAll('#sec-dmg .dm-src')].map((e) => e.textContent).filter((x) => /Canny/.test(x));
+    [...document.querySelectorAll('#sec-calc .dt-btn')].find((x) => x.textContent === 'Cold').click();
+    const dt = v.calc.dtype + ' ' + document.querySelector('#sec-calc .dt-btn.on').textContent;
+    [v.paragon, v.skills, v.calc] = JSON.parse(saved); P.changed('all'); P.app.setTab('equipment');
+    return { few, all, label, tip, tip0, sum, names, dt };
+  });
+  check('Glyph như maxroll: thiếu stat → Additional Bonus không tính (kể cả bật tay) và ghi rõ thiếu gì, đủ thì tính; 59 Int → +142.2%; nhãn Start 64/59/25/105; tooltip socket + Total Stats; nút Damage type',
+    gly.few.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|false\|cần 25 Intelligence/.test(x)) && gly.all.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|true/.test(x)) && gly.all.some((x) => /^per\|.*\|142\.2\|true/.test(x)) &&
+    gly.label === 'Str: 64 Int: 59 Will: 25 Dex: 105' && /\+142\.2% Non-Physical Damage ?15\.4%\[x\] Non-Physical Damage.*Socketed Glyph:.*Additional Bonus:.*\+59 \/ \+25 Intelligence \(purchased in range\).*Legendary Bonus:/.test(gly.tip) && /\+0 \/ \+25 Intelligence/.test(gly.tip0) &&
+    gly.sum.some((x) => /Non-Physical Damage/.test(x)) && gly.sum.some((x) => /^\+\d+ Dexterity$/.test(x)) && !gly.names.some((x) => /×2/.test(x)) && gly.dt === 'Cold Cold', JSON.stringify(gly).slice(0, 1500));
 
   // ---- Tải lại trang giữ chỗ đang cuộn ----
   const pScroll = await browser.newPage({ viewport: { width: 1600, height: 1000 } });

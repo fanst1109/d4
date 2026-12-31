@@ -336,6 +336,89 @@
     return n ? `<b>${P.esc(n.name)}</b>: ${n.desc || ''}` : '';
   }
 
+  // ---- Chỉ số paragon viết như maxroll ----
+  const CORE_RE = /^\+?([\d.,]+) (Strength|Dexterity|Intelligence|Willpower)$/;
+  const withPlus = (html) => (CORE_RE.test(P.plain(html)) ? '+' + String(html).replace(/^\+/, '') : html); // "5 Dexterity" → "+5 Dexterity"
+  // "+7.5% Damage to Elites" → { tpl: '+§% Damage to Elites', n: 7.5 } để cộng các dòng cùng loại
+  const asTpl = (html) => { const t = P.plain(withPlus(html)).replace(/,(?=\d)/g, ''), m = t.match(/[\d.]+/); return m ? { tpl: t.replace(m[0], '§'), n: parseFloat(m[0]) } : null; };
+  const showTpl = (tpl, v) => tpl.replace('§', /§%/.test(tpl) || v < 10 ? String(Math.round(v * 10) / 10) : Math.round(v).toLocaleString('en-US'));
+  const cap = (x) => x.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(To|By|Of)\b/g, (c) => c.toLowerCase());
+  // tên chỉ số của glyph: "increased damage to Poisoned targets" → "Damage to Poisoned Enemies", "Cutthroat Skills deal … damage" → "Cutthroat Damage"
+  function glyphStat(sentence) {
+    const t = P.plain(sentence).replace(/\s+/g, ' ').replace(/\.\s*$/, '');
+    let m = t.match(/%(?:\[x\])? (?:increased )?(.*)$/i);
+    let x = m && m[1] ? m[1] : (t.match(/Increase (.*?) by [\d.]+%/i) || [])[1] || 'damage';
+    if ((m = x.match(/^damage to (.+)$/i))) {
+      if (/^Vulnerable/i.test(m[1])) return 'Vulnerable Damage';
+      return 'Damage to ' + cap(/^targets affected/i.test(m[1]) ? m[1].replace(/^targets/i, 'Enemies') : m[1].replace(/ (targets|enemies)$/i, ' Enemies'));
+    }
+    if (/^damage$/i.test(x) && (m = t.match(/range,? (?:your )?(?:Skills that are )?(.+?)(?: Skills)? deal /i)) && !/^you$/i.test(m[1])) x = m[1].replace(/s$/, '') + ' damage';
+    return cap(x);
+  }
+  const glyphParts = (g) => { const p = String(g.desc).split(/<br\s*\/?>/i); return { main: p[0], legend: p.slice(1).join('<br>') }; };
+  const legendLine = (g) => { const { legend } = glyphParts(g), m = P.plain(legend).match(/([\d.]+)%\[x\]/); return m ? { tpl: '§%[x] ' + glyphStat(legend), n: +m[1] } : null; };
+  const GREY_X = (html) => String(html).replace(/\[x\]/g, '<span class="d4-color-lightgray">[x]</span>');
+  // giá trị gốc chưa làm tròn của 1 dòng node (text làm tròn 1 số lẻ: 8.75% → 8.8%)
+  const exact = (st, n) => [1, 100, 5].map((f) => (+st.value || 0) * f).find((v) => Math.abs(v - n) < 0.06) || n;
+
+  // Total Stats như maxroll (.d4t-ParagonSummary): tổng MỌI chỉ số của các ô đã cộng + glyph; kèm ô nguồn để hover thì sáng lên
+  function totalStats() {
+    const d = P.data(), pd = pdata(), M = new Map();
+    const add = (tpl, v, cell, mult) => { const o = M.get(tpl) || { tpl, v: 0, cells: [] }; o.v = mult ? ((1 + o.v / 100) * (1 + v / 100) - 1) * 100 : o.v + v; o.cells.push(cell); M.set(tpl, o); };
+    const core = P.calc.coreTotals(P.calc.run(P.variant()).raw, P.build.cls);
+    pv().boards.forEach((b, bi) => {
+      const def = boardDef(b);
+      if (!def) return;
+      (b.alloc || []).forEach((idx) => {
+        const pn = P.calc.paragonNode(b, bi, idx, d, core);
+        if (!pn) return;
+        const cell = [bi, idx];
+        (pn.n.stats || []).forEach((st) => {
+          const t = asTpl(st.text);
+          if (!t) return;
+          const twice = pn.bonus && pn.bonus.met && pn.n.bonus.text === st.text ? 2 : 1;
+          add(t.tpl, exact(st, t.n) * pn.k * twice, cell);
+        });
+        if (pn.bonus && pn.bonus.met && !(pn.n.stats || []).some((st) => st.text === pn.n.bonus.text)) { const t = asTpl(pn.n.bonus.text); if (t) add(t.tpl, t.n * pn.k, cell); }
+      });
+      const gi = P.calc.glyphInfo(b, bi, d);
+      if (gi && gi.active) {
+        const cell = [bi, def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket')];
+        if (gi.per && gi.per.value) add('+§% ' + glyphStat(glyphParts(gi.g).main), gi.per.value, cell);
+        const l = legendLine(gi.g);
+        if (l) add(l.tpl, l.n, cell, true);
+      }
+    });
+    const rank = (o) => { const i = ['Strength', 'Intelligence', 'Willpower', 'Dexterity'].findIndex((x) => o.tpl === '+§ ' + x); return i >= 0 ? i : /\[x\]/.test(o.tpl) ? 6 : /Damage/.test(o.tpl) ? 5 : 7; };
+    return [...M.values()].sort((a, b) => rank(a) - rank(b));
+  }
+
+  // Nội dung glyph như maxroll: dòng chính → Additional Bonus + "<đã cộng> / <cần> <Stat> (purchased in range)" → Legendary Bonus (★)
+  function glyphHtml(gi) {
+    const g = gi.g, p = glyphParts(g);
+    return `<ul class="pg-stats"><li>${GREY_X(p.main)}</li></ul>` +
+      (g.bonus ? `<div class="d4-color-label">Additional Bonus:</div><ul class="pg-stats"><li>${GREY_X(g.bonus)}</li>` +
+        (gi.attr ? `<li class="pg-need"><span class="${gi.met ? 'd4-color-green' : 'd4-color-red'}">+${Math.round(gi.have)}</span> / +${gi.need} ${P.esc(gi.attr)} (purchased in range)</li>` : '') + '</ul>' : '') +
+      (p.legend ? `<div class="d4-color-label">Legendary Bonus:</div><ul class="pg-stats"><li class="l-star d4-color-legendary">${GREY_X(p.legend)}</li></ul>` : '');
+  }
+  // Tooltip ô glyph: tổng chỉ số glyph đang cho (phần khuếch đại / quy đổi) rồi tới mô tả glyph
+  function socketTooltip(b, bi) {
+    const d = P.data(), pd = pdata(), gi = P.calc.glyphInfo(b, bi, d);
+    const ic = gi && P.hasIcon(gi.g.icon) ? `<div class="pg-tip-ic r-legendary"><div class="pg-gl" style="background-image:url(${P.iconUrl(gi.g.icon)})"></div></div>` : '';
+    let html = `<div class="gtip sktip pgtip pg-socket">${ic}<div class="sk-title">Glyph Socket</div><div class="gtip-sep"></div>`;
+    if (!gi) return html + '<div class="sk-center">Chưa gắn glyph</div></div>';
+    if (gi.active) {
+      const M = new Map(), put = (t, v) => M.set(t, (M.get(t) || 0) + v);
+      (b.alloc || []).forEach((idx) => { const pn = P.calc.paragonNode(b, bi, idx, d); if (pn && pn.k !== 1) (pn.n.stats || []).forEach((st) => { const t = asTpl(st.text); if (t) put(t.tpl, exact(st, t.n) * (pn.k - 1)); }); });
+      if (gi.per && gi.per.value) put('+§% ' + glyphStat(glyphParts(gi.g).main), gi.per.value);
+      const l = legendLine(gi.g);
+      if (l) put(l.tpl, l.n);
+      html += '<ul class="pg-stats pg-sum">' + [...M].map(([t, v]) => `<li class="d4-color-green">${GREY_X(P.esc(showTpl(t, v)))}</li>`).join('') + '</ul>';
+      if (gi.met && gi.g.bonus) html += `<div class="sk-desc d4-color-green">${GREY_X(gi.g.bonus)}</div>`;
+    }
+    return html + `<div class="sk-header">Socketed Glyph:</div><div class="sk-title">${P.esc(gi.g.name)}</div><div class="d4-color-label">Level ${gi.g.maxLevel || 150}</div>${glyphHtml(gi)}</div>`;
+  }
+
   // Tooltip node như maxroll (.d4t-GameTooltip .d4t-tip-magic / -rare): "Magic Node" / "Rare Node" + tên (Rare / Legendary),
   // chỉ số được glyph khuếch đại hiện màu xanh; node Rare: dòng chính đã cộng Bonus nếu đủ stat, rồi
   // "Bonus: Another +X if requirements met:" + "<có> / <cần> <Stat>"
@@ -345,6 +428,7 @@
     if (!n) return '';
     const pd = pdata(), d = P.data();
     const bi = pv().boards.indexOf(b);
+    if (n.rarity === 'socket') return socketTooltip(b, bi);
     const core = n.bonus ? P.calc.coreTotals(P.calc.collect(P.variant(), d, { imbue: 'none' }).raw, P.build.cls) : null; // chỉ cần tổng stat: bỏ bước so Imbuement
     const pn = P.calc.paragonNode(b, bi, idx, d, core) || { stats: [], bonus: null, k: 1 };
     const ic = n.sprite != null ? `<div class="pg-tip-ic r-${n.rarity}"><div class="pg-ic" style="background-position-x:-${n.sprite}em"></div></div>` : '';
@@ -360,28 +444,16 @@
         // dòng được cộng Bonus = dòng có cùng text gốc với bonus
         const isBonus = bo && bo.met && (n.stats[j] || {}).text === n.bonus.text;
         const text = isBonus ? P.calc.paragonNode(b, bi, idx, d).stats[j].text.replace(/[\d.]+/, (x) => { const v = parseFloat(x) * 2; return Number.isInteger(v) ? String(v) : v.toFixed(1); }) : st.text;
-        return `<li class="${st.amp || isBonus ? 'd4-color-green' : 'd4-color-white'}">${text}</li>`;
+        return `<li class="${st.amp || isBonus ? 'd4-color-green' : 'd4-color-white'}">${withPlus(text)}</li>`;
       }).join('') + '</ul>';
     }
     if (n.desc) html += `<div class="sk-desc">${n.desc}</div>`;
-    // nguồn gốc số (data 3.3): giá trị gốc của node · × glyph khuếch đại · + Bonus khi đủ stat
-    if ((pn.k !== 1 || (bo && bo.met)) && (n.stats || []).length) {
-      const g = b.glyph && pd.glyphs[b.glyph];
-      const why = [`Gốc: ${n.stats.map((st) => P.plain(st.text)).join(' · ')}`];
-      if (pn.k !== 1) why.push(`× ${Math.round(pn.k * 1000) / 1000} (glyph ${P.esc(g ? g.name : '')} lv ${g && g.maxLevel || 150}: node ${n.rarity === 'rare' ? 'Rare' : 'Magic'} trong bán kính)`);
-      if (bo && bo.met) why.push('Đủ yêu cầu → dòng chính cộng thêm Bonus (×2)');
-      html += `<div class="pg-why">${why.join('<br>')}</div>`;
-    }
     if (bo) {
-      html += `<div class="pg-bonus"><span class="d4-color-label">Bonus:</span> Another <span class="${bo.amp ? 'd4-color-green' : ''}">${P.plain(bo.text)}</span> if requirements met:</div>` +
+      html += `<div class="pg-bonus"><span class="d4-color-label">Bonus:</span> Another <span class="${bo.amp ? 'd4-color-green' : ''}">${P.plain(withPlus(bo.text))}</span> if requirements met:</div>` +
         `<ul class="pg-req"><li><span class="${bo.met ? 'd4-color-green' : 'd4-color-red'}">+${Math.round(bo.have || 0)}</span> / ${bo.need} ${P.esc(bo.attr || '')}</li></ul>`;
     }
-    if (n.rarity === 'socket' && b.glyph && pd.glyphs[b.glyph]) {
-      const g = pd.glyphs[b.glyph];
-      html += `<div class="sk-header">${P.esc(g.name)} · Level ${g.maxLevel || 150}</div><div class="sk-desc">${g.desc}${g.bonus ? '<br>' + g.bonus : ''}</div>`;
-    }
     // không tính trước % sát thương khi hover (gây giật): cộng / bỏ ô xong thì chip mới báo thay đổi
-    html += `<div class="sk-foot">${n.rarity === 'gate' ? 'Gate đã cộng: click để gắn board mới' : n.rarity === 'socket' ? 'Click để chọn glyph · Click phải bỏ' : 'Click trái cộng · Click phải bỏ'}</div></div>`;
+    html += '</div>';
     return html;
   }
 
@@ -397,6 +469,7 @@
   let view = null;                  // { x, y, s } — giữ qua các lần render
   let fitView = null;
   let selectedBoard = 0;
+  let sumClosed = false;            // thu gọn bảng Total Stats
 
   P.paragon = { spent, view: () => view && Object.assign({}, view) };
 
@@ -480,17 +553,13 @@
         glyph ? h('div', '/') : null,
         glyph ? h('div.d4t-glyph-name.d4-color-legendary', glyph.name) : null);
       // nhãn phải: tổng chỉ số chính của board + nút xoay / glyph / xoá
-      // như maxroll: tổng Str / Int / Will / Dex của các ô ĐÃ CỘNG trong bán kính glyph (chưa gắn glyph: bán kính 5),
-      // đã khuếch đại; số đủ ngưỡng (main stat ≥ 40, còn lại ≥ 25) mới tô màu. Hover 1 chỉ số → sáng các ô có chỉ số đó
+      // như maxroll: tổng Str / Int / Will / Dex của MỌI ô trong bán kính glyph (kể cả chưa cộng, chưa khuếch đại; chưa gắn glyph: bán kính 5);
+      // số đủ ngưỡng (main stat ≥ 40, còn lại ≥ 25) mới tô màu. Hover 1 chỉ số → sáng các ô có chỉ số đó
       const R0 = glyph ? glyph.radius || 3 : 5;
       const sr0 = sIdx >= 0 ? Math.floor(sIdx / W) : -1, sc0 = sIdx >= 0 ? sIdx % W : -1;
       const inRad = (idx) => sIdx >= 0 && Math.abs(Math.floor(idx / W) - sr0) + Math.abs((idx % W) - sc0) <= R0;
       const sum = {};
-      alloc.forEach((idx) => {
-        if (!inRad(idx)) return;
-        const pn = !isPending && P.calc.paragonNode ? P.calc.paragonNode(b, bi, idx, P.data()) : null;
-        ((pn && pn.stats) || (nodeAt(def, idx) || {}).stats || []).forEach((st) => { if (CORE[st.attr]) sum[st.attr] = (sum[st.attr] || 0) + (+st.value || 0); });
-      });
+      def.cells.forEach((k, idx) => { if (k && inRad(idx)) ((pd.nodes[k] || {}).stats || []).forEach((st) => { if (CORE[st.attr]) sum[st.attr] = (sum[st.attr] || 0) + (+st.value || 0); }); });
       const mainAttr = (P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'] || 'Dexterity') + '_Core';
       const marked = [];
       const markAttr = (attr) => {
@@ -503,7 +572,7 @@
       };
       const btn = (label, title, fn) => h('div.d4t-button', { title, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
       const right = h('div.d4t-right-labels',
-        h('div.d4t-stats', Object.entries(CORE).map(([a, l]) => {
+        h('div.d4t-stats', { title: 'Tổng chỉ số của mọi ô trong bán kính glyph' }, Object.entries(CORE).map(([a, l]) => {
           const val = Math.round(sum[a] || 0);
           return h('span.d4t-stat', { 'data-attr': a, onmouseenter: () => markAttr(a), onmouseleave: () => markAttr(null) }, l + ': ', h('span' + (val >= (a === mainAttr ? 40 : 25) ? '.d4-color-number' : ''), val), ' ');
         })),
@@ -572,6 +641,23 @@
     });
     const center = () => { const r = scroll.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
 
+    // Total Stats: hover 1 dòng → sáng các ô nguồn, click → phóng tới board đầu tiên có chỉ số đó
+    const focusBoard = (bi) => {
+      const b = boards[bi], r = scroll.getBoundingClientRect(), w = boardDef(b).width * EM, z = Math.max(ZMIN, Math.min(ZMAX, Math.min(r.width, r.height) / (w * 1.1)));
+      view = { s: z, x: r.width / 2 - (b.x * EM + w / 2) * z, y: r.height / 2 - (b.y * EM + w / 2) * z };
+      apply();
+    };
+    const summary = () => {
+      const lines = totalStats(), lit2 = [];
+      const off = () => lit2.splice(0).forEach((el) => el.classList.remove('d4t-search'));
+      return h('div.panel.d4t-ParagonSummary' + (sumClosed ? '.d4t-collapsed' : ''),
+        h('div.d4t-header', { onclick: (e) => { sumClosed = !sumClosed; e.currentTarget.parentElement.classList.toggle('d4t-collapsed', sumClosed); } }, 'Total Stats', h('span.d4t-caret', '▾')),
+        h('div.d4t-body', lines.length ? lines.map((o) => h('div.d4t-line', {
+          html: P.esc(showTpl(o.tpl, o.v)).replace(/^(\+?[\d.,]+%?)(\[x\])?/, (a, n, x) => `<span class="d4t-value">${n}</span>${x ? '<span class="d4-color-lightgray">[x]</span>' : ''}`),
+          onmouseenter: () => { off(); o.cells.forEach(([bi, idx]) => { const el = boardEls.get(boards[bi]).querySelector(`.d4t-node[data-idx="${idx}"]`); if (el) { el.classList.add('d4t-search'); lit2.push(el); } }); },
+          onmouseleave: off, onclick: () => focusBoard(o.cells[0][0]),
+        })) : h('div.muted.sm', 'Chưa cộng ô nào.')));
+    };
     const side = h('div.pg-side',
       pending ? h('div.panel.pb-pending',
         h('h4', 'Gắn board: ' + boardDef(pending).name),
@@ -581,10 +667,10 @@
           h('button.btn', { onclick: () => { if (turn(pending, 1)) P.changed('paragon'); } }, '⟳'),
           h('button.btn.primary', { onclick: confirmPending }, '✓ Gắn'),
           h('button.btn.ghost', { onclick: cancelPending }, 'Huỷ'))) : null,
-      h('div.panel',
-        h('h4', 'Điểm paragon'),
-        h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } })),
-        h('div.muted.sm', 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới.')),
+      h('div.panel.pg-pts',
+        h('h4', { title: 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới.' }, 'Điểm paragon'),
+        h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } }))),
+      summary(),
       h('div.panel',
         h('h4', 'Board'),
         boards.map((b, bi) => {
@@ -597,12 +683,20 @@
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay ngược 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, -1); } }, '⟲') : null,
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay thuận 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, 1); } }, '⟳') : null,
             h('button.btn.ghost.icon-btn', { title: 'Glyph', onclick: (e) => { e.stopPropagation(); pickGlyph(bi); } }, '◈'),
-            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoá board (và board con)', onclick: (e) => { e.stopPropagation(); if (confirm('Xoá board ' + (def ? def.name : '') + '?')) removeBoard(bi); } }, '✕') : null);
+            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoá board (và board con)', onclick: (e) => { e.stopPropagation(); if (confirm('Xoá board ' + (def ? def.name : '') + '?')) removeBoard(bi); } }, '✕') : null,
+            (() => { // chỉ số đã cộng trong bán kính glyph; chỉ số glyph cần: "đã cộng / cần"
+              const gi = P.calc.glyphInfo(b, bi, P.data());
+              if (!gi) return null;
+              return h('div.pb-stats', { title: 'Chỉ số đã cộng trong bán kính glyph; chỉ số glyph cần ghi "đã cộng / cần"' }, Object.entries(CORE).map(([a, l]) => {
+                const nm = a.replace('_Core', ''), have = Math.round(gi.stats[nm] || 0), need = gi.attr === nm;
+                return h('span' + (need ? (gi.met ? '.ok' : '.no') : ''), l + ' ', h('b', have), need ? ' / ' + gi.need : null);
+              }));
+            })());
         })),
       boards[selectedBoard] && boards[selectedBoard].glyph && pd.glyphs[boards[selectedBoard].glyph]
         ? (() => {
-          const g = pd.glyphs[boards[selectedBoard].glyph];
-          return h('div.panel.r-glyph', h('h4', g.name), h('div', { html: g.desc }), g.bonus ? h('div.sm', { html: g.bonus }) : null, g.req ? h('div.muted.sm', g.req) : null);
+          const gi = P.calc.glyphInfo(boards[selectedBoard], selectedBoard, P.data());
+          return h('div.panel.pg-glyph', h('h4', gi.g.name + ' · Level ' + (gi.g.maxLevel || 150)), h('div', { html: glyphHtml(gi) }));
         })()
         : null);
 

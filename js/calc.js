@@ -640,6 +640,27 @@
     if (!n || !gl || !(gl.amp || []).length || !inGlyphRange(b, idx, data)) return 1;
     return gl.amp.reduce((k, a) => (a.rarity === n.rarity ? k * (1 + a.value) : k), 1);
   }
+  // Glyph như maxroll: "For every 5 <Stat> purchased within range … +X%" tính liên tục theo số điểm (59 / 5 × X), không làm tròn xuống.
+  // X trong mô tả đã làm tròn 1 số lẻ → số gốc ở level 150: (base + 149 × perLevel) × budget × 500
+  const GLYPH_PER5 = { 8: 8.0355, 9.3: 9.2874, 12.1: 12.05325, 16.1: 16.071, 18.1: 18.079875, 24.1: 24.1065, 43.5: 43.4775 };
+  // Bonus thêm của glyph cần đủ stat ĐÃ CỘNG trong bán kính (tính cả phần glyph khuếch đại): "Requires 25 Intelligence".
+  // → { g, inRange, stats: { Strength: … }, attr, need, have, met, per: { attr, pct, value } }
+  function glyphInfo(b, bi, data) {
+    const pd = data.paragon, def = pd && pd.boards[b.id], g = def && b.glyph && pd.glyphs[b.glyph];
+    if (!g) return null;
+    const active = (b.alloc || []).includes(glyphSocket(b, data)), stats = {};
+    if (active) (b.alloc || []).forEach((idx) => {
+      if (!inGlyphRange(b, idx, data)) return;
+      const pn = paragonNode(b, bi, idx, data);
+      (pn ? pn.stats : []).forEach((st) => { const m = (st.attr || '').match(/^(Strength|Dexterity|Intelligence|Willpower)_Core$/); if (m) stats[m[1]] = (stats[m[1]] || 0) + st.value; });
+    });
+    const rq = P.plain(g.req || '').match(/([\d.]+) (Strength|Dexterity|Intelligence|Willpower)/);
+    const need = rq ? +rq[1] : 0, attr = rq ? rq[2] : null, have = attr ? stats[attr] || 0 : 0;
+    const pm = plainBr(g.desc).replace(/,/g, '').match(/For every 5 (\w+) purchased within range,? (.+?)\+?([\d.]+)%/);
+    const per = pm ? { attr: pm[1], what: pm[2], text: pm[3], pct: GLYPH_PER5[pm[3]] || +pm[3], have: stats[pm[1]] || 0 } : null;
+    if (per) per.value = per.pct * per.have / 5;
+    return { g, active, stats, attr, need, have, met: active && have >= need, per };
+  }
   // tổng Strength / Dexterity / Intelligence / Willpower (gốc + các dòng "+N <Stat>" / "+N All Stats")
   // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
   const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023 };
@@ -1032,19 +1053,16 @@
       (v.paragon.boards || []).forEach((b, bi) => {
         const def = pd.boards[b.id];
         if (!def) return;
-        const statIn = {}; // tổng core stat trong bán kính glyph (đã khuếch đại)
         (b.alloc || []).forEach((idx) => {
           const pn = paragonNode(b, bi, idx, data);
           if (!pn) return;
           const { n } = pn;
           const label = def.name + ': ' + n.name + (pn.k !== 1 ? ` (glyph ×${Math.round(pn.k * 1000) / 1000})` : '');
-          const near = inGlyphRange(b, idx, data);
           pn.stats.forEach((st, j) => {
             const key = `pg:${bi}:${idx}:${j}`;
             rawAdd('Paragon', PG_GROUP[n.rarity] || 'Paragon', st.text);
             const sm = (st.attr || '').match(/^(Strength|Dexterity|Intelligence|Willpower)_Core$/);
             if (sm) {
-              if (near) statIn[sm[1]] = (statIn[sm[1]] || 0) + st.value;
               if (STAT_NAME[main] === sm[1]) add({ key, src: 'Paragon', rar: n.rarity, label, text: P.plain(st.text), bucket: 'main_stat', value: st.value });
               return;
             }
@@ -1054,17 +1072,16 @@
           if (n.rarity === 'legendary' && n.desc) classifyPower(n.desc, 'paragon_mult_list', 1).forEach((c, j) => add({ key: `pg:${bi}:${idx}:L${j}`, src: 'Paragon', rar: n.rarity, label, text: plainBr(n.desc), ...c }));
         });
         // glyph: "For every 5 <Stat> purchased within range … +X%" (cộng vào additive) + phần [x] (glyph_mult_list)
-        const gl = b.glyph && pd.glyphs[b.glyph];
-        if (gl) {
-          const sIdx = glyphSocket(b, data);
-          const per = plainBr(gl.desc).replace(/,/g, '').match(/For every 5 (\w+) purchased within range,? (.+?)\+?([\d.]+)%/);
-          if (per && sIdx >= 0 && (b.alloc || []).includes(sIdx)) {
-            const statSum = statIn[per[1]] || 0;
-            const steps = Math.floor(statSum / 5 + 1e-9);
-            add({ key: `glyph:${bi}:per`, src: 'Glyph', label: `${gl.name} (${Math.round(statSum)} ${per[1]} trong bán kính → ${steps} × ${per[3]}%)`, text: sentences(gl.desc)[0],
-              bucket: 'dmg_add_list', value: parseFloat(per[3]) * steps / 100, cond: condFromSentence(per[2] + ' ' + sentences(gl.desc)[0].split(per[3] + '%')[1]) });
-          }
-          classifyPower(sentences(gl.desc).slice(1).join(' ') + ' ' + (gl.bonus || ''), 'glyph_mult_list', 1).forEach((c, j) => add({ key: `glyph:${bi}:${j}`, src: 'Glyph', label: gl.name, text: plainBr(gl.desc + ' ' + (gl.bonus || '')), ...c }));
+        // glyph chỉ có tác dụng khi socket đã cộng; "Additional Bonus" cần đủ stat đã cộng trong bán kính
+        const gi = glyphInfo(b, bi, data);
+        if (gi && gi.active) {
+          const gl = gi.g, sen = sentences(gl.desc);
+          if (gi.per) add({ key: `glyph:${bi}:per`, src: 'Glyph', label: `${gl.name} (${Math.round(gi.per.have)} ${gi.per.attr} trong bán kính)`, text: sen[0],
+            bucket: 'dmg_add_list', value: gi.per.value / 100, cond: condFromSentence(gi.per.what + ' ' + sen[0].split(gi.per.text + '%')[1]) });
+          const main2 = classifyPower(sen.slice(1).join(' '), 'glyph_mult_list', 1);
+          main2.forEach((c, j) => add({ key: `glyph:${bi}:${j}`, src: 'Glyph', label: gl.name, text: plainBr(sen.slice(1).join(' ')), ...c }));
+          if (gl.bonus) classifyPower(gl.bonus, 'glyph_mult_list', 1).forEach((c, j) => add({ key: `glyph:${bi}:${main2.length + j}`, src: 'Glyph', label: gl.name + ' (Additional Bonus)', text: plainBr(gl.bonus), ...c,
+            ...(gi.met ? null : { cond: 'other', unmet: `cần ${gi.need} ${gi.attr} trong bán kính, có ${Math.round(gi.have)}` }) }));
         }
       });
       // bonus node Rare: "Another +X if requirements met" — cần tổng stat (gốc + gear + paragon) ≥ yêu cầu
@@ -1177,7 +1194,7 @@
       const auto = condOk(s.cond);
       // "trừ Basic / Core": bật tay cũng không ép lên đòn Core khi phần Imbuement đã tự nhận
       const forced = ctx.on[s.key] && !(/^not:/.test(s.cond || '') && imbued);
-      s.on = s.manual ? true : ctx.off[s.key] ? false : forced ? true : auto;
+      s.on = s.manual ? true : s.unmet ? false : ctx.off[s.key] ? false : forced ? true : auto;
       s.auto = auto;
     });
     return { src, ctx, sk, dtype, rankBonus, raw, imbue };
@@ -1256,6 +1273,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

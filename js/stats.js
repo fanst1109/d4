@@ -360,8 +360,9 @@
     const flip = (x) => () => { flipGroup(x.members, !anyOn(x), autoOf); P.changed('stats'); };
     const indRows = ind.map((x) => {
       const tr = h('tr.dm-row.dm-src' + (anyOn(x) ? '' : '.off'),
-        h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
-          h('span.dm-name', x.nameN + (x.cond && !x.auto ? ' · ' + condText(x.cond) : '')))),
+        h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', x.nameN), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
+          : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
+            h('span.dm-name', x.nameN + (x.cond && !x.auto ? ' · ' + condText(x.cond) : '')))),
         cols.map((c) => cell(onIn(c, x.members[0]) ? 'x' + pct(x.value) : '—', onIn(c, x.members[0]))));
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `${esc(P.calc.BUCKETS[x.bucket].label)} — nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}: ${esc(x.text || '')}` +
         (cols.length > 1 ? '<br>Cột "—": nguồn không áp cho phần đó (vd "Imbued Skills deal …" chỉ cho đòn của skill, không cho overtime của Imbuement)' : ''), x.members, 'x'));
@@ -418,8 +419,8 @@
       return groupSrc(res.src.filter((s) => s.bucket === bucket && (!filter || filter(s)))).map((s) => {
         const flip = () => { flipGroup(s.members, !s.on); changed(); };
         return line('s:' + s.key, `<span class="${srcCls(s.src)}">${esc(s.src)}</span> ${esc(s.nameN)}`, unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
-          dim: !s.on, title: s.text || '', cond: s.cond ? condText(s.cond) : '', condOn: s.auto,
-          check: s.manual ? null : h('input.sk-check', { type: 'checkbox', checked: s.on, title: 'Bật / tắt nguồn này', onchange: flip }),
+          dim: !s.on, title: s.text || '', cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto,
+          check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: s.on, title: 'Bật / tắt nguồn này', onchange: flip }),
         });
       });
     }
@@ -430,7 +431,11 @@
     function imbueNote(b) {
       if (!b.imbue) return null;
       if (!b.imbue.applied) return b.imbue.imbueable ? null : h('div.dm-imbue', 'Skill không Imbueable → không có phần Imbuement');
-      return h('div.dm-imbue', `Imbued: ${b.imbue.list.map((x) => (P.data().skills[x] || {}).name || x).join(', ')} (${b.imbue.from}) · damage type ${b.imbue.elem}`);
+      const d = P.data();
+      return h('div.dm-imbue', { title: b.imbue.from },
+        h('span.ch-lab', 'Imbued: '),
+        b.imbue.list.map((x) => { const s = d.skills[x] || { name: x }; return h('span.ch-chip', h('span.sk-ic', { style: { backgroundImage: s.icon && P.hasIcon(s.icon) ? `url(${P.iconUrl(s.icon)})` : '' } }), s.name); }),
+        h('span.ch-from', b.imbue.from));
     }
     // Cây damage của 1 skill — CÙNG số với section Damage Modifiers (P.calc.skillBreakdown): Hit + từng phần Overtime
     function skillTree(id) {
@@ -443,14 +448,16 @@
       const set = (k, val) => { ctx[k] = val; changed(); };
       const rk = P.calc.rankFor(sk.s, v, P.data(), res.rankBonus);
       const rankTxt = `Rank ${b.rank} = ${rk.base} điểm skill tree` + rk.items.map((r) => ` + ${r.n} ${r.label}`).join('');
-      const params = h('div.set-group',
-        h('div.set-title', h('span.sk-ic', { style: { backgroundImage: P.hasIcon(sk.s.icon) ? `url(${P.iconUrl(sk.s.icon)})` : '' } }), sk.s.name),
-        h('div.set-params',
-          h('label', h('span.prm-name', 'Damage type'), h('span.prm-val', h('select.input.sm', { onchange: (e) => set('dtype', e.target.value) },
-            h('option', { value: 'auto', selected: ctx.dtype === 'auto' }, `Tự động (${res.dtype})`),
-            P.calc.DAMAGE_TYPES.map((t) => h('option', { value: t, selected: ctx.dtype === t }, t)))), h('span.prm-hint.muted.sm', 'tự động: Physical, hoặc hệ của Imbuement khi skill đang Imbued'))),
-        h('div.muted.sm', rankTxt + ' (theo bảng Skills + đồ / talisman)'),
-        h('div.muted.sm', 'Tags: ' + sk.tags.join(', ')),
+      // đầu mục: icon + tên + rank + tag; chọn damage type bằng nút màu theo hệ; Imbuement đang áp
+      const dtBtn = (t, txt) => h('button.dt-btn' + (ctx.dtype === t ? '.on' : ''), { type: 'button', 'data-type': t === 'auto' ? res.dtype : t, title: t === 'auto' ? 'Physical, hoặc hệ của Imbuement khi skill đang Imbued' : t, onclick: () => set('dtype', t) }, h('i.dt-dot'), txt);
+      const params = h('div.calc-head',
+        h('div.ch-top',
+          h('span.sk-ic.ch-ic', { style: { backgroundImage: P.hasIcon(sk.s.icon) ? `url(${P.iconUrl(sk.s.icon)})` : '' } }),
+          h('div.ch-main',
+            h('div.ch-name', sk.s.name, h('span.ch-rank', { title: rankTxt }, 'Rank ' + b.rank)),
+            h('div.ch-tags', sk.tags.map((t) => h('span.ch-tag', t))))),
+        h('div.ch-row', h('span.ch-lab', 'Rank'), h('span.ch-src', h('b', rk.base), ' skill tree', rk.items.map((r) => [' · ', h('b', '+' + r.n), ' ' + r.label]))),
+        h('div.ch-row', h('span.ch-lab', 'Damage type'), h('div.dt-list', dtBtn('auto', 'Tự động · ' + res.dtype), P.calc.DAMAGE_TYPES.map((t) => dtBtn(t, t)))),
         imbueNote(b));
       const srcOf = (p, buckets, f) => [].concat(...[].concat(buckets).map((bk) => srcLines({ src: p.src }, bk, f)));
       const sumOn = (p, bk) => p.src.filter((x) => x.on && x.bucket === bk).reduce((t, x) => t + x.value, 0);
