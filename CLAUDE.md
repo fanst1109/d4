@@ -12,9 +12,10 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
    - Data lấy từ datamine d4data 3.3.0.74415 (`tools/build-data.go`). Mọi giá trị lấy MAX.
    - Chỉ có đồ Legendary và Mythic, không có Rare. Unique luôn tính ở bậc Mythic (power ×1.3).
    - Đối chiếu với tooltip maxroll trước khi báo là xong.
-3. **Công thức damage theo `FORMULA.md`.**
+3. **Công thức damage theo `data/formula/FORMULA.md`.**
+   - Mọi file công thức nằm trong `data/formula/`, không để ở thư mục gốc.
    - `FORMULA.md` là nguồn chính, user tự viết. Khi file đổi thì cập nhật `js/calc.js` theo.
-   - `FORMULA.md` chỉ ghi công thức chung cho mọi class. Cơ chế riêng của 1 class ghi ở `FORMULA-<class>.md` (vd `FORMULA-rogue.md`).
+   - `FORMULA.md` chỉ ghi công thức chung cho mọi class. Cơ chế riêng của 1 class ghi ở `data/formula/FORMULA-<class>.md` (vd `FORMULA-rogue.md`).
    - Mục có `TODO:` thì hỏi user, không tự đoán.
    - Thấy FORMULA lệch với game / maxroll thì báo user, không tự sửa.
 4. **Validate bằng Playwright và có ảnh.**
@@ -33,6 +34,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
 
 - `index.html`: tải `css/*.css`, `data/versions.js` + `js/loader.js` (nạp `data/<version>/<class>.js`), `js/*.js`. Có tham số `?v=` để phá cache: đổi số này mỗi khi sửa JS / CSS.
 - Data theo version: `go run tools/build-data.go` ghi `data/<gameVersion>/rogue.js` + `version.json` và sinh lại `data/versions.js` (bản mới nhất là mặc định). Season mới: thêm dòng `seasonOf` trong build-data (hoặc `-season N`). Build lưu `dataVersion`; mở build của version khác thì tự nạp đúng data. Code không kiểm tra số season: cơ chế theo mùa (Horadric, Talisman…) bật theo việc data có hay không.
+- `data/formula/`: `FORMULA.md` (chung) + `FORMULA-<class>.md` (riêng từng class). User sửa, không sinh tự động.
 - `js/`:
   - `state.js`: build trong localStorage và link share.
   - `app.js`: layout, các tab Equipment / Skills / Paragon / Mercenary, mục Stats.

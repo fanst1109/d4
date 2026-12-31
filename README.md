@@ -9,7 +9,7 @@ Planner build Diablo 4 chạy hoàn toàn trên trình duyệt: HTML/JS thuần,
 - Không có trong datamine nên chưa làm: Horadric Aspect, Talisman, Runes, Specialization.
 - **Skill Tree**: vẽ cây skill theo toạ độ trong game. Click trái +1 rank, click phải −1 rank. Có kiểm tra node nối nhau, nhóm chỉ được chọn 1, nhánh mở theo level. Passive (talent) ở panel bên phải.
 - **Paragon**: ghép nhiều board qua gate, xoay board, gắn glyph (có hiện vùng bán kính), cộng điểm theo luật ô kề nhau.
-- **Stats**: tổng stat từ mọi nguồn, chi tiết theo nguồn, và kết quả tính theo `FORMULA.md`.
+- **Stats**: tổng stat từ mọi nguồn, chi tiết theo nguồn, và kết quả tính theo `data/formula/FORMULA.md`.
 - **Variant**: mỗi build có nhiều variant (ví dụ leveling / endgame).
 
 ## Lưu build (không cần DB)
@@ -32,7 +32,7 @@ Nằm trong tab Equipment, giống maxroll: Horadric Seal ở giữa, 6 ô Charm
 
 ## Công thức tính
 
-Nguồn chuẩn là **`FORMULA.md`** (Season 16 · 3.3.0). Bạn sửa file đó, Claude cập nhật `js/calc.js` theo:
+Nguồn chuẩn là **`data/formula/FORMULA.md`** (Season 16 · 3.3.0), cơ chế riêng của Rogue ở `data/formula/FORMULA-rogue.md`. Bạn sửa file đó, Claude cập nhật `js/calc.js` theo:
 
 - `formula(inp)`: §3–§5 nguyên văn, tên biến giống hệt file. Test bằng ví dụ §8 (`npm test`).
 - `collect(v)`: §6, gom nguồn vào đúng các list:
@@ -87,6 +87,7 @@ js/paragon.js       section Paragon
 js/stats.js         sidebar Stats / Calculations + section Damage Modifiers
 js/app.js           khung trang, sidebar, khởi động
 data/versions.js    danh sách version data (sinh tự động)
+data/formula/       công thức: FORMULA.md (chung) + FORMULA-<class>.md (riêng từng class)
 data/<version>/     data game theo version: rogue.js + version.json (sinh tự động)
 js/loader.js        nạp data theo version (?data=… / bản đã chọn / mặc định)
 tools/build-data.go script trích data

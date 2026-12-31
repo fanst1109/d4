@@ -1,6 +1,6 @@
 # Mỗi class 1 file
 
-`js/calc.js` chỉ giữ công thức chung. Thứ gì chỉ 1 class có thì nằm ở `js/classes/<class>.js`, công thức ghi ở `FORMULA-<class>.md` (không ghi vào `FORMULA.md`).
+`js/calc.js` chỉ giữ công thức chung. Thứ gì chỉ 1 class có thì nằm ở `js/classes/<class>.js`, công thức ghi ở `data/formula/FORMULA-<class>.md` (không ghi vào `FORMULA.md`).
 
 | Trường | Ý nghĩa |
 |---|---|
