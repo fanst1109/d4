@@ -1073,8 +1073,28 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     out.cls = Object.keys(P.CLASS).length; out.ready = P.CLASSES.map((c) => c.id).join();
     return out;
   });
-  check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái đầu trên bar; đổi rổ Crit hoặc skill không gây damage → không báo; class tách ở js/classes',
-    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Shadow Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 7 && only.ready === 'rogue', JSON.stringify(only));
+  check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái mạnh hơn, không phụ thuộc thứ tự trên bar; đổi rổ Crit hoặc skill không gây damage → không báo; class tách ở js/classes',
+    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 7 && only.ready === 'rogue', JSON.stringify(only));
+
+  // ---- Paragon: đọc đúng mô tả node Legendary / glyph (số và điều kiện) ----
+  const pgTxt = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), pd = d.paragon, saved = JSON.stringify([v.paragon, v.skills.bar]);
+    const cp = (x) => P.calc.classifyPower(x, 'M', 1).map((c) => c.bucket + '=' + +c.value.toFixed(4) + (c.cond ? '?' + c.cond : '')).join(', ');
+    const node = (n) => cp(Object.values(pd.nodes).find((x) => x.name === n).desc);
+    const gl = (n) => { const g = Object.values(pd.glyphs).find((x) => x.name === n); return cp('Increase' + g.desc.split('Increase').pop() + ' ' + (g.bonus || '')); };
+    // Eldritch Bounty thật trên board: Flurry + Poison Imbuement phải nhân đúng ×1.6
+    const bid = Object.keys(pd.boards).find((id) => pd.boards[id].cells.some((c) => c && pd.nodes[c].name === 'Eldritch Bounty'));
+    const cell = pd.boards[bid].cells.findIndex((c) => c && pd.nodes[c].name === 'Eldritch Bounty');
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null];
+    const run = (alloc) => { v.paragon.boards = [{ id: bid, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc }]; return P.calc.skillBreakdown(v, 'Rogue_Flurry').total; };
+    const k = run([cell]) / run([]);
+    [v.paragon, v.skills.bar] = JSON.parse(saved);
+    return { eld: node('Eldritch Bounty'), cheap: node('Cheap Shot'), danse: node('Danse Macabre'), ambush: node('Deadly Ambush'), vers: gl('Versatility'), dev: gl('Devious'), canny: gl('Canny'), combat: gl('Combat'), bane: gl('Bane'), volley: gl('Volley'), ranger: gl('Ranger'), k };
+  });
+  check('Paragon đọc đúng mô tả: Eldritch Bounty ×1.6 (Poison/Shadow/Cold) · Cheap Shot ×1.5 (CC ×2) · Danse Macabre theo bar · Versatility chỉ skill không phải Basic/Core · Devious 15% (không cộng thêm 3%) · Canny +15% · Combat chỉ đòn Crit · Bane ×1.2 độc (FORMULA §4.1) · Volley / Ranger đúng loại skill',
+    pgTxt.eld === 'M=0.6?types:Poison,Cold,Shadow' && Math.abs(pgTxt.k - 1.6) < 1e-9 && pgTxt.cheap === 'M=0.5, M=0.3333?cc' && pgTxt.danse === 'M=0.6?bar:Mobility,Subterfuge' && pgTxt.ambush === 'crit_ind_list=0.6?crit&bar:Trap, M=0.6?dot&bar:Trap' &&
+    pgTxt.vers === 'M=0.154, M=0.25?not:Basic,Core' && pgTxt.dev === 'M=0.2?cc, M=0.15' && pgTxt.canny === 'M=0.154?type:Non-Physical, M=0.15?type:Non-Physical' && pgTxt.combat === 'crit_ind_list=0.2?crit' &&
+    pgTxt.bane === 'M=0.154?types:Poison, M=0.2?type:Poison&dot' && pgTxt.volley === 'M=0.441?tags:Arrow Storm' && pgTxt.ranger === 'M=0.154?tags:Marksman', JSON.stringify(pgTxt));
 
   // ---- Damage Modifiers: cột Hit / Overtime — Spellbound Steel (2) "Imbued Skills deal 60%" chỉ ở cột Hit, không ở cột Overtime của Poison Imbuement ----
   await page.evaluate(() => {

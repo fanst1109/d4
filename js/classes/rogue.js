@@ -32,12 +32,13 @@
 
     imbue: {
       ids: Object.keys(ELEM),
-      // Chỉ tính 1 Imbuement: cái đầu tiên trên skill bar (user chốt)
-      active: (v, data) => (v.skills.bar || []).find((x) => x && ELEM[x] && data.skills[x]) || null,
+      // Chỉ tính 1 Imbuement trên skill bar (user chốt). Có nhiều cái: collect() chọn cái mạnh nhất vào ctx.imbue
+      onBar: (v, data) => (v.skills.bar || []).filter((x, i, a) => x && ELEM[x] && data.skills[x] && a.indexOf(x) === i),
+      active(v, data, ctx) { const l = this.onBar(v, data); return ctx && l.includes(ctx.imbue) ? ctx.imbue : l[0] || null; },
       // Skill phải Imbueable, hoặc Basic khi có "Basic Skills are now Imbueable" (Etna's Lost Dagger).
       // Spellbound Steel 5 món: mọi Upgrade của Imbuement đang dùng được miễn phí.
-      info(v, data, sk, setSt, src) {
-        const id = this.active(v, data);
+      info(v, data, sk, setSt, src, ctx) {
+        const id = this.active(v, data, ctx);
         const freeUp = !!setSt && Object.entries(data.charmSets || {}).some(([sid, cs]) => cs.bonuses.some((b) => b.n === 5 &&
           /Imbuements gain all Upgrades for free/i.test(P.plain(b.text)) && (setSt.count[sid] || 0) >= setSt.need(b)));
         const basicOk = src.some((x) => /Basic Skills are now Imbueable/i.test(x.text || ''));

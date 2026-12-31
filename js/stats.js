@@ -12,7 +12,7 @@
   const pct = (x, d = 1) => num(x * 100, d) + '%';
   const esc = (s) => P.esc(String(s));
   const COND_LABEL = { crit: 'khi Crit', vuln: 'Vulnerable', dot: 'DoT', close: 'Close', distant: 'Distant', cc: 'Crowd Controlled', elite: 'Elite', healthy: 'Healthy', injured: 'Injured', other: 'chưa đủ điều kiện' };
-  const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || x)).join(' · '));
+  const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^bar:/.test(x) ? 'bar có ' + x.slice(4).replace(/,/g, '/') : /^not:/.test(x) ? 'trừ ' + x.slice(4).replace(/,/g, '/') : /^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || x)).join(' · '));
   const SRC_COLOR = { Base: 'lightgray', Level: 'lightgray', Paragon: 'resource', Glyph: 'resource', Talisman: 'set', Horadric: 'set', 'Skill tree': 'resource', 'Nhập tay': 'lightgray' };
   const srcCls = (s) => 'd4-color-' + (SRC_COLOR[s] || 'blue');
   // chỉ lưu lựa chọn của user (skill, damage type, nguồn bật / tắt); điều kiện khác lấy P.calc.defaultCtx
@@ -470,6 +470,7 @@
           line('cdmg', 'Critical Damage (Hit)', num(out.crit_damage * k), [
             line('cf', 'Critical Factor', '+50%<span class="d4-color-lightgray">[x]</span>'),
             line('cadd', 'Critical Strike Damage [+]', '+' + pct(sumOf(res, 'dmg_add_list', (x) => x.cond === 'crit')), srcLines(res, 'dmg_add_list', (x) => x.cond === 'crit')),
+            line('cind', 'Critical Strike Damage [x]', xv2(multOf(res, 'crit_ind_list')), srcLines(res, 'crit_ind_list')),
             line('ccc', 'Critical Chance', pct(out.effective_crit_chance, 2), srcLines(res, 'crit_chance'))], { cls: 'd4-color-green' })));
     }
 

@@ -83,6 +83,7 @@
     armor_pct: { label: 'Total Armor %', unit: '%' },
     dr_sources_list: { label: 'Damage Reduction', unit: '%' },
     resource_cost_inc: { label: 'Resource Cost Increase', unit: '%' },
+    crit_ind_list: { label: 'Critical Strike Damage [x] (chỉ đòn Crit)', unit: '%' },
     imbue_potency_list: { label: 'Imbuement Potency [x]', unit: '%' },
     imbue_potency_add: { label: 'Imbuement Potency [+]', unit: '%' },
     resource_cost_red: { label: 'Resource Cost Reduction', unit: '%' },
@@ -350,6 +351,7 @@
     if (/^\+?[\d.]+% Damage (to|vs\.?) Healthy/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'healthy' }];
     if (/^\+?[\d.]+% Damage (to|vs\.?) Injured/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'injured' }];
     if ((m = t.match(/^\+?[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage$/)) && TAGS.includes(m[1])) return [{ bucket: 'dmg_add_list', value: pct, cond: 'tag:' + m[1] }];
+    if (/Damage to Enemies Affected by Trap Skills$/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'bar:Trap' }];
     if (/%/.test(t) && /Damage/.test(t) && !/Reduction|Lucky Hit|Thorns/.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'other' }];
     return [];
   }
@@ -357,6 +359,9 @@
   // điều kiện từ 1 câu mô tả ("… increased damage to Close targets", "Cutthroat Skills deal …")
   function condFromSentence(t) {
     t = t || '';
+    if (/affected by (your )?Trap Skills/i.test(t)) return 'bar:Trap'; // quái dính Trap: tính đủ nếu bar có Trap (như Tricks of the Trade)
+    if (/Skills that are Imbued/i.test(t)) return 'tag:Imbued';       // glyph Infusion
+    if (/Poisoned targets/i.test(t)) return 'type:Poison';            // glyph Tracker
     if (/Close/i.test(t)) return 'close';
     if (/Distant/i.test(t)) return 'distant';
     if (/Vulnerable/i.test(t)) return 'vuln';
@@ -377,10 +382,13 @@
   // vd "When you Cast a Marksman Basic Skill, … 15%[x] increased damage for your Marksman Skills" → chỉ Marksman
   function condFor(sentence, near, focus) {
     const c = [];
+    const non = sentence.match(/\bNon-([A-Z]\w+) and Non-([A-Z]\w+) Skills\b/); // "Non-Basic and Non-Core Skills" (glyph Versatility)
+    if (non) return `not:${non[1]},${non[2]}`;
+    if (/affected by (your )?Trap Skills/i.test(sentence)) return 'bar:Trap';
     if (!skillNames) skillNames = Object.values((P.data() || {}).skills || {}).filter((x) => !x.isPassive).map((x) => x.name).sort((a, b) => b.length - a.length);
     const sk = skillNames.find((n) => new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b(?!\\s+Skills)').test(sentence));
     if (sk) c.push('skill:' + sk);
-    const tagIn = (txt) => TAGS.filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*Skills?\\b').test(txt) && !(sk && sk === g));
+    const tagIn = (txt) => TAGS.filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*[Ss]kills?\\b').test(txt) && !(sk && sk === g));
     let tags = [];
     for (const f of focus || []) { tags = tagIn(f); if (tags.length) break; }
     if (!tags.length) tags = tagIn(sentence);
@@ -404,7 +412,8 @@
   // Chỉ nhận số đi với "damage" (bỏ "35%[x] increased Lucky Hit Chance", "Resistance"…).
   function classifyPower(html, multBucket, k) {
     const out = [];
-    const t = plainBr(rawVals(html)).replace(/,(?=\d)/g, '').replace(/\s+/g, ' ');
+    const t = plainBr(rawVals(html)).replace(/,(?=\d)/g, '').replace(/\s+/g, ' ')
+      .replace(/, and (?=(?:Physical|Fire|Lightning|Cold|Poison|Shadow|Holy) damage)/gi, ' and '); // "Poison, Shadow, and Cold damage" là 1 vế
     const re = /([\d.]+)%(\[x\]|\[\+\])?/g;
     let m;
     // "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade):
@@ -414,6 +423,14 @@
       each[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim()).filter(Boolean)
         .forEach((tag) => out.push({ bucket: multBucket, value: parseFloat(each[2]) * (k || 1) / 100, cond: 'bar:' + tag, part: tag }));
       return out;
+    }
+    // "Poisoning damage effects have a 20% chance to deal double …" (glyph Bane) → ×1.20 trung bình (FORMULA §4.1)
+    const dbl = t.match(/Poisoning damage effects have a ([\d.]+)% chance to deal double/i);
+    // "60%[x] increased Critical Strike Damage and Damage Over Time to enemies affected by your Trap Skills" (Deadly Ambush)
+    const cd = t.match(/([\d.]+)%\[x\] increased Critical Strike Damage and Damage Over Time( to enemies affected by your Trap Skills)?/i);
+    if (cd) {
+      const v = parseFloat(cd[1]) * (k || 1) / 100, c = cd[2] ? '&bar:Trap' : '';
+      return [{ bucket: 'crit_ind_list', value: v, cond: 'crit' + c }, { bucket: multBucket, value: v, cond: 'dot' + c }];
     }
     while ((m = re.exec(t))) {
       const stacks = maxStacks(t, m.index);
@@ -441,8 +458,31 @@
       // "enemies take X% more damage" (debuff lên quái) vẫn tính
       const taker = before.slice(-80);
       if ((/\btak(e|es|ing)\s*$/i.test(before) || /^\s*(increased |more |reduced |less )?damage taken/i.test(after)) && !/enem|target|monster|they\b/i.test(taker)) continue;
+      // "3%[x], up to 15%[x]" → luôn tính mức tối đa, 1 nguồn duy nhất
+      const upTo = after.match(/^,? up to ([\d.]+)%\[x\]/i);
+      if (upTo && (/^,? up to [\d.]+%\[x\],? increased damage/i.test(after) || /damage an enemy takes from you by\s*$/i.test(before))) {
+        re.lastIndex += upTo[0].length;
+        const el = before.match(/(Non-Physical|Physical) damage increases/i);
+        outPush({ bucket: multBucket, value: parseFloat(upTo[1]) * (k || 1) / 100, cond: el ? 'type:' + el[1] : condFor(sentence.replace(/^.*?Crowd Control effect, /, ''), '') });
+        continue;
+      }
+      // "50%[x] increased damage, doubled against Crowd Controlled enemies" (Cheap Shot): luôn ×1.5, quái bị CC thành ×2
+      if (/^\s*increased damage, doubled against Crowd Controlled/i.test(after)) {
+        outPush({ bucket: multBucket, value: v, cond: null });
+        outPush({ bucket: multBucket, value: (1 + 2 * v) / (1 + v) - 1, cond: 'cc', part: 'Crowd Controlled' });
+        continue;
+      }
+      // "Casting a Mobility or Subterfuge Skill increases your damage by 60%[x]" / "When you cast an Agility Skill, you deal 10%[x] increased damage":
+      // buff cho MỌI damage, có khi bar có skill loại đó
+      const cast = before.match(/^\s*Casting an? ([\w ,]+?) Skill increases your damage by\s*$/i) || (/^\s*increased damage\b(?! for| with)/i.test(after) && before.match(/^\s*When you cast an? (\w+) Skill, you deal\s*$/i));
+      if (cast) { outPush({ bucket: multBucket, value: v, cond: 'bar:' + cast[1].split(/,\s*(?:or )?| or /).join(',') }); continue; }
       // "… Non-Physical damage by 78%[x]": số đứng sau cụm "<x> damage by"
       const pre = before.match(/([\w -]*damage)( to [\w ]+)?( is)?( increased)? (by|of)\s*$/i);
+      // "Increase Critical Strike Damage by 20%[x]" (glyph Combat): chỉ đòn Crit
+      if (pre && m[2] === '[x]' && /Critical Strike Damage$/i.test(pre[1])) { outPush({ bucket: 'crit_ind_list', value: v, cond: 'crit' }); continue; }
+      // "Increase Stun Grenade damage by …" / "Increase Arrow Storms damage by …": chỉ skill loại đó
+      const only = pre && pre[1].match(/^\s*Increase (?:Stun )?(Grenade|Arrow Storm)s? damage$/i);
+      if (only) { outPush({ bucket: multBucket, value: v, cond: 'tags:' + only[1] }); continue; }
       // "…, your damage is increased by 8%[x]" (Expectant): mọi damage — vế trước chỉ là điều kiện kích hoạt (luôn tính max)
       if (pre && /^\s*your damage$/i.test(pre[1])) { outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: null }); continue; }
       // vế thứ 2 sau "… by 78%[x] and Non-Physical damage by 78%[x]" (Etna): điều kiện chỉ lấy từ chính vế đó
@@ -467,6 +507,7 @@
       if (!/damage/i.test(after) || /Chance|Resistance|Movement|Cooldown|Duration|Potency|Healing|Resource|radius|Life\b|Armor/i.test(near)) continue;
       outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: condFor(sentence, near + ' damage', focus) });
     }
+    if (dbl) out.push({ bucket: multBucket, value: parseFloat(dbl[1]) / 100, cond: 'type:Poison&dot' });
     return out;
   }
 
@@ -736,9 +777,10 @@
   //   hit  = base × Additive × Gear × Multiplicative × Vulnerable × (1 − Enemy DR)
   //   overtime = base_dot × các rổ với điều kiện DoT bật (rổ Gear DoT [x], nguồn "damage over time")
   //   final = hit + overtime (không Crit)
-  function skillBreakdown(v, id) {
-    const r = run(v, id ? { skill: id, dot: false } : { dot: false });
+  function skillBreakdown(v, id, over) {
+    const r = run(v, { ...over, ...(id ? { skill: id } : null), dot: false });
     if (!r.sk) return null;
+    const imb = r.imbue && r.imbue.active ? { imbue: r.imbue.active } : null; // các lần chạy Overtime dùng cùng Imbuement
     const s = r.sk.s, rank = r.inp.skill_rank, o = r.out;
     const toks = skillDamageTokens(rankText(s.desc, s.rk, rank));
     const hitTok = toks.find((t) => !t.dot), dotTok = toks.find((t) => t.dot);
@@ -805,10 +847,10 @@
     const ph = pools(r);
     // rổ cho overtime: DoT của chính skill dùng rổ của skill (rổ DoT bật);
     // DoT do Imbuement gây ra là damage của Imbuement (hệ Poison / Shadow…), KHÔNG nhận dòng "Imbued Skills deal …" (FORMULA §6.4d)
-    const pd = dotPct ? pools(run(v, { skill: s.id, dot: true })) : null;
+    const pd = dotPct ? pools(run(v, { skill: s.id, dot: true, ...imb })) : null;
     const pdImb = {};
     dots.forEach((x) => {
-      x.pools = !x.imbue ? pd : (pdImb[x.imbue] = pdImb[x.imbue] || pools(run(v, { skill: s.id, dot: true, noImbued: true, dtype: x.imbue })));
+      x.pools = !x.imbue ? pd : (pdImb[x.imbue] = pdImb[x.imbue] || pools(run(v, { skill: s.id, dot: true, noImbued: true, dtype: x.imbue, ...imb })));
       x.final = base1 * x.pct * x.pools.total;
     });
     const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
@@ -843,6 +885,11 @@
     if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
 
     const sk = skillInfo(v, data, ctx);
+    // nhiều Imbuement trên bar: chỉ tính 1, cái cho skill đang tính nhiều sát thương nhất
+    const imbs = clsDef().imbue ? clsDef().imbue.onBar(v, data) : [];
+    if (imbs.length > 1 && !ctx.imbue && sk) {
+      ctx.imbue = imbs.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    }
     const rankBonus = [];
     const runeSeen = new Set(); // Invocation Rune đã tính (không cộng dồn 2 món cùng rune)
     // "+3 to Cutthroat Skills" (gear / charm) hoặc "+3 Ultimate Skills" (seal / Horadric)
@@ -1007,7 +1054,7 @@
     const rankCache = {};
     tr.nodes.forEach((n, i) => {
       if (n.kind !== 'mod' || !(al[i] > 0)) return;
-      if (isImbue(n.power) && n.power !== clsDef().imbue.active(v, data)) return; // Imbuement không dùng → bỏ Upgrade của nó
+      if (isImbue(n.power) && n.power !== clsDef().imbue.active(v, data, ctx)) return; // Imbuement không dùng → bỏ Upgrade của nó
       const s = data.skills[n.power];
       const m = s && (s.mods || []).find((x) => x.key === n.mod);
       if (!m) return;
@@ -1017,7 +1064,7 @@
     });
 
     // Imbuement: Spellbound Steel 5 món → mọi Upgrade của Imbuement đang dùng miễn phí (mod chưa học vẫn tính)
-    const imbue = clsDef().imbue ? clsDef().imbue.info(v, data, sk, setSt, src) : null;
+    const imbue = clsDef().imbue ? clsDef().imbue.info(v, data, sk, setSt, src, ctx) : null;
     if (imbue && imbue.freeUp && imbue.active) [imbue.active].forEach((id) => {
       const s = data.skills[id];
       if (!s) return;
@@ -1036,7 +1083,8 @@
     const condOne = (c) => {
       if (!c) return true;
       if (c.startsWith('skill:')) return !!sk && sk.s.name === c.slice(6);
-      if (c.startsWith('bar:')) return barHas(c.slice(4));
+      if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
+      if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => sk.s.category === g || sk.tags.includes(g));
       if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => (g === 'Imbued' ? imbued && !ctx.noImbued : sk.tags.includes(g)));
       if (c.startsWith('types:')) return c.slice(6).split(',').includes(dtype);
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
@@ -1108,6 +1156,13 @@
       const crit = formula({ ...inp, dmg_add_list: [...inp.dmg_add_list, ...inp.crit_add_list] });
       out.crit_damage = crit.crit_damage;
       out.additive_bucket_multiplier_crit = crit.additive_bucket_multiplier;
+      out.expected_hit_damage = out.non_crit_damage * (1 - out.effective_crit_chance) + out.crit_damage * out.effective_crit_chance;
+      out.expected_dps = out.expected_hit_damage * out.actual_aps;
+    }
+    // [x] Critical Strike Damage của glyph / node: nhân riêng, chỉ đòn Crit
+    const critInd = prod1(list('crit_ind_list'));
+    if (critInd !== 1) {
+      out.crit_damage *= critInd;
       out.expected_hit_damage = out.non_crit_damage * (1 - out.effective_crit_chance) + out.crit_damage * out.effective_crit_chance;
       out.expected_dps = out.expected_hit_damage * out.actual_aps;
     }
