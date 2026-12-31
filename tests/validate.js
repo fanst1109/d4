@@ -547,6 +547,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await wait(200);
   const lifeTip = await page.evaluate(() => { const t = document.querySelector('.tooltip.show .hero-tip'); return t && t.textContent; });
   check('Hover dòng Stats → tooltip liệt kê nguồn (Sum / từng món)', !!lifeTip && /Sum/.test(lifeTip) && /Base/.test(lifeTip), (lifeTip || '').slice(0, 120));
+  const ehpRow = await page.evaluate(() => { const li = [...document.querySelectorAll('.stats-card .st-sec')].find((x) => x.querySelector('h3').textContent === 'Defensive'); const r = [...li.querySelectorAll('li')].find((x) => /^Effective Health/.test(x.textContent)); return { txt: r && r.lastElementChild.textContent, want: Math.round(P.calc.run().out.effective_hp).toLocaleString('en-US') }; });
+  check('Effective Health nằm ở Stats → Defensive', !!ehpRow.txt && ehpRow.txt === ehpRow.want, JSON.stringify(ehpRow));
   await page.locator('.stats-card').screenshot({ path: OUT + '/6-stats.png' });
   await page.screenshot({ path: OUT + '/6-stats-tip.png' });
   await page.mouse.move(5, 5);
@@ -555,7 +557,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Calculations chỉ còn nút Skills (đã bỏ Effects)', calcBtns.join() === 'Skills', calcBtns.join());
   await page.locator('.calc-btns .btn', { hasText: 'Skills' }).click();
   await wait(200);
-  const tree = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.calc-dlg .dlg-tab')].map((b) => b.textContent), slots: document.querySelectorAll('.calc-dlg .sk-slot').length,
+  const tree = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.calc-dlg .dlg-tab')].map((b) => b.textContent), slots: document.querySelectorAll('.calc-dlg .sk-slot').length, ehp: /Effective Health/.test(document.querySelector('.calc-dlg').textContent),
     lines: [...document.querySelectorAll('.calc-dlg .sk-tree > .sk-line > .sk-head .sk-label')].map((x) => x.textContent),
     // cùng số với Damage Modifiers (skillBreakdown của skill đang xem)
     hit: (document.querySelector('.calc-dlg .sk-line[data-id=dmg] > .sk-head .sk-value') || {}).textContent,
@@ -564,7 +566,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     rank: (document.querySelector('.calc-dlg .set-group > .muted.sm') || {}).textContent,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
   check('Calculations → tab Skills: cây Energy Cost / Hit / [Overtime] / Sát thương cuối / Crit / DPS, số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
-    tree.tabs.join() === 'Skills' && tree.slots >= 2 && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') && tree.lines.includes('Expected DPS (Hit)') &&
+    tree.tabs.join() === 'Skills' && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') && tree.lines.includes('Expected DPS (Hit)') &&
     tree.hit === tree.want && tree.inputs === 0 && /^Rank \d+ = \d+ điểm skill tree/.test(tree.rank || '') &&
     tree.rankSrc.length >= 1 && tree.rankSrc.every((x) => x.m && !x.c), JSON.stringify(tree));
   // mở Main Stat → tắt 1 nguồn → damage đổi
@@ -870,11 +872,11 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const dd = await page.evaluate(() => { const el = document.querySelector('.dlg .dmg-delta'); return el ? [...el.querySelectorAll('.dd-row, .dd-pools')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()) : []; });
   await page.mouse.move(5, 5);
   await page.locator('.dlg').screenshot({ path: OUT + '/1b-item-dmg-delta.png' });
-  const prePct = (pre.match(/Nếu bấm:Flurry: [\d,]+ → [\d,]+ ([+-][\d.]+%)/) || [])[1];
+  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Flurry [\d,]+ → [\d,]+/) || [])[1];
   const stepPct = ((dd[0] || '').match(/lần đổi vừa rồi\s*([+-][\d.]+%|±0%)/) || [])[1];
-  check('Dialog item: hover ◆ báo trước "Nếu bấm": tổng Flurry ±x% + từng rổ đổi (Vulnerable giảm, Damage Over Time tăng); bấm xong dải Sát thương "lần đổi vừa rồi" đúng số đó, "so với lúc mở", "Rổ đã đổi"',
+  check('Dialog item: hover ◆ báo trước gọn: chỉ 1 số % (tổng Flurry) + lý do "Vulnerable a% → b%", "Damage Over Time a% → b% (chỉ Overtime)"; bấm xong dải Sát thương "lần đổi vừa rồi" đúng số đó, "so với lúc mở", "Do:"',
     !!prePct && prePct === stepPct && prePct !== '±0%' && dd.some((x) => /so với lúc mở/.test(x)) && /^Flurry \(Hit \+ Overtime\)\s*[\d,]+ → [\d,]+/.test(dd[0] || '') &&
-    /Multiplier Vulnerable Damage (\(Hit \+ Overtime\) )?×[\d.]+ → ×[\d.]+ -/.test(pre) && /Multiplier Damage Over Time ×[\d.]+ → ×[\d.]+ \+/.test(pre) && /Rổ đã đổi:.*Damage Over Time/.test(dd[1] || ''), JSON.stringify({ pre, dd }));
+    /Vulnerable Damage \[x\] 49% → 35%/.test(pre) && /Damage Over Time \[x\] [\d.]+% → [\d.]+% \(chỉ Overtime\)/.test(pre) && (pre.match(/[+-][\d.]+%/g) || []).length === 1 && /Do:.*Damage Over Time/.test(dd[1] || ''), JSON.stringify({ pre, dd }));
   await dlgClose();
   await page.evaluate(() => { const v = P.variant(), s = JSON.parse(window.__amSaved2); if (s) v.gear.Amulet = s; else delete v.gear.Amulet; v.skills.bar = JSON.parse(window.__barSaved2); P.changed('all'); });
   await wait(200);
@@ -1106,16 +1108,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const bk = P.calc.skillBreakdown(v, 'Rogue_DanceOfKnives'), aps = P.calc.run(v, { skill: 'Rogue_DanceOfKnives' }).out.actual_aps;
     return { chip, tabs: tabs.length, head, base: bk.hitPctBase, asK: bk.asK, aps, hitPct: bk.hitPct };
   });
-  check('Dance of Knives: data giải được "52% damage" × tốc độ đánh · cộng điểm DoK: chip báo rổ "Skill point · Dance of Knives Rank r → r+1 +x%" · Damage Modifiers có tab từng skill trên bar, bấm tab → bảng tính cho Dance of Knives',
-    /Skill point · Dance of Knives Rank \d+ → \d+ \+[\d.]+%/.test(dok.chip) && dok.tabs === 2 && /Dance of Knives/.test(dok.head) &&
+  check('Dance of Knives: data giải được "52% damage" × tốc độ đánh · cộng điểm DoK: chip báo "+x% Dance of Knives rank r → r+1" · Damage Modifiers có tab từng skill trên bar, bấm tab → bảng tính cho Dance of Knives',
+    /\+[\d.]+% Dance of Knives rank \d+ → \d+/.test(dok.chip) && dok.tabs === 2 && /Dance of Knives/.test(dok.head) &&
     dok.base > 0 && dok.asK === dok.aps && dok.aps > 0 && Math.abs(dok.hitPct - dok.base * dok.aps) < 1e-9, JSON.stringify(dok));
   await page.evaluate((i) => { const v = P.variant(), a = v.skills.tree; a[i] = a[i] - 1; if (!a[i]) delete a[i]; v.skills.bar = JSON.parse(window.__barSaved3); v.calc.skill = null; P.changed('skills'); }, skAdd.i);
   await page.locator('.sec-tab', { hasText: 'Equipment' }).click();
   await wait(200);
-  const chipTot = (chip.chip.match(/^SkillFlurry: [\d,]+ → [\d,]+ (\+[\d.]+%)/) || [])[1];
-  check('Cộng 1 điểm Flurry: chip "Skill / Flurry: a → b +x% / Skill point · Flurry ×a → ×b · Rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Nếu cộng 1 điểm" cùng số' : ''),
-    !!chipTot && /Skill point · Flurry ×[\d.]+ → ×[\d.]+ · Rank \d+ → \d+ \+[\d.]+%/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):Flurry: .*Skill point · Flurry/.test(chip.last) &&
-    (!preSk || (preSk.match(/Nếu cộng 1 điểm:Flurry: [\d,]+ → [\d,]+ (\+[\d.]+%)/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
+  const chipTot = (chip.chip.match(/^Skill(\+[\d.]+%) Flurry [\d,]+ → [\d,]+/) || [])[1];
+  check('Cộng 1 điểm Flurry: chip "+x% Flurry a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Nếu cộng 1 điểm" cùng số' : ''),
+    !!chipTot && /Skill rank \d+ → \d+ \(điểm đầu tiên: nhận luôn \+rank từ đồ\)/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):\+[\d.]+% Flurry .*Skill rank/.test(chip.last) &&
+    (!preSk || (preSk.match(/Nếu cộng 1 điểm:(\+[\d.]+%) Flurry [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
   // rổ Dex: +5 Dex báo "Dexterity ×a → ×b", % giảm dần khi Dex cao (1 + Dex × 0.11%)
   const dex = await page.evaluate(() => {
     const v = P.variant(), keep = JSON.stringify(v.extras || []);
@@ -1128,8 +1130,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.extras = JSON.parse(keep);
     return { lo, hi };
   });
-  check('Rổ Dexterity: +5 Dex báo "Dexterity ×a → ×b"; % tăng giảm dần khi Dex cao (Dex +0 > Dex +3000)',
-    /^×[\d.]+ → ×[\d.]+$/.test(dex.lo.pool.txt || '') && dex.lo.pool.x > dex.hi.pool.x && dex.hi.pool.x > 0 && dex.lo.tot > dex.hi.tot, JSON.stringify(dex));
+  check('Rổ Dexterity: +5 Dex báo "Dexterity a% → b%"; % tăng giảm dần khi Dex cao (Dex +0 > Dex +3000)',
+    /^[\d.,]+% → [\d.,]+%$/.test(dex.lo.pool.txt || '') && dex.lo.pool.x > dex.hi.pool.x && dex.hi.pool.x > 0 && dex.lo.tot > dex.hi.tot, JSON.stringify(dex));
 
   // ---- Data theo version: data/versions.js + data/<version>/<class>.js, build lưu dataVersion ----
   const dv = await page.evaluate(() => ({

@@ -218,6 +218,8 @@
       statRow('All Damage Reduction', pct(out.total_dr), () => heroTip('All Damage Reduction', pct(out.total_dr),
         [`Từ Armor <span class="d4-color-number">${pct(out.dr_armor)}</span>, nhân tiếp từng nguồn Damage Reduction`],
         [{ title: 'Damage Reduction', total: pct(1 - drOn.reduce((m, s) => m * (1 - s.value), 1)), unit: '%', items: calcEntries(res, 'dr_sources_list') }]), !out.total_dr),
+      statRow('Effective Health', num(out.effective_hp), () => heroTip('Effective Health', num(out.effective_hp),
+        ['Tổng sát thương phải nhận mới chết', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
     ];
     rest((n) => DEF_RE.test(n)).forEach((n) => defensive.push(genericRow(n, take(n))));
 
@@ -375,19 +377,19 @@
       h('div.side-head', h('span.side-ic', '🖩'), 'Calculations'),
       h('div.calc-side',
         h('div.calc-status', `Tính theo FORMULA.md · data ${d ? d.meta.gameVersion : '—'}.`),
-        P.lastDmgChange ? h('div.calc-last', { html: `<div>Lần đổi gần nhất (${esc(P.lastDmgChange.what)}):</div>` + P.dmgDiffHtml(P.lastDmgChange.r, 3) }) : null,
+        P.lastDmgChange ? h('div.calc-last', { html: `<div>Lần đổi gần nhất (${esc(P.lastDmgChange.what)}):</div>` + P.dmgDiffHtml(P.lastDmgChange.r) }) : null,
         h('div.calc-btns',
           h('button.btn.outline', { onclick: () => openCalc() }, 'Skills'))));
   }
 
-  let calcSkill = null; // skill đang xem ở tab Skills ('ehp' = Effective Health)
+  let calcSkill = null; // skill đang xem ở tab Skills
   function openCalc() {
     const dlg = h('div.dlg.calc-dlg', { role: 'dialog' });
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     const wrap = h('div.modal-wrap', { onmousedown: (e) => { if (e.target === wrap) close(); } }, dlg);
     const changed = () => { P.changed('stats'); draw(); };
-    const open = new Set(['dmg', 'ehp']); // dòng cây đang mở
+    const open = new Set(['dmg']); // dòng cây đang mở
 
     // ---- cây damage (như label_SkillLine của maxroll) ----
     function line(id, label, value, kids, opts = {}) {
@@ -492,27 +494,17 @@
               [...srcLines(res, 'as_bucket_1_list'), ...srcLines(res, 'as_bucket_2_list')])], { cls: 'd4-color-green' })));
     }
 
-    function ehpTree() {
-      const res = P.calc.run(P.variant());
-      const { out, inp } = res;
-      return h('div.calc-content', h('div.sk-tree',
-        line('ehp', 'Effective Health', num(out.effective_hp), [
-          line('life', 'Maximum Life', num(inp.max_life), srcLines(res, 'max_life')),
-          line('armor', 'Armor', `${num(inp.total_armor)} <span class="d4-color-lightgray">→ ${pct(out.dr_armor)} DR</span>`, srcLines(res, 'total_armor')),
-          line('dr', 'Damage Reduction', pct(out.total_dr), srcLines(res, 'dr_sources_list'))], { cls: 'd4-color-green' })));
-    }
-
     function skills() {
       const v = P.variant();
       const d = P.data();
       const bar = (v.skills.bar || []).filter((id, i, a) => id && d.skills[id] && !d.skills[id].isPassive && a.indexOf(id) === i);
-      if (!calcSkill || (calcSkill !== 'ehp' && !bar.includes(calcSkill))) calcSkill = bar.includes(ctxOf().skill) ? ctxOf().skill : bar[0] || 'ehp';
-      const slotBtn = (id, name, icon) => h('div.sk-slot' + (calcSkill === id ? '.active' : ''), { onclick: () => { calcSkill = id; if (id !== 'ehp') { ctxOf().skill = id; P.changed('stats'); } draw(); } },
-        h('span.sk-ic' + (id === 'ehp' ? '.ehp' : ''), { style: { backgroundImage: icon && P.hasIcon(icon) ? `url(${P.iconUrl(icon)})` : '' } }), h('span', name));
+      if (!bar.includes(calcSkill)) calcSkill = bar.includes(ctxOf().skill) ? ctxOf().skill : bar[0] || null;
+      if (!calcSkill) return [h('div.calc-content', h('div.muted', 'Chưa có skill trên bar.'))];
+      const slotBtn = (id, name, icon) => h('div.sk-slot' + (calcSkill === id ? '.active' : ''), { onclick: () => { calcSkill = id; ctxOf().skill = id; P.changed('stats'); draw(); } },
+        h('span.sk-ic', { style: { backgroundImage: icon && P.hasIcon(icon) ? `url(${P.iconUrl(icon)})` : '' } }), h('span', name));
       return [h('div.sk-bar',
-        slotBtn('ehp', 'Effective Health', null),
         bar.map((id) => slotBtn(id, d.skills[id].name, d.skills[id].icon))),
-      calcSkill === 'ehp' ? ehpTree() : skillTree(calcSkill)];
+      skillTree(calcSkill)];
     }
 
     function draw() {
@@ -539,27 +531,30 @@
   // ======================================================================
   // (Imbuement không tự gây damage: phần Poisoning / infection của nó tính vào skill được Imbue)
   const barSkills = (v) => { const d = P.data(); return (v.skills.bar || []).filter((id, i, a) => id && d.skills[id] && !d.skills[id].isPassive && !/ Imbuement$/.test(d.skills[id].name) && a.indexOf(id) === i); };
-  // các rổ của 1 skill: { key: { label, k, flat?, rank? } } — đúng thứ tự bảng Damage Modifiers
-  function poolFactors(b) {
+  // các rổ của 1 skill: { key: { label, k, fmt, rank? } } — đúng thứ tự bảng Damage Modifiers
+  //   fmt: flat = số thường · pct = phần cộng của rổ (×1.42 → "42%") · x = hệ số nhân
+  function poolFactors(b, v) {
     const F = {};
+    const alloc = v.skills.tree || {}; // điểm đã cộng (0 điểm: chưa nhận "+N Skills" từ đồ, tính như rank 1)
+    const pts = ((P.data().skillTree || {}).nodes || []).reduce((t, n, i) => t + (n.kind === 'skill' && n.power === b.id ? alloc[i] || 0 : 0), 0);
     const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'];
     const sumOn = (p, bk) => p.src.filter((x) => x.on && x.bucket === bk).reduce((t, x) => t + x.value, 0);
-    F.wd = { label: 'Weapon Damage', k: b.weapon, flat: true };
-    F.skill = { label: `Skill point · ${b.name}`, k: b.hitPct / 100, rank: b.rank };
-    F.main = { label: mainName, k: b.main };
-    const pool = (pre, lab, p) => {
-      GEAR_B.forEach(([bk, n, note]) => { F[pre + bk] = { label: `${lab}Multiplier ${n}` + (bk === 'gear_crit_mult_list' ? ' (chỉ đòn Crit)' : ''), k: 1 + sumOn(p, bk) }; });
-      F[pre + 'add'] = { label: lab + 'Additive', k: p.add };
-      F[pre + 'ind'] = { label: lab + 'Multiplicative', k: p.ind };
-      F[pre + 'vuln'] = { label: lab + 'Vulnerable', k: p.vuln };
-      F[pre + 'dr'] = { label: lab + 'Enemy DR', k: p.dr };
+    F.wd = { label: 'Weapon Damage', k: b.weapon, fmt: 'flat' };
+    F.skill = { label: 'Skill damage', k: b.hitPct / 100, fmt: 'x', rank: b.rank, pts };
+    F.main = { label: mainName, k: b.main, fmt: 'pct' };
+    const pool = (pre, p) => {
+      GEAR_B.forEach(([bk, n]) => { F[pre + bk] = { label: n + ' [x]' + (bk === 'gear_crit_mult_list' ? ' (chỉ đòn Crit)' : ''), k: 1 + sumOn(p, bk), fmt: 'pct' }; });
+      F[pre + 'add'] = { label: 'Additive [+]', k: p.add, fmt: 'pct' };
+      F[pre + 'ind'] = { label: 'Multiplicative', k: p.ind, fmt: 'x' };
+      F[pre + 'vuln'] = { label: 'Quái Vulnerable', k: p.vuln, fmt: 'x' };
+      F[pre + 'dr'] = { label: 'Enemy DR', k: p.dr, fmt: 'x' };
     };
-    pool('h:', '', b.poolsHit);
+    pool('h:', b.poolsHit);
     b.dots.forEach((x) => {
-      const pre = 'o:' + x.label + ':', lab = `Overtime ${x.label} · `;
-      F[pre + 'ratio'] = { label: lab + (x.ratio ? '% Base damage' : '% damage'), k: (x.ratio || x.raw) / 100 };
-      F[pre + 'pot'] = { label: lab + 'Potency', k: (x.potParts || []).reduce((m, q) => m * q.k, 1) };
-      pool(pre, lab, x.pools);
+      const pre = 'o:' + x.label + ':';
+      F[pre + 'ratio'] = { label: x.label, k: (x.ratio || x.raw) / 100, fmt: 'x' };
+      F[pre + 'pot'] = { label: 'Potency ' + x.label, k: (x.potParts || []).reduce((m, q) => m * q.k, 1), fmt: 'x' };
+      pool(pre, x.pools);
     });
     return F;
   }
@@ -568,14 +563,14 @@
     const all = {};
     barSkills(v).forEach((id) => { const b = P.calc.skillBreakdown(v, id); if (b) all[id] = { name: b.name, total: b.total, rank: b.rank }; });
     const cur = P.calc.skillBreakdown(v);
-    return { id: cur ? cur.id : null, name: cur ? cur.name : '', total: cur ? cur.total : 0, F: cur ? poolFactors(cur) : {}, all, bar: barSkills(v) };
+    return { id: cur ? cur.id : null, name: cur ? cur.name : '', total: cur ? cur.total : 0, F: cur ? poolFactors(cur, v) : {}, all, bar: barSkills(v) };
   };
   P.dmgPct = (now, before) => (before ? (now / before - 1) * 100 : 0);
   // < 1%: 3 số lẻ (vd +5 Dex: +0.130% → +0.125% khi Dex cao dần)
   P.fmtPct = (x) => (Math.abs(x) < 0.0005 ? '±0%' : (x > 0 ? '+' : '') + x.toFixed(Math.abs(x) < 1 ? 3 : 2) + '%');
   const pctCls = (x) => (Math.abs(x) < 0.0005 ? '' : x > 0 ? 'up' : 'down');
-  const kTxt = (f, k) => (f.flat ? Math.round(k).toLocaleString('en-US') : '×' + (Math.abs(k) < 10 ? k.toFixed(3) : num(k, 2)));
-  // so 2 lần đo → { total, switched, pools: [{ label, txt, x }], ranks, barAdd, barDel }
+  const kTxt = (f, k) => (f.fmt === 'flat' ? Math.round(k).toLocaleString('en-US') : f.fmt === 'pct' ? num((k - 1) * 100, 1).replace(/\.0$/, '') + '%' : '×' + num(k, 2));
+  // so 2 lần đo → { total, switched, pools: [{ label, txt, x }], ranks, barAdd, barDel }; pools = lý do (x: % riêng của rổ, không hiện ra)
   P.dmgDiff = (A, B) => {
     const d = P.data(), nm = (id) => (d.skills[id] || {}).name || id;
     const r = { pools: [], ranks: [], barAdd: B.bar.filter((id) => !A.bar.includes(id)).map(nm), barDel: A.bar.filter((id) => !B.bar.includes(id)).map(nm) };
@@ -583,42 +578,50 @@
       if (Math.abs(A.total - B.total) > 1e-6) r.total = { name: B.name, from: A.total, to: B.total, x: P.dmgPct(B.total, A.total) };
       const keys = [...new Set([...Object.keys(A.F), ...Object.keys(B.F)])];
       const ch = keys.map((k) => ({ k, a: A.F[k], b: B.F[k] })).filter((q) => q.a && q.b && Math.abs(q.a.k - q.b.k) > 1e-9 || !!q.a !== !!q.b);
-      const used = new Set();
-      ch.forEach((q) => {
-        if (used.has(q.k)) return;
-        const f = q.b || q.a;
-        if (!q.a || !q.b) { r.pools.push({ label: f.label, txt: q.b ? 'mới' : 'bỏ', x: 0 }); return; }
-        // cùng 1 rổ đổi y hệt ở Hit và Overtime → gộp 1 dòng
-        let label = f.label;
-        if (/^h:/.test(q.k)) {
-          const tail = q.k.slice(2), same = ch.filter((o) => o.k !== q.k && o.a && o.b && o.k.endsWith(':' + tail) && /^o:/.test(o.k) && Math.abs(o.a.k - q.a.k) < 1e-9 && Math.abs(o.b.k - q.b.k) < 1e-9);
-          if (same.length) { same.forEach((o) => used.add(o.k)); label += ' (Hit + Overtime)'; }
-        }
-        const rk = f.rank != null && q.a.rank !== q.b.rank ? ` · Rank ${q.a.rank} → ${q.b.rank}` : '';
-        r.pools.push({ label, txt: `${kTxt(f, q.a.k)} → ${kTxt(f, q.b.k)}${rk}`, x: P.dmgPct(q.b.k, q.a.k) });
+      // phần Overtime có thêm / mất hẳn (vd gắn Poison Imbuement) → 1 dòng thay vì từng rổ của nó
+      const dotOf = (k) => (k.match(/^o:(.*):[^:]+$/) || [])[1];
+      const labs = (N) => [...new Set(Object.keys(N.F).map(dotOf).filter(Boolean))];
+      const la = labs(A), lb = labs(B);
+      lb.filter((x) => !la.includes(x)).forEach((x) => r.pools.push({ label: 'Thêm Overtime ' + x, txt: '', x: 0 }));
+      la.filter((x) => !lb.includes(x)).forEach((x) => r.pools.push({ label: 'Mất Overtime ' + x, txt: '', x: 0 }));
+      // cùng 1 rổ đổi y hệt ở nhiều phần (Hit, từng Overtime) → 1 dòng; chỉ ghi "chỉ Hit / chỉ Overtime" khi khác nhau
+      const both = lb.filter((x) => la.includes(x)).length, rows = new Map();
+      ch.filter((q) => q.a && q.b).forEach((q) => {
+        const f = q.b, tail = /^[ho]:/.test(q.k) ? q.k.slice(q.k.lastIndexOf(':') + 1) : q.k;
+        const rk = f.rank != null && q.a.rank !== q.b.rank;
+        const first = rk && !q.a.pts !== !q.b.pts; // điểm đầu tiên mở (hoặc bỏ thì mất) mọi dòng "+N Skills" của đồ
+        const txt = rk ? `${q.a.rank} → ${q.b.rank}` + (first ? ` (điểm đầu tiên: ${q.b.pts ? 'nhận' : 'mất'} luôn +rank từ đồ)` : '') : `${kTxt(f, q.a.k)} → ${kTxt(f, q.b.k)}`;
+        const key = (/^(ratio|pot)$/.test(tail) ? q.k : tail) + '|' + txt;
+        if (!rows.has(key)) rows.set(key, { label: rk ? 'Skill rank' : f.label, txt, x: P.dmgPct(q.b.k, q.a.k), hit: false, dot: 0, split: /^[ho]:/.test(q.k) && !/^(ratio|pot)$/.test(tail) });
+        const o = rows.get(key);
+        if (/^o:/.test(q.k)) o.dot++; else o.hit = true;
       });
+      rows.forEach((o) => r.pools.push({ label: o.label, txt: o.txt + (o.split && both && !(o.hit && o.dot) ? (o.hit ? ' (chỉ Hit)' : ' (chỉ Overtime)') : ''), x: o.x }));
     } else if (A.id !== B.id && (A.id || B.id)) r.switched = { from: A.name, to: B.name };
     // skill point của skill KHÁC trên bar (skill đang tính đã nằm trong rổ "Skill point")
     Object.keys(B.all).forEach((id) => {
       const a = A.all[id], b = B.all[id];
       if (!a || id === B.id || a.rank === b.rank) return;
-      r.ranks.push({ name: b.name, txt: `Rank ${a.rank} → ${b.rank}`, x: P.dmgPct(b.total, a.total) });
+      r.ranks.push({ name: b.name, txt: `${a.rank} → ${b.rank}`, x: P.dmgPct(b.total, a.total) });
     });
     r.empty = !r.total && !r.pools.length && !r.ranks.length && !r.barAdd.length && !r.barDel.length && !r.switched;
     return r;
   };
-  // HTML: "Barrage +0.125% · Dexterity ×4.231 → ×4.236 +0.130% · …"; max = số dòng rổ tối đa
-  P.dmgDiffHtml = (r, max = 6) => {
-    const c = (x) => pctCls(x);
+  // HTML 2 phần: dòng đậm = tổng thay đổi của skill đang tính (con số DUY NHẤT để so), dòng mờ = vì sao
+  //   "+9.86% Flurry 4,240 → 4,658" / "Vulnerable Damage [x] 42% → 56%"
+  P.dmgDiffHtml = (r, max = 3) => {
+    const n0 = (x) => Math.round(x).toLocaleString('en-US');
+    const big = (x, name, tail) => `<span class="dd-part dd-tot"><b class="${pctCls(x)}">${P.fmtPct(x)}</b> ${P.esc(name)}${tail ? ` <span class="dd-num">${tail}</span>` : ''}</span>`;
+    const why = (txt) => `<span class="dd-part dd-why">${P.esc(txt)}</span>`;
     const out = [];
-    if (r.total) out.push(`<span class="dd-tot">${P.esc(r.total.name)}: ${Math.round(r.total.from).toLocaleString('en-US')} → ${Math.round(r.total.to).toLocaleString('en-US')} <b class="${c(r.total.x)}">${P.fmtPct(r.total.x)}</b></span>`);
-    if (r.switched) out.push(`Skill đang tính: ${P.esc(r.switched.from || '—')} → ${P.esc(r.switched.to || '—')}`);
-    r.pools.slice(0, max).forEach((q) => out.push(`${P.esc(q.label)} ${q.txt}${q.x ? ` <b class="${c(q.x)}">${P.fmtPct(q.x)}</b>` : ''}`));
-    if (r.pools.length > max) out.push(`+${r.pools.length - max} rổ khác`);
-    r.ranks.forEach((q) => out.push(`Skill point · ${P.esc(q.name)} ${q.txt} <b class="${c(q.x)}">${P.fmtPct(q.x)}</b>`));
-    if (r.barAdd.length) out.push('Thêm vào bar: ' + r.barAdd.map(P.esc).join(', '));
-    if (r.barDel.length) out.push('Bỏ khỏi bar: ' + r.barDel.map(P.esc).join(', '));
-    return out.map((x) => `<span class="dd-part">${x}</span>`).join('');
+    if (r.total) out.push(big(r.total.x, r.total.name, `${n0(r.total.from)} → ${n0(r.total.to)}`));
+    if (r.switched) out.push(why(`Skill đang tính: ${r.switched.from || '—'} → ${r.switched.to || '—'}`));
+    r.pools.slice(0, max).forEach((q) => out.push(why((q.label + ' ' + q.txt).trim())));
+    if (r.pools.length > max) out.push(why(`và ${r.pools.length - max} thay đổi khác`));
+    r.ranks.forEach((q) => out.push(big(q.x, q.name, `rank ${q.txt}`)));
+    if (r.barAdd.length) out.push(why('Thêm vào bar: ' + r.barAdd.join(', ')));
+    if (r.barDel.length) out.push(why('Bỏ khỏi bar: ' + r.barDel.join(', ')));
+    return out.join('');
   };
   // xem trước: apply() đổi build tạm và trả hàm hoàn tác → HTML "Nếu …: <tổng skill đang tính> + các rổ đổi"
   P.whatIfTip = (label, apply) => {
@@ -638,7 +641,7 @@
     P.lastDmgChange = { what: WHAT[what] || what, r };
     const old = document.querySelector('.dmg-chip');
     if (old) old.remove();
-    const chip = h('div.dmg-chip', { html: `<div class="dd-what">${P.esc(WHAT[what] || what)}</div>` + P.dmgDiffHtml(r, 4) });
+    const chip = h('div.dmg-chip', { html: `<div class="dd-what">${P.esc(WHAT[what] || what)}</div>` + P.dmgDiffHtml(r) });
     document.body.append(chip);
     requestAnimationFrame(() => chip.classList.add('show'));
     setTimeout(() => { chip.classList.remove('show'); setTimeout(() => chip.remove(), 300); }, 4500);

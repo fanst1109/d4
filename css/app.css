@@ -769,8 +769,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .sk-slot:not(.active) { filter: opacity(60%); }
 .sk-slot.active { background: #202022; border-color: #2c2c2f; }
 .sk-ic { width: 32px; height: 32px; flex: none; background: #000 center / contain no-repeat; border: 1px solid #333; }
-.sk-ic.ehp { background: #1a1a1a; border-color: transparent; }
-.sk-ic.ehp:before { content: '🛡'; display: block; text-align: center; line-height: 30px; filter: grayscale(1); }
 .set-title .sk-ic { width: 24px; height: 24px; }
 /* cây damage (maxroll label_SkillLine) */
 .sk-tree { font-size: 14px; padding-bottom: 12px; }
@@ -995,7 +993,9 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dmg-chip { text-align: left; min-width: 320px; max-width: 640px; }
 .dmg-chip .dd-what { font-weight: 600; color: #fff; margin-bottom: 2px; }
 .dd-tip b.up, .dd-pools b.up { color: #6fdc6f; } .dd-tip b.down, .dd-pools b.down { color: #ff6b6b; }
-.dd-tot { color: #fff; }
+.dd-tot { color: #fff; font-weight: 600; }
+.dd-tot .dd-num { color: #999; font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.dd-why { color: #999; }
 .dmg-delta .dd-pools { flex: 1 1 100%; font-size: 13px; color: #bbb; }
 .dmg-delta .dd-pools .dd-part { display: inline-block; margin-right: 14px; }
 .dmg-delta .dd-pools > .dd-lab { margin-right: 10px; }

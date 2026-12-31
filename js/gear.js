@@ -354,7 +354,7 @@
     const tipBtn = (el, text, mutate) => {
       P.tip(el, () => {
         const r = whatIf(mutate);
-        return `<div class="dd-tip"><div>${P.esc(text)}</div><div>Nếu bấm:</div>${r.empty ? '<span class="dd-part">không đổi sát thương</span>' : P.dmgDiffHtml(r)}</div>`;
+        return `<div class="dd-tip"><div>${P.esc(text)} — nếu bấm:</div>${r.empty ? '<span class="dd-part">không đổi sát thương</span>' : P.dmgDiffHtml(r)}</div>`;
       });
       return el;
     };
@@ -608,7 +608,7 @@
           h('span.dd-val', `${n0(base0.total)} → ${n0(last.total)}`),
           h('span.dd-cell', h('span.dd-lab', 'so với lúc mở'), h('b.dd-pct' + cls(pc(last.total, base0.total)), P.fmtPct(pc(last.total, base0.total)))),
           prevStep && prevStep.id === last.id ? h('span.dd-cell', h('span.dd-lab', 'lần đổi vừa rồi'), h('b.dd-pct' + cls(pc(last.total, prevStep.total)), P.fmtPct(pc(last.total, prevStep.total)))) : h('span')),
-        r.pools.length || r.ranks.length ? h('div.dd-pools', { html: '<span class="dd-lab">Rổ đã đổi:</span>' + P.dmgDiffHtml({ ...r, total: null }, 8) }) : null);
+        r.pools.length || r.ranks.length ? h('div.dd-pools', { html: '<span class="dd-lab">Do:</span>' + P.dmgDiffHtml({ ...r, total: null }, 6) }) : null);
     }
 
     function draw() {
