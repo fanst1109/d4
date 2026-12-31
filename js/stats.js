@@ -313,8 +313,9 @@
     } else {
       cols.push({ label: 'Hit', sub: '', p: { src, add: out.additive_bucket_multiplier, gear: out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket, ind: out.independent_multiplier, vuln: res.inp.is_vuln ? P.calc.VULN_FACTOR : 1 } });
     }
-    cols.forEach((c) => { c.on = new Map(c.p.src.map((x) => [x.key, x.on])); });
-    const onIn = (c, s) => !!c.on.get(s.key);
+    // Crit: đòn Hit và vụ nổ infection (sát thương trực tiếp); Overtime không Crit
+    cols.forEach((c) => { c.crit = c.label !== 'Overtime'; c.on = new Map(c.p.src.map((x) => [x.key, x.on])); });
+    const onIn = (c, s) => !!c.on.get(s.key) && (c.crit || !/^crit/.test(s.cond || ''));
     const autoKeys = new Set([].concat(...cols.map((c) => c.p.src.filter((x) => x.auto).map((x) => x.key))));
     const autoOf = (x) => autoKeys.has(x.key);
     // vì sao có cột "—": điều kiện damage type, hoặc nguồn chỉ dành cho đòn đánh / cho Overtime
@@ -367,22 +368,21 @@
     // mặc định của game (FORMULA §4.1, §4.2): Vulnerable cho mọi phần (cả Overtime / Imbuement), Crit chỉ cho đòn Crit
     const baseRow = (name, note, desc, f, dim) => {
       const tr = h('tr.dm-row.dm-base', h('td', h('span.dm-fixed', h('span.dm-name', name), h('span.dm-note', note))),
-        cols.map((c, i) => { const k = f(c.p, i); return cell(k > 1 ? 'x' + pct(k - 1) : '—', k > 1 && !dim); }));
+        cols.map((c, i) => { const k = f(c.p, c); return cell(k > 1 ? 'x' + pct(k - 1) : '—', k > 1 && !dim); }));
       P.tip(tr, tip(name, '', desc, [], 'x'));
       return tr;
     };
     const baseRows = [
       baseRow('Vulnerable', 'mặc định của game', 'Quái Vulnerable nhận thêm 20%[x] sát thương: áp cho mọi phần, cả Imbuement. Đã nhân vào sát thương cuối', (p) => p.vuln || 1),
-      baseRow('Critical Strike', 'mặc định của game · chỉ đòn Crit', 'Đòn Crit gây thêm 50%[x] sát thương. Sát thương cuối tính đòn không Crit nên chưa nhân, xem dòng "Khi Crit" ở cuối bảng. Overtime không Crit', (p, i) => (i ? 1 : P.calc.CRIT_FACTOR), true),
+      baseRow('Critical Strike', 'mặc định của game · chỉ đòn Crit', 'Đòn Crit gây thêm 50%[x] sát thương. Sát thương cuối tính đòn không Crit nên chưa nhân, xem dòng "Khi Crit" ở cuối bảng. Overtime không Crit', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), true),
     ];
     const indRows = ind.map((x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit, không vào tích Multiplicative
-      const has = (c, i) => onIn(c, x.members[0]) && !(crit && i);
       const tr = h('tr.dm-row.dm-src' + (anyOn(x) ? '' : '.off'),
         h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', x.nameN), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
             h('span.dm-name', x.nameN + (x.cond && !x.auto ? ' · ' + condText(x.cond) : '')), crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
-        cols.map((c, i) => cell(has(c, i) ? 'x' + pct(x.value) : '—', has(c, i) && !crit)));
+        cols.map((c) => { const on = onIn(c, x.members[0]); return cell(on ? 'x' + pct(x.value) : '—', on && !crit); }));
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
       return tr;
@@ -404,7 +404,7 @@
         baseRows, indRows,
         foot('Multiplicative', indOf),
         h('tr.dm-total', h('td', 'Tổng hệ số = Multiplier × Additive × Multiplicative'), cols.map((c) => h('td.dm-c', xv(c.p.gear * c.p.add * indOf(c.p))))),
-        h('tr.dm-total.dm-crit', h('td', 'Khi Crit ', h('span.dm-note', '× 1.5 × các dòng Critical Strike Damage')), cols.map((c, i) => h('td.dm-c', i ? '—' : xv(c.p.gear * c.p.add * indOf(c.p) * critK(c.p.out || out)))))));
+        h('tr.dm-total.dm-crit', h('td', 'Khi Crit ', h('span.dm-note', '× 1.5 × các dòng Critical Strike Damage')), cols.map((c) => h('td.dm-c', !c.crit ? '—' : xv(c.p.gear * c.p.add * indOf(c.p) * critK(c.p.out || out)))))));
     // chọn skill để xem (mọi skill gây damage trên bar) — cùng lựa chọn với Calculations → Skills
     const d = P.data(), v = P.variant();
     const ids = barSkills(v);
@@ -505,7 +505,7 @@
         const kids = x.ratio
           ? [line('ob' + i, `Base damage (${P.calc.BASE_SKILL})`, num(x.base || b.hitBase) + ' <span class="d4-color-lightgray">(Weapon × Skill % × ' + esc(mainName) + ')</span>'),
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
-          : [line('ow' + i, 'Weapon Damage', num(b.weapon)), line('or' + i, esc(x.label), num(x.raw, 1) + '%'), line('om' + i, mainName, xv2(b.main))];
+          : [line('ow' + i, 'Weapon Damage', num(b.weapon)), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main))];
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k))));
         return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools)], { cls: 'd4-color-green' });
       });
@@ -527,7 +527,9 @@
             line('cf', 'Critical Factor', '+50%<span class="d4-color-lightgray">[x]</span>'),
             line('cadd', 'Critical Strike Damage [+]', '+' + pct(sumOf(res, 'dmg_add_list', (x) => x.cond === 'crit')), srcLines(res, 'dmg_add_list', (x) => x.cond === 'crit')),
             line('cind', 'Critical Strike Damage [x]', xv2(multOf(res, 'crit_ind_list')), srcLines(res, 'crit_ind_list')),
-            line('ccc', 'Critical Chance', pct(out.effective_crit_chance, 2), srcLines(res, 'crit_chance'))], { cls: 'd4-color-green' })));
+            line('ccc', 'Critical Chance', pct(out.effective_crit_chance, 2), srcLines(res, 'crit_chance'))], { cls: 'd4-color-green' }),
+          // vụ nổ infection cũng Crit được (Overtime thì không)
+          b.dots.filter((x) => x.burst).map((x, i) => line('cb' + i, 'Critical Damage (Nổ)', num(x.pools.out.non_crit_damage ? x.final * x.pools.out.crit_damage / x.pools.out.non_crit_damage : x.final * P.calc.CRIT_FACTOR), null, { cls: 'd4-color-green' }))));
     }
 
     function skills() {

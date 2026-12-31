@@ -187,7 +187,7 @@
       });
       if (opts.group) hits.sort((a, b) => (a.group + a.recipe).localeCompare(b.group + b.recipe) || P.plain(a.text).localeCompare(P.plain(b.text)));
       else hits.sort((a, b) => P.plain(a.text).localeCompare(P.plain(b.text)));
-      const rows = [];
+      const rows = opts.title && hits.length ? [h('div.cbx-group', opts.title)] : [];
       let lastHead = null;
       hits.forEach((a) => {
         if (opts.group) {
@@ -366,7 +366,7 @@
       const canUp = kind !== 'transfig' && (!line.def.nomod || line.def.gscale) && q >= P.calc.MAX_QUALITY; // dòng skill (gscale): Round(gốc × (1 + Greater + Quality + Masterwork)) như maxroll
       const upOther = [...(g.affixes || []), ...(g.tempers || [])].some((x) => x !== l && x.upgrade);
       const repl = openSec === key + '#' + i;
-      return h('div.ed-line' + (kind === 'transfig' ? '.transfig' : '') + (repl ? '.open' : ''),
+      return h('div.ed-line' + (repl ? '.open.cbx' : ''),
         h('span.bul.' + line.cls.split(' ')[0]),
         h('div.txt.' + (line.ucls || 'u0'), { html: line.text, title: 'Bấm để đổi affix', onclick: () => { openSec = repl ? null : key + '#' + i; draw(); } }),
         h('div.ctl',
@@ -391,7 +391,7 @@
           tipBtn(h('button.x', { onclick: () => { if (kind === 'affix') ensureCustom(); (kind === 'affix' ? g.affixes : arr).splice(i, 1); openSec = null; commit(); draw(); } }, '✕'),
             'Bỏ dòng này', (g2) => { if (kind === 'affix') unCustom(g2); g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key].splice(i, 1); })),
         repl ? h('div.ed-repl', comboPanel({
-          pool: poolOf(kind), taken: new Set(arr.map((x) => x.id)), group: kind === 'temper', preview: previewOf(kind),
+          pool: poolOf(kind), taken: new Set(arr.map((x) => x.id)), group: kind === 'temper', title: kind === 'transfig' ? 'Transfigured' : null, preview: previewOf(kind),
           onPick: (a) => { if (kind === 'affix') ensureCustom(); const tgt = kind === 'affix' ? g.affixes : arr; tgt[i] = { ...tgt[i], id: a.id }; openSec = null; commit(); draw(); },
         }, () => { openSec = null; draw(); })) : null);
     }
@@ -415,6 +415,9 @@
       return one ? one.text : a.text;
     };
 
+    // ô "Add Modifier" đang mở + danh sách nổi (P.placeDrop đặt lên trên / xuống dưới)
+    const openAdd = (panel, cls) => h('div.cbx' + (cls || ''), h('div.ed-add.open', { onclick: () => { openSec = null; draw(); } }, 'Add Modifier'), panel);
+
     function lineSection(key, kind, title, max, cls) {
       const il = P.calc.itemLines(slot, g, D());
       const lines = il[key];
@@ -425,14 +428,14 @@
         lines.map((line, i) => lineRow(key, arr, i, kind, line)),
         arr.length < max && pool.length
           ? (openSec === key
-            ? comboPanel({
-              pool, taken: new Set(arr.map((l) => l.id)), group: kind === 'temper', preview: previewOf(kind),
+            ? openAdd(comboPanel({
+              pool, taken: new Set(arr.map((l) => l.id)), group: kind === 'temper', title: kind === 'transfig' ? 'Transfigured' : null, preview: previewOf(kind),
               onPick: (a) => {
                 if (kind === 'affix') ensureCustom();
                 (kind === 'affix' ? (g.affixes = g.affixes || []) : arr).push({ id: a.id });
                 openSec = null; commit(); draw();
               },
-            }, () => { openSec = null; draw(); })
+            }, () => { openSec = null; draw(); }))
             : h('div.ed-add', { onclick: () => { openSec = key; draw(); } }, 'Add Modifier'))
           : null,
         !pool.length ? h('div.muted.sm', { style: { padding: '8px 10px' } }, 'Không có lựa chọn cho slot này.') : null);
@@ -505,7 +508,7 @@
               : h('div.sock-txt.muted', 'Empty Socket'),
             so ? h('button.x', { title: 'Bỏ', onclick: (e) => { e.stopPropagation(); g.gems[i] = null; commit(); draw(); } }, '✕') : null,
             h('span.chev', openSec === key ? '▴' : '▾'));
-          return [row, openSec === key ? socketPanel(i, grp, () => { openSec = null; }) : null];
+          return openSec === key ? h('div.cbx', row, socketPanel(i, grp, () => { openSec = null; })) : row;
         }),
         rw ? h('div.ed-rw', h('b', `${rw.c.name}${rw.e.name}`), ` — ${rw.c.phrase || ''} ${rw.e.phrase || ''} · Offering ${rw.c.offering}/${rw.e.offering} (kích hoạt ${rw.times} lần)`) : null);
     }
@@ -521,8 +524,8 @@
           h('span.bul.star'), h('div.txt', { html: P.calc.horadricText(slot, g, D()) }),
           h('div.ctl', h('button.x', { title: 'Bỏ', onclick: () => { delete g.horadric; commit(); draw(); } }, '✕'))) : null,
         !hz ? (openSec === 'horadric'
-          ? h('div.cbx-horadric', comboPanel({ pool: pool.map((a) => ({ ...a, name: (a.name || '').replace(/^of /, 'Of ') })), taken: new Set(), onPick: (a) => { g.horadric = a.id; openSec = null; commit(); draw(); } },
-            () => { openSec = null; draw(); }))
+          ? openAdd(comboPanel({ pool: pool.map((a) => ({ ...a, name: (a.name || '').replace(/^of /, 'Of ') })), taken: new Set(), onPick: (a) => { g.horadric = a.id; openSec = null; commit(); draw(); } },
+            () => { openSec = null; draw(); }), '.cbx-horadric')
           : h('div.ed-add', { onclick: () => { openSec = 'horadric'; draw(); } }, 'Add Modifier')) : null);
     }
 
@@ -564,7 +567,7 @@
 
         lineSection('affixes', 'affix', 'Modifiers', P.SLOT_AFFIXES),
         lineSection('tempers', 'temper', 'Tempering', P.SLOT_TEMPERS),
-        lineSection('transfig', 'transfig', 'Transfiguration', P.SLOT_TRANSFIG, 'teal'),
+        lineSection('transfig', 'transfig', 'Transfiguration', P.SLOT_TRANSFIG),
 
         g.kind === 'unique'
           ? h('div.ed-sec', h('div.ed-sec-head.orange', 'Unique Power'),
@@ -634,6 +637,7 @@
           h('button.btn.primary', { onclick: close }, '✓ Done')));
       const ed = dlg.querySelector('.ed');
       if (ed) ed.scrollTop = top;
+      P.placeDrop(dlg, () => { openSec = null; draw(); });
       const s = dlg.querySelector('.sel-search input');
       if (s) setTimeout(() => s.focus(), 0);
     }

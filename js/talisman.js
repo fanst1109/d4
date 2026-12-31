@@ -128,7 +128,7 @@
     let x = P.clone(isSeal ? t.seal : t.charms[which]);
     let tab = x ? 'edit' : 'select';
     let q = '';
-    let cat = 'set';
+    let cat = 'all';          // nhóm ở tab Select như maxroll: Charm · Unique Charm · Set Charm · Charm Sets
     let adding = null; // index dòng đang đổi, hoặc 'new'
     let dirty = false;
     const commit = () => { if (isSeal) t.seal = x; else t.charms[which] = x; dirty = true; };
@@ -141,20 +141,46 @@
 
     const defOf = () => (x ? (isSeal ? D().seals[x.id] : D().charms[x.id]) : null);
 
+    // dòng "+1 Set count to <bộ>" của Hellfire Torch: chỉ các bộ của class (như maxroll), mặc định bộ đầu tiên
+    const torchPool = () => Object.values(D().affixes).filter((a) => a.kind === 'torch' && !/_Generic_/.test(a.id));
+    const isTorch = (id) => /HellfireTorch/.test(id);
+    const pick = (id, affixes) => (isTorch(id) && torchPool().length ? { id, affixes: [], torch: (x && x.torch) || torchPool()[0].id } : { id, affixes });
+    // chọn cả bộ như maxroll: món đầu còn thiếu vào ô đang mở, các món sau vào ô TRỐNG; không ghi đè charm ở ô khác
+    function fillSet(id) {
+      const n = openSlots(t), mem = D().charmSets[id].members;
+      const has = new Set(t.charms.slice(0, n).filter((c, i) => c && i !== which).map((c) => c.id));
+      const miss = mem.filter((m) => !has.has(m));
+      x = { id: miss.shift() || mem[0], affixes: (x && !isTorch(x.id) && x.affixes) || [] };
+      commit();
+      for (let i = 0; i < n && miss.length; i++) if (!t.charms[i]) t.charms[i] = { id: miss.shift(), affixes: [] };
+      tab = 'edit'; draw();
+    }
+
     function selectTab() {
       const list = h('div.sel-list');
       const all = isSeal
         ? Object.values(D().seals).map((s) => ({ id: s.id, name: s.name, icon: s.icon, r: rarCls(s.rarity), tp: `${s.rarity === 'mythic' ? 'Mythic Unique' : 'Legendary'} · ${s.slots} ô`, cat: 'all', s }))
-        : Object.values(D().charms).map((c) => ({ id: c.id, name: c.name, icon: c.icon, r: rarCls(c.rarity), tp: c.set ? D().charmSets[c.set].name : RARITY_LABEL[c.rarity], cat: c.rarity === 'set' ? 'set' : 'unique', c }));
-      const cats = isSeal ? [] : [['set', 'Set Charms'], ['unique', 'Unique / Mythic']];
+        : Object.values(D().charms).map((c) => ({ id: c.id, name: c.name, icon: c.icon, r: rarCls(c.rarity), tp: c.set ? 'Set' : 'Mythic Unique', find: c.set ? D().charmSets[c.set].name : '', cat: c.rarity === 'set' ? 'set' : 'unique', c }));
+      const cats = isSeal ? [] : [['all', 'Charm'], ['unique', 'Unique Charm'], ['set', 'Set Charm'], ['sets', 'Charm Sets']];
       const rows = () => {
         const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-        const hits = all.filter((r) => (isSeal || r.cat === cat) &&
-          words.every((w) => (r.name + ' ' + r.tp + ' ' + P.plain((r.c || r.s).desc || '')).toLowerCase().includes(w)))
-          .sort((a, b) => a.tp.localeCompare(b.tp) || a.name.localeCompare(b.name));
+        if (cat === 'sets') { // cả bộ: rê chuột xem bonus, bấm → điền các món của bộ vào ô charm
+          const st = setState();
+          const sets = Object.entries(D().charmSets).filter(([, s]) => words.every((w) => s.name.toLowerCase().includes(w))).sort((a, b) => a[1].name.localeCompare(b[1].name));
+          list.replaceChildren(...sets.map(([id, s]) => {
+            const row = h('div.sel-row.r-set', { onclick: () => fillSet(id) }, h('span.ic'), h('span.nm', s.name), h('span.tp', 'Charm Set'));
+            P.tip(row, () => `<div class="gtip tip-set"><div class="gtip-set">${setBlock(id, st)}</div></div>`);
+            return row;
+          }));
+          if (!sets.length) list.append(h('div.cbx-empty', 'Không có bộ nào'));
+          return;
+        }
+        const hits = all.filter((r) => (isSeal || cat === 'all' || r.cat === cat) &&
+          words.every((w) => (r.name + ' ' + r.tp + ' ' + (r.find || '') + ' ' + P.plain((r.c || r.s).desc || '')).toLowerCase().includes(w)))
+          .sort((a, b) => (a.cat === 'unique') - (b.cat === 'unique') || (isSeal ? a.tp.localeCompare(b.tp) : 0) || a.name.localeCompare(b.name));
         list.replaceChildren(...hits.map((r) => {
           const row = h('div.sel-row.r-' + r.r + (x && x.id === r.id ? '.on' : ''), {
-            onclick: () => { x = { id: r.id, affixes: (x && x.affixes) || [] }; commit(); tab = 'edit'; draw(); },
+            onclick: () => { x = pick(r.id, (x && x.affixes) || []); commit(); tab = 'edit'; draw(); },
           }, h('span.ic', { style: bg(r.icon) }), h('span.nm', r.name), h('span.tp', r.tp));
           P.tip(row, () => (isSeal ? sealTooltip({ id: r.id, affixes: [] }) : charmTooltip({ id: r.id, affixes: [] })));
           return row;
@@ -173,25 +199,27 @@
       return Object.values(D().affixes).filter((a) => a.kind === kind && (isSeal || CHARM_ROLL.test(a.id)));
     }
 
-    function combo(onPick) {
+    function combo(onPick, opts) { // opts (dòng set của Hellfire Torch): { items, name }
       let cq = '';
       const list = h('div.cbx-list');
       const taken = new Set((x.affixes || []).map((l) => l.id));
       const drawList = () => {
         const words = cq.toLowerCase().split(/\s+/).filter(Boolean);
-        const hits = pool().filter((a) => !taken.has(a.id) && words.every((w) => P.plain(a.text).toLowerCase().includes(w)))
+        const hits = (opts ? opts.items : pool()).filter((a) => !taken.has(a.id) && words.every((w) => P.plain(a.text).toLowerCase().includes(w)))
           .sort((a, b) => P.plain(a.text).localeCompare(P.plain(b.text)));
-        list.replaceChildren(...(hits.length ? hits.map((a) => h('div.cbx-opt', { onclick: () => onPick(a) }, h('div', { html: a.text }))) : [h('div.cbx-empty', 'Không có lựa chọn')]));
+        list.replaceChildren(...(hits.length ? hits.map((a) => h('div.cbx-opt' + (opts ? '.asp' : ''), { onclick: () => onPick(a) }, opts ? h('div.nm', opts.name) : null, h('div', { html: a.text }))) : [h('div.cbx-empty', 'Không có lựa chọn')]));
       };
       drawList();
-      const input = h('input.input', { type: 'search', placeholder: 'Tìm…', oninput: (e) => { cq = e.target.value; drawList(); } });
+      const input = h('input.input', { type: 'search', placeholder: 'Tìm…', oninput: (e) => { cq = e.target.value; drawList(); },
+        onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); adding = null; draw(); } } });
       setTimeout(() => input.focus(), 0);
       return h('div.cbx-panel', input, list);
     }
 
     function editTab() {
       const def = defOf();
-      const max = isSeal ? SEAL_AFFIXES : CHARM_AFFIXES;
+      const torch = !isSeal && isTorch(def.id);
+      const max = isSeal ? SEAL_AFFIXES : torch ? 0 : CHARM_AFFIXES; // Hellfire Torch: 4 dòng cố định, không thêm dòng random (như maxroll)
       x.affixes = x.affixes || [];
       const r = rarCls(def.rarity);
       return h('div.ed',
@@ -203,14 +231,22 @@
             h('div.ed-row',
               h('button.btn.sm', { onclick: () => { tab = 'select'; draw(); } }, '⟳ Change item'),
               h('button.btn.sm', { onclick: () => { x = null; commit(); close(); } }, '✕ Unequip')))),
-        (def.lines || []).length ? h('div.ed-sec', h('div.ed-sec-head', 'Chỉ số cố định'),
-          def.lines.map((l) => h('div.ed-line', h('span.bul.l-affix'), h('div.txt', { html: l.text })))) : null,
         h('div.ed-sec',
-          h('div.ed-sec-head', 'Modifiers', h('span.lim', `${x.affixes.length}/${max}`)),
+          h('div.ed-sec-head', 'Modifiers', max ? h('span.lim', `${x.affixes.length}/${max}`) : null),
+          // như maxroll: dòng cố định + power nằm chung mục Modifiers
+          (def.lines || []).map((l) => h('div.ed-line', h('span.bul.l-affix'), h('div.txt', { html: l.text }))),
+          torch ? (() => {
+            const cur = D().affixes[x.torch], open = adding === 'torch';
+            return h('div.ed-line.power.torch' + (open ? '.open.cbx' : ''), h('span.bul.star'),
+              h('div.txt', { html: cur ? cur.text : 'Chọn bộ được +1 Set count', title: 'Bấm để đổi bộ', onclick: () => { adding = open ? null : 'torch'; draw(); } }),
+              h('span.chev', open ? '▴' : '▾'),
+              open ? combo((a) => { x.torch = a.id; adding = null; commit(); draw(); }, { items: torchPool(), name: 'Aspect' }) : null);
+          })() : null,
+          def.desc ? h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: def.desc })) : null,
           x.affixes.map((l, i) => {
             const li = lineOf(l);
             if (!li) return null;
-            return h('div.ed-line' + (adding === i ? '.open' : ''),
+            return h('div.ed-line' + (adding === i ? '.open.cbx' : ''),
               h('span.bul.' + li.cls),
               h('div.txt', { html: li.text, title: 'Bấm để đổi', onclick: () => { adding = adding === i ? null : i; draw(); } }),
               h('div.ctl',
@@ -220,15 +256,9 @@
           }),
           x.affixes.length < max
             ? (adding === 'new'
-              ? combo((a) => { x.affixes.push({ id: a.id }); adding = null; commit(); draw(); })
+              ? h('div.cbx', h('div.ed-add.open', { onclick: () => { adding = null; draw(); } }, 'Add Modifier'), combo((a) => { x.affixes.push({ id: a.id }); adding = null; commit(); draw(); }))
               : h('div.ed-add', { onclick: () => { adding = 'new'; draw(); } }, 'Add Modifier'))
             : null),
-        !isSeal && /HellfireTorch/.test(def.id) ? h('div.ed-sec', h('div.ed-sec-head.orange', 'Set count (Hellfire Torch)'),
-          h('div.ed-row', { style: { padding: '8px 10px' } }, h('select.input.sm', { onchange: (e) => { x.torch = e.target.value || null; commit(); draw(); } },
-            h('option', { value: '' }, '— không —'),
-            Object.values(D().affixes).filter((a) => a.kind === 'torch').map((a) => h('option', { value: a.id, selected: a.id === x.torch }, P.plain(a.text)))))) : null,
-        def.desc ? h('div.ed-sec', h('div.ed-sec-head.orange', isSeal ? 'Seal Power' : 'Unique Power'),
-          h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: def.desc }))) : null,
         !isSeal && def.set ? h('div.ed-sec', h('div.ed-sec-head.teal', 'Set Bonus'),
           h('div.gtip-set.ed-set', { html: setBlock(def.set, setState()) })) : null);
     }
@@ -237,6 +267,7 @@
       P.hideTip();
       const tabs = [['select', 'Select'], ['edit', 'Edit']];
       const body = tab === 'select' || !x || !defOf() ? selectTab() : editTab();
+      const old = dlg.querySelector('.ed'), top = old ? old.scrollTop : 0;
       dlg.replaceChildren(
         h('div.dlg-head',
           tabs.map(([id, label]) => h('button.dlg-tab' + (tab === id ? '.on' : ''), { disabled: id === 'edit' && !x, onclick: () => { tab = id; adding = null; draw(); } }, label)),
@@ -244,6 +275,9 @@
           h('button.dlg-x', { title: 'Đóng', onclick: close }, '✕')),
         h('div.dlg-body', body),
         h('div.dlg-foot', h('span.muted.sm', 'Giá trị luôn max · ★ Greater +25%'), h('span.grow'), h('button.btn.primary', { onclick: close }, '✓ Done')));
+      const ed = dlg.querySelector('.ed');
+      if (ed) ed.scrollTop = top;
+      P.placeDrop(dlg, () => { adding = null; draw(); });
       const s = dlg.querySelector('.sel-search input');
       if (s) setTimeout(() => s.focus(), 0);
     }

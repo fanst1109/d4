@@ -107,6 +107,21 @@ window.P = window.P || {};
     t.style.left = x + 'px';
     t.style.top = y + 'px';
   }
+  // Danh sách chọn (.cbx-panel) nổi đè lên dialog như maxroll: thiếu chỗ phía dưới thì mở LÊN TRÊN (ô tìm nằm dưới cùng).
+  // Bấm ra ngoài thì đóng. Gọi sau mỗi lần vẽ dialog.
+  P.placeDrop = (dlg, close) => {
+    const p = dlg.querySelector('.cbx-panel'), box = p && p.closest('.cbx'), sc = p && p.closest('.ed');
+    if (!box || !sc) return;
+    const seen = () => { const a = box.getBoundingClientRect(), s = sc.getBoundingClientRect(); return { a, s, below: s.bottom - a.bottom, above: a.top - s.top }; };
+    let m = seen();
+    if (m.below < 0) sc.scrollTop -= m.below - 4; else if (m.above < 0) sc.scrollTop += m.above - 4;
+    m = seen();
+    const up = m.below < 360 && m.above > m.below;
+    p.classList.toggle('drop-top', up);
+    p.querySelector('.cbx-list').style.maxHeight = Math.max(160, Math.min(420, (up ? m.above : m.below) - 60)) + 'px';
+    sc.addEventListener('click', (e) => { if (e.target.isConnected && !e.target.closest('.cbx')) close(); });
+  };
+
   P.tip = function tip(el, getHtml) {
     el.addEventListener('mouseenter', (e) => {
       const html = getHtml();

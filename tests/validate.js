@@ -1407,6 +1407,66 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Shadow Imbuement: vụ nổ infection không nhận Damage Over Time và ghi là "Nổ"; Poison Imbuement vẫn là Overtime (×2 khi +100% DoT)',
     burst.shadow.x === 1 && /^Nổ/.test(burst.shadow.head) && /^Nổ · Shadow/.test(burst.shadow.calc) && burst.poison.x === 2 && /^Overtime/.test(burst.poison.head) && /^Overtime · Poison/.test(burst.poison.calc), JSON.stringify(burst));
 
+  // ---- Vụ nổ infection Crit được; Endemic = 40% × 6 giây, Overtime hệ Shadow ----
+  const endemic = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = d.skillTree.nodes, saved = JSON.stringify([v.skills, v.calc, v.extras || [], v.gear, v.talisman]);
+    const nd = (p, k, m) => T.findIndex((n) => n.power === p && n.kind === k && (!m || n.mod === m));
+    v.talisman = { seal: null, charms: [null, null, null, null, null, null] }; v.extras = [];
+    v.skills.tree = { [nd('Rogue_Flurry', 'skill')]: 5, [nd('Rogue_ShadowImbue', 'skill')]: 1, [nd('Rogue_ShadowImbue', 'mod', 'UpgradeA')]: 1 };
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_ShadowImbue', null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+    const get = () => P.calc.skillBreakdown(v, 'Rogue_Flurry').dots.find((x) => /Endemic/.test(x.label));
+    const a = get(); v.extras = [{ id: 'q', label: 'q', bucket: 'gear_dot_mult_list', value: 100 }]; const x2 = (get().pools.gear) / a.pools.gear; v.extras = [];
+    P.changed('all');
+    const tr = [...document.querySelectorAll('#sec-dmg tr')].find((t) => /^Khi Crit/.test(t.textContent));
+    const r = { pct: a.raw, sec: a.sec, imbue: a.imbue, burst: !!a.burst, x2: +x2.toFixed(3), heads: [...document.querySelectorAll('#sec-dmg .dm-colh th.dm-c')].map((t) => t.textContent), crit: [...tr.querySelectorAll('td.dm-c')].map((t) => t.textContent !== '—'),
+      calc: [...document.querySelectorAll('#sec-calc .sk-label')].some((t) => t.textContent === 'Critical Damage (Nổ)') };
+    [v.skills, v.calc, v.extras, v.gear, v.talisman] = JSON.parse(saved); P.changed('all');
+    return r;
+  });
+  check('Shadow Imbuement: vụ nổ có Crit; Endemic = 40% × 6 giây là Overtime hệ Shadow (nhận DoT, không Crit)',
+    endemic.pct === 240 && endemic.sec === 6 && endemic.imbue === 'Shadow' && !endemic.burst && endemic.x2 === 2 && endemic.calc && endemic.heads.length === 3 && endemic.heads.every((t, i) => endemic.crit[i] === !/^Overtime/.test(t)), JSON.stringify(endemic));
+
+  // ---- Danh sách chọn nổi như maxroll: luôn thấy được trong dialog; Charm Sets điền cả bộ; Hellfire Torch chọn bộ ngay trên dòng ----
+  const vis = () => page.evaluate(() => {
+    const p = document.querySelector('.dlg .cbx-panel'), s = document.querySelector('.dlg .ed').getBoundingClientRect(), r = p.getBoundingClientRect();
+    return { ok: r.top >= s.top - 2 && r.bottom <= s.bottom + 2, h: Math.round(p.querySelector('.cbx-list').clientHeight), up: p.classList.contains('drop-top'), opts: p.querySelectorAll('.cbx-opt').length, group: (p.querySelector('.cbx-group') || {}).textContent };
+  });
+  const savedDlg = await page.evaluate(() => { const v = P.variant(), d = P.data(), s = JSON.stringify([v.gear, v.talisman]);
+    v.gear.Helm = { kind: 'unique', unique: Object.values(d.uniques).find((u) => (u.slots || []).includes('Helm')).id, affixes: [], tempers: [], transfig: [], gems: [], quality: 25 };
+    v.talisman = { seal: { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] }, charms: [null, null, { id: 'S15_Charm_Unique_HellfireTorch', affixes: [], torch: 'HellfireTorch_Rogue_01' }, null, null, null] };
+    P.changed('all'); P.itemDialog('Helm'); return s; });
+  await page.locator('.dlg .ed-sec[data-sec=transfig] .ed-add').click();
+  const tf = await vis();
+  await page.screenshot({ path: OUT + '/33-transfig-dropdown.png' });
+  const fit = await page.evaluate(() => { const r = document.querySelector('.dlg').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+  await page.locator('.dlg .cbx-opt', { hasText: '% Dexterity' }).click();
+  await page.locator('.dlg .ed-sec[data-sec=transfig] .ed-add').click();
+  await page.locator('.dlg .cbx-opt', { hasText: 'All Damage Multiplier' }).click();
+  const tf2 = await page.evaluate(() => ({ n: P.variant().gear.Helm.transfig.length, add: document.querySelectorAll('.dlg .ed-sec[data-sec=transfig] .ed-add').length, src: new Set(P.calc.run(P.variant()).src.filter((x) => x.on && x.key.startsWith('Helm:Transfiguration')).map((x) => x.bucket)).size }));
+  await page.screenshot({ path: OUT + '/36-transfig-2.png' });
+  await page.locator('.dlg .dlg-x').click();
+  await page.evaluate(() => P.talisman.dialog(2));
+  await page.locator('.dlg .ed-line.torch .txt').click();
+  const tq = await vis();
+  await page.screenshot({ path: OUT + '/34-hellfire-torch.png' });
+  await page.locator('.dlg .cbx-opt', { hasText: 'Spellbound Steel' }).click();
+  const tq2 = await page.evaluate(() => ({ torch: P.variant().talisman.charms[2].torch, add: document.querySelectorAll('.dlg .ed-add').length }));
+  await page.locator('.dlg .dlg-x').click();
+  await page.evaluate(() => P.talisman.dialog(0));
+  const cats = await page.locator('.dlg .sel-cat').allTextContents();
+  await page.locator('.dlg .sel-cat', { hasText: 'Charm Sets' }).click();
+  await page.locator('.dlg .sel-row', { hasText: 'Spellbound Steel' }).hover();
+  await wait(150);
+  await page.screenshot({ path: OUT + '/35-charm-sets.png' });
+  await page.locator('.dlg .sel-row', { hasText: 'Spellbound Steel' }).click();
+  await page.locator('.dlg .dlg-x').click();
+  const filled = await page.evaluate((s) => { const v = P.variant(), d = P.data(); const r = v.talisman.charms.map((c) => (c ? (d.charms[c.id].set || 'torch') : '-')); [v.gear, v.talisman] = JSON.parse(s); P.changed('all'); return r; }, savedDlg);
+  check('Transfiguration: danh sách nổi nằm trọn trong dialog, có nhóm Transfigured', tf.ok && tf.h >= 160 && tf.opts > 5 && tf.group === 'Transfigured', JSON.stringify(tf));
+  check('Transfiguration: mỗi món 2 dòng, cả 2 đều vào tính toán; popup nằm trọn trong màn hình', fit && tf2.n === 2 && tf2.add === 0 && tf2.src === 2, JSON.stringify([fit, tf2]));
+  check('Hellfire Torch: chọn bộ ngay trên dòng Set count (5 bộ của Rogue), không có Add Modifier', tq.ok && tq.opts === 5 && tq2.torch === 'HellfireTorch_Rogue_04' && tq2.add === 0, JSON.stringify([tq, tq2]));
+  check('Charm: 4 nhóm như maxroll; chọn Charm Sets điền cả bộ vào ô trống, giữ Hellfire Torch',
+    JSON.stringify(cats) === '["Charm","Unique Charm","Set Charm","Charm Sets"]' && filled[2] === 'torch' && filled.filter((x) => x === 'Talisman_Rogue_04').length === 5, JSON.stringify([cats, filled]));
+
   // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
   const torch = await page.evaluate(() => {
     const d = P.data(), v = P.variant(), saved = JSON.stringify([v.talisman, v.skills, v.calc]);

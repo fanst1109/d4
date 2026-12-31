@@ -47,7 +47,7 @@
   };
   P.SLOT_AFFIXES = 4;   // Modifiers
   P.SLOT_TEMPERS = 1;   // Tempering (1 dòng, luôn Greater — user chốt)
-  P.SLOT_TRANSFIG = 1;  // Transfiguration
+  P.SLOT_TRANSFIG = 2;  // Transfiguration: mỗi món transfigure được 2 lần
   P.MAX_LEVEL = 70;
 
   P.newGear = (kind) => ({ kind: kind || 'legendary', base: null, aspect: null, aspect2: null, unique: null,

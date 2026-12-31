@@ -909,7 +909,7 @@
       r.src.filter((x) => x.on && x.bucket === 'imbue_potency_list' && (!x.target || x.target === name)).forEach((x) => parts.push({ label: x.label, k: 1 + x.value }));
       return parts;
     };
-    const addRatio = (label, html, imbue) => {
+    const addRatio = (label, html, imbue, sec) => {
       const pp = imbue ? potParts(imbue) : [];
       const k = pp.reduce((a, x) => a * x.k, 1);
       const pot = k !== 1 ? k : null;
@@ -920,6 +920,9 @@
       // Shadow Imbuement: "If the infection expires before the enemy dies, it will deal 60% damage per stack" (1 stack)
       const sh = imbue && P.plain(html).match(/infection expires[^.]*?deal ([\d.]+)% damage/i);
       if (sh) dots.push({ label: label + ' (infection, 1 stack)', pct: parseFloat(sh[1]) * k, raw: parseFloat(sh[1]), sec: null, potency: pot, potParts: pp, imbue: elem, burst: true });
+      // Endemic (Upgrade của Shadow Imbuement): "Any enemies you infect … take 40% damage every second until the infection ceases" = DoT hệ Shadow trong cả thời gian nhiễm
+      const en = imbue && sec && P.plain(html).match(/you infect[^.]*? take ([\d.]+)% damage every second/i);
+      if (en) dots.push({ label, pct: parseFloat(en[1]) * sec * k, raw: parseFloat(en[1]) * sec, sec, perSec: parseFloat(en[1]), potency: pot, potParts: pp, imbue: elem });
     };
     addRatio(BASE_SKILL, rankText(s.desc, s.rk, rank));
     const data = P.data(), tree = data.skillTree || { nodes: [] }, alloc = v.skills.tree || {};
@@ -933,8 +936,9 @@
       const o2 = data.skills[x];
       const rk2 = Math.max(1, rankFor(o2, v, data, r.rankBonus).total);
       addRatio(o2.name, rankText(o2.desc, o2.rk, rk2), o2.name);
+      const inf = parseFloat((P.plain(o2.desc).match(/infect enemies for ([\d.]+) seconds/i) || [])[1]) || 0;
       const learned = new Set(tree.nodes.filter((n, i) => n.kind === 'mod' && n.power === x && alloc[i] > 0).map((n) => n.mod));
-      (o2.mods || []).filter((md) => learned.has(md.key) || (r.imbue.freeUp && /^Upgrade/.test(md.key))).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name));
+      (o2.mods || []).filter((md) => learned.has(md.key) || (r.imbue.freeUp && /^Upgrade/.test(md.key))).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name, inf));
     });
     // skill khác trên bar áp lên skill này ("your <Tag> Skills … apply …"), trừ Imbuement (đã tính ở trên)
     (v.skills.bar || []).filter((x) => x && x !== s.id && data.skills[x] && !isImbue(x)).forEach((x) => {

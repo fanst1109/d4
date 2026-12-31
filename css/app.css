@@ -355,7 +355,8 @@ select.input { cursor: pointer; }
 .build-item { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #111; border: 1px solid var(--line-2); border-radius: 6px; }
 .build-item.on { border-color: var(--blue); }
 
-.dlg { position: relative; background: #141415; border: 1px solid var(--line-2); border-radius: 10px; width: min(880px, 100%); height: min(760px, 86vh); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+.dlg { position: relative; background: #141415; border: 1px solid var(--line-2); border-radius: 10px; width: min(1040px, 100%); height: min(940px, 94vh); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+.modal-wrap:has(> .dlg) { padding: 3vh 16px; }
 .dlg-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); padding: 0 16px 0 8px; flex: none; }
 .dlg-tab { appearance: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--grey-1); font: inherit; font-weight: 600; font-size: 15px; padding: 16px 12px 14px; cursor: pointer; }
 .dlg-tab.on { color: #fff; border-bottom-color: var(--blue); }
@@ -432,7 +433,6 @@ select.input { cursor: pointer; }
 .q-label { color: var(--grey-1); }
 .ed-rw { padding: 6px 10px 6px 30px; color: var(--grey-1); font-size: 13px; }
 .ed-rw b { color: var(--d4-gold); }
-.ed-line.transfig .txt { color: var(--d4-transfig); }
 .ed-line.power .txt { color: var(--d4-legendary); }
 .ed-line.power.mythic .txt { color: var(--d4-mythic); }
 .ed-line .ctl { display: flex; align-items: center; gap: 6px; font: 13px 'Source Sans 3', sans-serif; }
@@ -451,7 +451,11 @@ select.input { cursor: pointer; }
 
 /* combobox "Add Modifier" */
 .cbx { position: relative; }
-.cbx-panel { border: 1px solid var(--blue); border-radius: 6px; background: #111112; margin: 4px 0 8px; }
+/* danh sách nổi như maxroll (_Select__menu): đè lên nội dung, thiếu chỗ thì mở lên trên với ô tìm ở dưới (P.placeDrop) */
+.cbx > .ed-add.open, .ed-line.cbx, .cbx > .ed-socket.open { outline: 1px solid var(--blue); outline-offset: -1px; border-radius: 6px; background: #111112; }
+.cbx-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 100; display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 0 0 6px 6px; background: #111112; box-shadow: 0 10px 30px rgba(0, 0, 0, .7); }
+.cbx-panel.drop-top { top: auto; bottom: 100%; flex-direction: column-reverse; border-radius: 6px 6px 0 0; }
+.cbx-panel > .input { flex: none; }
 .cbx-panel .input { border: 1px solid var(--blue); margin: 4px; width: calc(100% - 8px); }
 .cbx-list { max-height: 300px; overflow: auto; padding: 0 4px 4px; }
 .cbx-group { display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--grey-1); }
@@ -460,6 +464,8 @@ select.input { cursor: pointer; }
 .cbx-opt .nm { color: #8c8cff; }
 .cbx-opt:hover, .cbx-opt.on { background: #232326; }
 .cbx-opt:hover .nm, .cbx-opt.on .nm { color: #fff; }
+.cbx-opt.asp, .cbx-opt.asp .nm { color: var(--d4-legendary); }
+.ed-line .chev { color: var(--blue-2); font-size: 12px; }
 .cbx-empty { padding: 10px; color: var(--grey-1); font-size: 14px; }
 
 /* picker dùng chung (skill, glyph…) */

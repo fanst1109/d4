@@ -32,7 +32,9 @@
 - Sát thương do Imbuement gây ra (Poisoning của Poison Imbuement, vụ nổ infection của Shadow Imbuement) là damage của Imbuement,
   không phải của skill: KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
 - Poison Imbuement là Damage Over Time (nhận mọi dòng Damage Over Time). Vụ nổ infection của Shadow Imbuement là sát thương TRỰC TIẾP,
-  không phải Overtime: KHÔNG nhận dòng Damage Over Time (cả [+] lẫn [x]).
+  không phải Overtime: KHÔNG nhận dòng Damage Over Time (cả [+] lẫn [x]). Vụ nổ này Crit được (Poisoning thì không).
+- Endemic (Upgrade của Shadow Imbuement): quái bị infection nhận 40% damage (theo rank) mỗi giây tới khi infection hết (6 giây)
+  → 40% × 6 × potency, là Damage Over Time hệ Shadow (nhận mọi dòng Damage Over Time và Shadow, không Crit).
 ```
 
 ## R3. Shadow Clone
