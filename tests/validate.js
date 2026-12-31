@@ -241,9 +241,21 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.mouse.move(5, 5);
   await page.locator('.eq-side').screenshot({ path: OUT + '/7-talisman.png' });
 
-  // ---- Cột phải chỉ còn Talisman (aspect / unique / gem xem ở paperdoll như maxroll) ----
+  // ---- Cột phải: Talisman + cơ chế riêng của class (aspect / unique / gem xem ở paperdoll như maxroll) ----
   const side = await page.evaluate(() => ({ eyebrows: [...document.querySelectorAll('.eq-side .eyebrow')].map((e) => e.textContent) }));
-  check('Cột phải Equipment: chỉ còn Talisman (bỏ Aspects & Uniques / Gems & Runes)', JSON.stringify(side.eyebrows) === '["Talisman"]', JSON.stringify(side));
+  check('Cột phải Equipment: Talisman rồi tới Specialization (bỏ Aspects & Uniques / Gems & Runes)', JSON.stringify(side.eyebrows) === '["Talisman","Specialization"]', JSON.stringify(side));
+  const specRun = () => page.evaluate(() => { const v = P.variant(), bar = v.skills.bar; v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
+    const r = P.calc.run(v, { skill: 'Rogue_Flurry' }), b = P.calc.skillBreakdown(v, 'Rogue_Flurry'); v.skills.bar = bar;
+    return { sel: ((v.mechanic || {}).sel || [])[0] || null, hit: b.hitFinal, crit: r.inp.crit_chance, ind: r.src.filter((x) => x.on && x.src === 'Specialization').map((x) => x.bucket + '=' + x.value).join(), dr: r.inp.dr_sources_list.length }; });
+  const pickSpec = async (n) => { await page.locator('.rogue-bar .mech-slot').click(); await page.locator('.tm-skill', { hasText: n }).click(); await wait(250); return specRun(); };
+  const sp0 = await specRun(), spC = await pickSpec('Combo Points'), spP = await pickSpec('Preparation'), spI = await pickSpec('Inner Sight');
+  await page.locator('.eq-side').screenshot({ path: OUT + '/7-specialization.png' });
+  const spShare = await page.evaluate(async () => { const n = P.normalizeBuild(JSON.parse(JSON.stringify(P.build))); return n.variants[0].mechanic.sel[0]; });
+  await page.locator('.rogue-bar .mech-slot').click({ button: 'right' });
+  await wait(250);
+  const spX = await specRun();
+  check('Rogue Specialization dưới Talisman như maxroll: Combo Points → Flurry ×1.75, Preparation → Damage Reduction, Inner Sight → +25% Crit Chance và 25%[x] Crit Damage; chuột phải để bỏ, lưu cùng build',
+    !sp0.sel && Math.abs(spC.hit / sp0.hit - 1.75) < 1e-9 && spP.dr === sp0.dr + 1 && Math.abs(spP.hit - sp0.hit) < 1e-6 && Math.abs(spI.crit - sp0.crit - 0.25) < 1e-9 && spI.ind === 'crit_chance=0.25,crit_ind_list=0.25' && spShare === 'Rogue_Talent_Mechanic_T1_N1' && !spX.sel && spX.hit === sp0.hit, JSON.stringify([sp0, spC, spP, spI, spShare, spX]));
 
   // ---- Runes dưới paperdoll như maxroll: món có 2 rune → 1 cặp, nằm trên Skills ----
   await page.evaluate(() => {
@@ -1085,7 +1097,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return out;
   });
   check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái mạnh hơn, không phụ thuộc thứ tự trên bar; đổi rổ Crit hoặc skill không gây damage → không báo; class tách ở js/classes',
-    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 7 && only.ready.startsWith('rogue'), JSON.stringify(only));
+    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 8 && only.ready.startsWith('rogue'), JSON.stringify(only));
 
   // ---- Paragon: đọc đúng mô tả node Legendary / glyph (số và điều kiện) ----
   const pgTxt = await page.evaluate(() => {

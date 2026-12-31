@@ -38,6 +38,21 @@ var uiFiles = map[string]string{
 	"class-barbarian.webp": "barbarian-v2.d6390af0.webp",
 	"tree-barbarian.webp":  "bg-barbarian.84d5d99b.webp",
 	"spec-barbarian.webp":  "spec-barbarian.7a9e6686.webp", // khung Weapon Expertise / Technique
+	// 6 class còn lại: hình nhân vật, nền cây skill, sprite cơ chế riêng
+	"class-sorcerer.webp":    "sorcerer.39126c8e.webp",
+	"class-druid.webp":       "druid-v2.da03569b.webp",
+	"class-necromancer.webp": "necromancer-v2.93711d23.webp",
+	"class-spiritborn.webp":  "spiritborn-v2.9c7d6b55.webp",
+	"class-paladin.webp":     "paladin-v2.56b5c207.webp",
+	"class-warlock.webp":     "warlock-v2.aafb9508.webp",
+	"tree-sorcerer.webp":     "bg-sorcerer.0edde011.webp",
+	"tree-druid.webp":        "bg-druid.398ff31a.webp",
+	"tree-necromancer.webp":  "bg-necromancer.dbf5f90b.webp",
+	"tree-spiritborn.webp":   "bg-spiritborn.e5cc383f.webp",
+	"tree-paladin.webp":      "bg-paladin.068c82b8.webp",
+	"tree-warlock.webp":      "bg-warlock.58c6a647.webp",
+	"spec-druid.webp":        "spec-druid.0ebc360d.webp",
+	"spec-warlock.webp":      "spec-warlock.c18182da.webp",
 	// Talisman: hình khung + ô seal / charm
 	"talismans.webp":         "talismans.7864b0c3.webp",
 	"seal-slot.webp":         "seal-slot.50adcaff.webp",
@@ -86,6 +101,13 @@ var cssEmbeds = map[string]string{
 	"slot-active.webp":  `.equipment_active__`,
 	"paragon-edge.webp": `.d4t-ParagonBoard .d4t-edge{`,
 	"mercs.webp":        `:not(.mercenary_empty__`, // chân dung 4 mercenary
+	// khung cơ chế riêng của class (Specialization, Enchantments, Book of the Dead, Spirit Hall, Oath)
+	"spec-rogue.webp":           `.rogue_RogueBar__`,
+	"spec-sorcerer.webp":        `.sorcerer_SorcererBar__`,
+	"spec-necromancer.webp":     `.necromancer_NecromancerBar__frames__`,
+	"spec-spiritborn.webp":      `.spiritborn_SpiritbornBar__slot__`,
+	"spec-spiritborn-menu.webp": `.spiritborn_SpiritbornMenu__skill__`,
+	"spec-paladin.webp":         `.paladin_PaladinBar__`,
 }
 
 var client = &http.Client{Timeout: 90 * time.Second}
@@ -161,13 +183,16 @@ func main() {
 		}
 		reB64 := regexp.MustCompile(`data:image/webp;base64,([A-Za-z0-9+/=]+)`)
 		for dst, sel := range cssEmbeds {
-			i := strings.Index(css, sel)
-			if i < 0 {
-				fmt.Println("  không thấy", sel)
-				continue
+			// rule đầu tiên có selector này và có ảnh nhúng
+			var m []string
+			for i, at := 0, 0; m == nil; at = i + 1 {
+				j := strings.Index(css[at:], sel)
+				if j < 0 {
+					break
+				}
+				i = at + j
+				m = reB64.FindStringSubmatch(css[i : i+strings.Index(css[i:], "}")])
 			}
-			end := strings.Index(css[i:], "}")
-			m := reB64.FindStringSubmatch(css[i : i+end])
 			if m == nil {
 				fmt.Println("  không có base64 trong", sel)
 				continue

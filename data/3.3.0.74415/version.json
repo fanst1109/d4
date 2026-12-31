@@ -1,10 +1,16 @@
 {
   "id": "3.3.0.74415",
   "season": 16,
-  "generatedAt": "2026-12-31",
+  "generatedAt": "2027-01-01",
   "classes": [
     "barbarian",
-    "rogue"
+    "druid",
+    "necromancer",
+    "paladin",
+    "rogue",
+    "sorcerer",
+    "spiritborn",
+    "warlock"
   ],
   "mercenaries": true
 }

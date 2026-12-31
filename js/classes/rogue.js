@@ -15,6 +15,15 @@
     1.1: { 30: 0, 29: 1.3, 28: 5.4, 27: 9.5, 26: 14.5, 25: 18.6, 24: 22.7, 23: 28.9, 22: 35, 21: 41.1, 20: 49.2, 19: 58.3, 18: 67.6, 17: 78, 16: 86.1, 15: 100.5, 14: 115.8, 13: 134.5, 12: 156.3, 11: 183 },
   };
 
+  // R6. Specialization (chọn 1, ô dưới Talisman). Combo Points: % sát thương thêm khi tiêu đủ 3 điểm (maxroll)
+  const COMBO = { Flurry: 0.75, Barrage: 0.6, 'Penetrating Shot': 0.9, 'Twisting Blades': 0.9, 'Dance of Knives': 0.9, 'Rapid Fire': 0.4 };
+  const combo = (e) => (!e.sk ? 0 : e.sk.id === 'Rogue_SmokeBomb' ? (e.mod(e.sk.id, 'UpgradeC') ? 0.75 : 0) : COMBO[e.sk.s.name] || 0);
+  const FX = {
+    'mech:Rogue_Talent_Mechanic_T1_N3': () => [{ bucket: 'passive_mult_list', value: 0, dyn: combo, cond: 'combo', part: '3 điểm' }],
+    'mech:Rogue_Talent_Mechanic_T1_N2': () => [{ bucket: 'dr_sources_list', value: 0.15, cond: null }],
+    'mech:Rogue_Talent_Mechanic_T1_N1': () => [{ bucket: 'crit_chance', value: 0.25, cond: null }, { bucket: 'crit_ind_list', value: 0.25, cond: 'crit' }],
+  };
+
   P.CLASS.rogue = {
     name: 'Rogue',
     ready: true, // đã có data/<version>/rogue.js
@@ -30,6 +39,10 @@
       left: ['Helm', 'Chest', 'Gloves', 'Pants', 'Boots', 'Ranged'],
       right: ['Amulet', 'Ring1', 'Ring2', null, 'Weapon1', 'Weapon2'],
     },
+
+    fx: (name) => (FX[name] ? FX[name]() : null),
+    cond: (c, e) => (c === 'combo' ? combo(e) > 0 : undefined),
+    condLabel: (c) => (c === 'combo' ? 'skill dùng Combo Points' : undefined),
 
     // Vũ khí dùng để tung chiêu (FORMULA-rogue R1): Marksman → tầm xa; còn lại → 2 vũ khí 1 tay
     pickWeapons(sk, ws) {

@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -80,6 +81,12 @@ var builtinConst = map[string]float64{
 
 // glyph tối đa level 150 (maxroll glyphMaxLevel) → mọi giá trị glyph lấy ở 150
 const glyphMaxLevel = 150
+
+// level nhân vật tối đa (planner luôn tính ở level 70)
+const charLevel = 70
+
+// "20% of your Maximum Life (?)": số máu tuyệt đối phụ thuộc đồ, tooltip không có gì để hiện → bỏ ngoặc
+var reUnkLife = regexp.MustCompile(`\s*(?:<span class="c-[a-z]+">)?\((?:<span class="c-[a-z]+">)?<span class="c-unk">\?</span>(?:</span>)?\)(?:</span>)?`)
 
 // Weapon Expertise (Barbarian) rank tối đa
 const expertiseMaxRank = 10
@@ -222,26 +229,65 @@ var classWeapons = map[string]weaponCfg{
 	"barbarian": {
 		slots: []string{"Bludgeoning", "Slashing", "Weapon1", "Weapon2"},
 		labelSlots: map[int][]string{
-			0: {"Bludgeoning", "Slashing", "Weapon1", "Weapon2"},
-			1: {"Slashing", "Weapon1", "Weapon2"},    // Axe
-			2: {"Slashing", "Weapon1", "Weapon2"},    // Sword
-			3: {"Bludgeoning", "Weapon1", "Weapon2"}, // Mace
-			4: {"Slashing"},
-			5: {"Slashing", "Weapon1", "Weapon2"},
-			7: {"Slashing"}, // Polearm
-			8: {"Weapon1", "Weapon2"},
-			9: {"Bludgeoning", "Slashing"},
+			0:  {"Bludgeoning", "Slashing", "Weapon1", "Weapon2"},
+			1:  {"Slashing", "Weapon1", "Weapon2"},    // Axe
+			2:  {"Slashing", "Weapon1", "Weapon2"},    // Sword
+			3:  {"Bludgeoning", "Weapon1", "Weapon2"}, // Mace
+			4:  {"Slashing"},
+			5:  {"Slashing", "Weapon1", "Weapon2"},
+			7:  {"Slashing"}, // Polearm
+			8:  {"Weapon1", "Weapon2"},
+			9:  {"Bludgeoning", "Slashing"},
+			72: {"Weapon1", "Weapon2"}, // Flail
 		},
-		types: []string{"Mace2H", "Sword2H", "Axe2H", "Polearm", "Sword", "Axe", "Mace"},
+		types: []string{"Mace2H", "Sword2H", "Axe2H", "Polearm", "Sword", "Axe", "Mace", "Flail"},
 		typeLabels: map[string][]int{
 			"Mace2H": {3, 9, 0, 54}, "Sword2H": {2, 9, 0, 54, 5}, "Axe2H": {1, 9, 0, 54, 5}, "Polearm": {7, 9, 4, 0, 54, 5},
-			"Sword": {2, 8, 0, 54, 5}, "Axe": {1, 8, 0, 54, 5}, "Mace": {3, 8, 0, 54},
+			"Sword": {2, 8, 0, 54, 5}, "Axe": {1, 8, 0, 54, 5}, "Mace": {3, 8, 0, 54}, "Flail": {72, 8, 0, 54},
 		},
 		typeSlots: map[string][]string{
 			"Mace2H": {"Bludgeoning"}, "Sword2H": {"Slashing"}, "Axe2H": {"Slashing"}, "Polearm": {"Slashing"},
-			"Sword": {"Weapon1", "Weapon2"}, "Axe": {"Weapon1", "Weapon2"}, "Mace": {"Weapon1", "Weapon2"},
+			"Sword": {"Weapon1", "Weapon2"}, "Axe": {"Weapon1", "Weapon2"}, "Mace": {"Weapon1", "Weapon2"}, "Flail": {"Weapon1", "Weapon2"},
 		},
 	},
+}
+
+// arItemLabels của từng loại vũ khí / tay trái (itemTypes của game)
+var itemLabelsOf = map[string][]int{
+	"Sword": {2, 8, 0, 54, 5}, "Axe": {1, 8, 0, 54, 5}, "Mace": {3, 8, 0, 54}, "Flail": {72, 8, 0, 54}, "Dagger": {6, 8, 4, 0, 54},
+	"Wand": {12, 8, 0, 54}, "Scythe": {46, 8, 0, 54},
+	"Sword2H": {2, 9, 0, 54, 5}, "Axe2H": {1, 9, 0, 54, 5}, "Mace2H": {3, 9, 0, 54}, "Polearm": {7, 9, 4, 0, 54, 5}, "Staff": {13, 9, 0, 54},
+	"Scythe2H": {46, 9, 0, 54}, "Glaive": {61, 9, 4, 0, 54, 5}, "Quarterstaff": {62, 9, 4, 0, 54, 5},
+	"Focus": {31, 23, 0, 54, 8}, "Totem": {47, 23, 0, 54, 8, 76}, "Shield": {15, 14, 54, 23, 8},
+}
+
+// Class có Mainhand + Offhand: loại vũ khí theo fUsableByClass của ItemType
+func init() {
+	for cls, c := range map[string][2][]string{
+		"sorcerer":    {{"Staff", "Wand", "Dagger", "Sword", "Mace"}, {"Focus"}},
+		"druid":       {{"Staff", "Axe2H", "Mace2H", "Polearm", "Axe", "Mace", "Sword", "Dagger", "Flail"}, {"Totem"}},
+		"necromancer": {{"Scythe2H", "Sword2H", "Axe2H", "Mace2H", "Scythe", "Sword", "Dagger", "Wand", "Axe", "Mace", "Flail"}, {"Focus", "Shield"}},
+		"spiritborn":  {{"Quarterstaff", "Glaive", "Polearm"}, nil},
+		"paladin":     {{"Sword2H", "Axe2H", "Mace2H", "Sword", "Axe", "Mace", "Flail"}, {"Shield"}},
+		"warlock":     {{"Sword2H", "Axe2H", "Mace2H", "Dagger", "Sword", "Axe", "Mace", "Flail"}, {"Focus"}},
+	} {
+		w := weaponCfg{slots: []string{"Weapon1"}, labelSlots: map[int][]string{}, typeLabels: map[string][]int{}, typeSlots: map[string][]string{}}
+		if len(c[1]) > 0 {
+			w.slots = append(w.slots, "Offhand")
+		}
+		for i, slot := range w.slots {
+			for _, t := range c[i] {
+				w.types = append(w.types, t)
+				w.typeLabels[t], w.typeSlots[t] = itemLabelsOf[t], []string{slot}
+				for _, l := range itemLabelsOf[t] {
+					if l != 54 && l != 14 && !slices.Contains(w.labelSlots[l], slot) {
+						w.labelSlots[l] = append(w.labelSlots[l], slot)
+					}
+				}
+			}
+		}
+		classWeapons[cls] = w
+	}
 }
 
 var weaponSlots = []string{"Weapon1", "Weapon2", "Ranged", "Offhand"}
@@ -283,6 +329,11 @@ func useClassWeapons(cls string) {
 			slotItemLabels[s] = append(slotItemLabels[s], c.typeLabels[t])
 		}
 	}
+	for raw, t := range itemTypeName { // ItemType riêng của game (StaffDruid…) → cùng ô với loại hiển thị
+		if slots, ok := c.typeSlots[t]; ok && raw != "DaggerOffHand" {
+			itemTypeSlots[raw] = slots
+		}
+	}
 	weaponSlots, weaponTypeOrder, weaponTypeLabels = c.slots, c.types, c.typeLabels
 	horadricLabelSlots[14] = []string{"Helm", "Chest", "Gloves", "Pants", "Boots"}
 	horadricLabelSlots[0], horadricLabelSlots[8] = c.slots, c.labelSlots[8]
@@ -317,6 +368,7 @@ var itemTypeSlots = map[string][]string{
 
 var itemTypeName = map[string]string{
 	"ChestArmor": "Chest", "Legs": "Pants", "Crossbow2H": "Crossbow", "DaggerOffHand": "Dagger",
+	"StaffDruid": "Staff", "StaffSorcerer": "Staff", "Mace2HDruid": "Mace2H", "OffHandTotem": "Totem", "FocusBookOffHand": "Focus", "ShieldHTH": "Shield",
 }
 
 // ---------------------------------------------------------------------------
@@ -825,15 +877,20 @@ func (p *parser) ident(name string) float64 {
 		return p.st.b.stringFormula(name[3:], p.env)
 	}
 	if strings.HasPrefix(name, "Owner.") {
-		if strings.Contains(name, "Weapon_Damage") {
-			p.st.unknownIdents[name]++
-			return math.NaN()
+		if strings.Contains(name, "Weapon_Damage") { // tính theo % sát thương vũ khí: Min = 1, Delta = 0 (text hiện "N%")
+			return b2f(strings.Contains(name, "Min"))
 		}
 		p.st.assumed0++
 		return 0
 	}
 	if strings.HasPrefix(name, "SNO.") {
 		return 0
+	}
+	if name == "Level" {
+		return charLevel
+	}
+	if name == "Paragon_Level" {
+		return 300 // tối đa
 	}
 	if strings.HasPrefix(name, "Mod.") || name == "ADVANCED_TOOLTIP" {
 		return 0
@@ -902,10 +959,14 @@ func (p *parser) call(name string, a []float64, raw []string) float64 {
 		return 1
 	case "GetCollectiblePowerEquippedSlotIndex": // không gắn = -1 (như maxroll)
 		return -1
-	case "ParagonNodeIsPurchased", "GetBonusMaxChargesForPower": // chưa có paragon / đồ
+	case "ParagonNodeIsPurchased", "GetBonusMaxChargesForPower", "SkillRank": // chưa có paragon / đồ / talent khác
 		return 0
 	case "ParagonGetGlyphLevel":
 		return glyphMaxLevel
+	case "TableHealthToFlat": // như maxroll: x × flHPScalar[level] × 50
+		return math.Floor(arg(0) * p.st.b.healthToFlat(arg(1)))
+	case "ToPlayerDmgNum":
+		return math.Floor(arg(0) * p.st.b.healthToFlat(charLevel))
 	case "Table":
 		return p.st.b.table(int(arg(0)), arg(1))
 	}
@@ -923,15 +984,35 @@ func (p *parser) call(name string, a []float64, raw []string) float64 {
 	return math.NaN()
 }
 
+// {payload:X}, {PAYLOAD:X}, {dot:X}, {buffDuration:X}… (game viết hoa / thường lẫn lộn)
+var reStaticTypo = regexp.MustCompile(`Affix\.((?:[A-Za-z0-9_]+\.)?)"?Static[ _]?Value[ _]*(\d+) *"?`)
+
+var reSpecialTag = regexp.MustCompile(`(?i)^(payload|dot|buffduration|fortified):`)
+
 func (s *Stats) eval(expr string, env Env) (v float64) {
-	expr = strings.TrimSpace(expr)
+	expr = strings.ReplaceAll(strings.TrimSpace(expr), "? :", "?") // lỗi gõ trong data game (Ravens: "SF_35 ? : SF_37 : 6")
+	expr = strings.ReplaceAll(expr, "+{}", "")                     // "({SF_0}+{})*100"
+	// Affix.Static_Value_0, Affix."Static Value  1", Affix."Static Value 3*100" → Affix."Static Value N"
+	if fixed := reStaticTypo.ReplaceAllString(expr, `Affix.${1}"Static Value ${2}"`); fixed != expr {
+		if expr = fixed; strings.Count(expr, `"`)%2 == 1 {
+			i := strings.LastIndex(expr, `"`)
+			expr = expr[:i] + expr[i+1:]
+		}
+	}
 	if expr == "" {
 		return math.NaN()
 	}
 	// {X} trong biểu thức → giá trị
 	expr = reBrace.ReplaceAllStringFunc(expr, func(m string) string {
 		name := strings.TrimSpace(m[1 : len(m)-1])
-		if strings.Contains(name, ":") {
+		if strings.Contains(name, ":") { // "[{buffduration:X}|1|]"
+			if kv := strings.SplitN(name, ":", 2); reSpecialTag.MatchString(name) && !strings.EqualFold(kv[0], "fortified") {
+				if out, ok := env.Special(strings.ToLower(kv[0]), kv[1]); ok {
+					if v, err := strconv.ParseFloat(strings.Trim(reTag.ReplaceAllString(out, ""), "%"), 64); err == nil {
+						return "(" + strconv.FormatFloat(v, 'g', -1, 64) + ")"
+					}
+				}
+			}
 			return "NaN"
 		}
 		var x float64
@@ -1147,8 +1228,7 @@ func (s *Stats) render(tpl string, env Env) string {
 				case "arrow":
 					emit("→ ")
 				}
-			case strings.HasPrefix(tag, "payload:") || strings.HasPrefix(tag, "buffduration:") ||
-				strings.HasPrefix(tag, "buffDuration:") || strings.HasPrefix(tag, "dot:") || strings.HasPrefix(tag, "fortified:"):
+			case reSpecialTag.MatchString(tag):
 				if on() {
 					kv := strings.SplitN(tag, ":", 2)
 					kv[0] = strings.ToLower(kv[0])
@@ -1206,7 +1286,10 @@ func (s *Stats) render(tpl string, env Env) string {
 			if len(parts) > 1 {
 				spec = strings.Join(parts[1:], "") // "|1||%x|" = 1 chữ số thập phân + %x
 			}
-			v := s.eval(parts[0], env) * k
+			if strings.Contains(inner, "Owner.Weapon_Damage") {
+				spec, k = "%", 100
+			}
+			v := s.eval(strings.ReplaceAll(strings.TrimSuffix(strings.TrimSpace(parts[0]), "%"), "? :", "?"), env) * k // "[50%|%x|]"
 			b.WriteString(s.formatVal(v, spec))
 		case '\n':
 			emit("<br>")
@@ -1226,7 +1309,7 @@ func (s *Stats) render(tpl string, env Env) string {
 	for ; openSpans > 0; openSpans-- {
 		b.WriteString("</span>")
 	}
-	out := strings.TrimSpace(b.String())
+	out := strings.TrimSpace(reUnkLife.ReplaceAllString(b.String(), ""))
 	for strings.HasPrefix(out, "<br>") {
 		out = strings.TrimSpace(strings.TrimPrefix(out, "<br>"))
 	}
@@ -1259,6 +1342,8 @@ type PowerEnv struct {
 	mods  map[string]bool
 	level float64
 	next  Env // fallback (vd AffixEnv)
+	// > 0: SkillRank(…) trả về giá trị này (power cơ chế class phụ thuộc rank skill gốc)
+	skillRank float64
 }
 
 func (b *Builder) powerEnv(name string) *PowerEnv {
@@ -1372,6 +1457,9 @@ func (e *PowerEnv) Var(name string) (float64, bool) {
 var reOtherAffix = regexp.MustCompile(`^Affix_Value_\d+#`)
 
 func (e *PowerEnv) Fn(name string, a []float64) (float64, bool) {
+	if name == "SkillRank" && e.skillRank > 0 {
+		return e.skillRank, true
+	}
 	if e.next != nil {
 		return e.next.Fn(name, a)
 	}
@@ -1880,6 +1968,7 @@ type Out struct {
 	Uniques   map[string]*Unique `json:"uniques"`
 	Affixes   map[string]*Affix  `json:"affixes"`
 	Expertise []*Expertise       `json:"expertise,omitempty"` // Weapon Expertise (Barbarian)
+	Mechanic  *Mechanic          `json:"mechanic,omitempty"`  // cơ chế riêng của class (Specialization, Oath, Spirit Hall…)
 	Bases     map[string]*Base   `json:"bases"`
 	Gems      map[string]*Gem    `json:"gems"`
 	Runes     map[string]*Rune   `json:"runes"`
@@ -2085,8 +2174,14 @@ var reSetCond = regexp.MustCompile(`X2_Talisman_Set_([A-Za-z]+_\d+)_Equipped`)
 
 // tên 6 nhánh của cây skill theo thứ tự level
 var skillRoots = map[string][]string{
-	"rogue":     {"Basic", "Core", "Agility", "Subterfuge", "Imbuements", "Ultimate"},
-	"barbarian": {"Basic", "Core", "Defensive", "Brawling", "Weapon Mastery", "Ultimate"},
+	"rogue":       {"Basic", "Core", "Agility", "Subterfuge", "Imbuements", "Ultimate"},
+	"barbarian":   {"Basic", "Core", "Defensive", "Brawling", "Weapon Mastery", "Ultimate"},
+	"sorcerer":    {"Basic", "Core", "Defensive", "Conjuration", "Mastery", "Ultimate"},
+	"druid":       {"Basic", "Core", "Defensive", "Companion", "Wrath", "Ultimate"},
+	"necromancer": {"Basic", "Core", "Corpse", "Macabre", "Curse", "Ultimate"},
+	"spiritborn":  {"Basic", "Core", "Focus", "Defensive", "Potency", "Ultimate"},
+	"paladin":     {"Basic", "Core", "Aura", "Valor", "Justice", "Ultimate"},
+	"warlock":     {"Basic", "Core", "Defensive", "Archfiend", "Sigil", "Ultimate"},
 }
 
 // Expertise: Weapon Expertise của 1 loại vũ khí ở rank tối đa
@@ -2112,6 +2207,159 @@ func (b *Builder) buildExpertise(out *Out) {
 			continue
 		}
 		out.Expertise = append(out.Expertise, &Expertise{ID: id, Name: stl["name"], ItemType: x[0], Desc: b.st.render(stl["desc"], env), Icon: iconPtr(env.p["hIconNormal"])})
+	}
+}
+
+// Mechanic: khối cơ chế riêng của class dưới Talisman (như maxroll: RogueBar, DruidBar…)
+type Mechanic struct {
+	Kind   string       `json:"kind"`
+	Title  string       `json:"title"`
+	Groups []*MechGroup `json:"groups"`
+}
+
+// MechGroup: 1 hàng / 1 lựa chọn cha (Spirit của Druid, minion của Necromancer, Shard của Warlock…)
+type MechGroup struct {
+	ID    string       `json:"id,omitempty"`
+	Name  string       `json:"name,omitempty"`
+	Desc  string       `json:"desc,omitempty"`
+	Icon  *uint32      `json:"icon,omitempty"`
+	Items []*MechPower `json:"items,omitempty"`
+	Types []*MechGroup `json:"types,omitempty"` // chỉ Necromancer: loại minion
+}
+
+type MechPower struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Desc  string  `json:"desc"`
+	Icon  *uint32 `json:"icon,omitempty"`
+	Skill string  `json:"skill,omitempty"` // skill gốc (Enchantment)
+}
+
+func (b *Builder) mechPower(id, name string) *MechPower {
+	base := b.powerEnv(id)
+	stl := b.L.STL("Power_" + id)
+	if base.p == nil || stl["desc"] == "" {
+		die("thiếu power " + id)
+	}
+	env := base.withMods()
+	env.skillRank = 1
+	if name == "" {
+		name = stl["name"]
+	}
+	return &MechPower{ID: id, Name: name, Desc: b.st.render(stl["desc"], env), Icon: iconPtr(env.p["hIconNormal"])}
+}
+
+func u32(v uint32) *uint32 { return &v }
+
+// Tên + mô tả loại minion (Book of the Dead) nằm trong text UI, không có trong Power
+var necroMinions = []struct {
+	id, name string
+	icon     uint32
+	types    [][3]string // tiền tố power, tên, mô tả
+	icons    []uint32
+}{
+	{"Necromancer_SkeletonWarrior", "Skeletal Warriors", 547330735, [][3]string{
+		{"Skirmisher", "Skirmishers", "Skirmishers slice up enemies, dealing high damage to a single target.\n\n{c_important}Skeleton Warrior{/c} is also a {c_important}Bone{/c} Skill."},
+		{"Defender", "Defenders", "Defenders are durable protectors, dealing less damage but retaining strong survivability.\n\n{c_important}Skeleton Warrior{/c} is also a {c_important}Blood{/c} Skill."},
+		{"Reaper", "Reapers", "Reapers wield a powerful cleaving scythe and have a wind-up attack that deals heavy damage every {c_number}10{/c} seconds.\n\n{c_important}Skeleton Warrior{/c} is also a {c_important}Darkness{/c} Skill."},
+	}, []uint32{2701541273, 2740676666, 2779812059}},
+	{"Necromancer_SkeletonMage", "Skeletal Mages", 886052643, [][3]string{
+		{"Shadow", "Shadow", "Shadow Mages wield power from the beyond, firing bursting shadow bolts.\n\n{c_important}Skeleton Mage{/c} is also a {c_important}Darkness{/c} Skill."},
+		{"Cold", "Cold", "Cold Mages attacks will chill enemies, eventually freezing them in their tracks.\n\n{c_important}Skeleton Mage{/c} is also a {c_important}Darkness{/c} Skill."},
+		{"Sacrifice", "Bone", "Bone Mages use their own bodies as piercing projectiles, dealing heavy damage at the cost of their own Life.\n\n{c_important}Skeleton Mage{/c} is also a {c_important}Bone{/c} Skill."},
+	}, []uint32{3170958797, 3210094190, 3249229583}},
+	{"Necromancer_Golem", "Golems", 0, [][3]string{
+		{"Bone", "Bone", "Bone Golem taunts enemies, forcing them to attack it and retaliating with deadly Thorns.\n\n{c_important}Golem{/c} is also a {c_important}Bone{/c} Skill."},
+		{"Blood", "Blood", "Blood Golem drains Life from nearby enemies, healing and bolstering itself.\n\n{c_important}Golem{/c} is also a {c_important}Blood{/c} Skill."},
+		{"Iron", "Iron", "Iron Golem wields immense weight and power, Stunning and controlling enemies.\n\n{c_important}Golem{/c} is also a {c_important}Darkness{/c} Skill."},
+	}, []uint32{3807981415, 3847116808, 3886252201}},
+}
+
+func (b *Builder) buildMechanic(out *Out) {
+	add := func(m *Mechanic, g *MechGroup, ids ...string) {
+		for _, id := range ids {
+			g.Items = append(g.Items, b.mechPower(id, ""))
+		}
+		m.Groups = append(m.Groups, g)
+	}
+	switch b.cls.id {
+	case "rogue":
+		m := &Mechanic{Kind: "specialization", Title: "Specialization"}
+		add(m, &MechGroup{}, "Rogue_Talent_Mechanic_T1_N3", "Rogue_Talent_Mechanic_T1_N2", "Rogue_Talent_Mechanic_T1_N1")
+		out.Mechanic = m
+	case "sorcerer":
+		m, g := &Mechanic{Kind: "enchantments", Title: "Enchantments"}, &MechGroup{}
+		for id, sk := range out.Skills {
+			if sk.IsPassive {
+				continue
+			}
+			for _, e := range []string{strings.Replace(id, "Sorcerer_", "Sorcerer_Enchantment_", 1), id + "_Enchantment"} {
+				for _, f := range b.L.TreeList("base/meta/Power", "", ".pow.json") { // hoa / thường lẫn lộn (FireBolt → Firebolt)
+					if strings.EqualFold(f, e) && b.L.STL("Power_" + f)["desc"] != "" && f != id {
+						p := b.mechPower(f, sk.Name+" Enchantment")
+						p.Icon, p.Skill = sk.Icon, id
+						g.Items = append(g.Items, p)
+					}
+				}
+			}
+		}
+		sort.Slice(g.Items, func(i, j int) bool { return g.Items[i].ID < g.Items[j].ID })
+		m.Groups = append(m.Groups, g)
+		out.Mechanic = m
+	case "druid":
+		m := &Mechanic{Kind: "boons", Title: "Spirit Boons"}
+		for _, a := range []string{"Deer", "Eagle", "Wolf", "Snake"} {
+			p := "Druid_Passive_" + a + "_0"
+			add(m, &MechGroup{ID: a, Name: a}, p+"1", p+"2", p+"3", p+"4")
+		}
+		out.Mechanic = m
+	case "necromancer":
+		m := &Mechanic{Kind: "minions", Title: "Book of the Dead"}
+		for _, x := range necroMinions {
+			g := &MechGroup{ID: x.id, Name: x.name}
+			if x.icon != 0 {
+				g.Icon = u32(x.icon)
+			} else if sk := out.Skills[x.id]; sk != nil {
+				g.Icon = sk.Icon
+			}
+			for i, t := range x.types {
+				p := x.id + "_" + t[0] + "_Passive_"
+				g.Types = append(g.Types, &MechGroup{ID: t[0], Name: t[1], Desc: b.st.render(t[2], b.powerEnv(x.id)), Icon: u32(x.icons[i]), Items: []*MechPower{
+					b.mechPower(p+"UpgradeA", "Upgrade A"), b.mechPower(p+"UpgradeB", "Upgrade B"), b.mechPower(p+"Sacrifice", "Sacrifice")}})
+			}
+			m.Groups = append(m.Groups, g)
+		}
+		out.Mechanic = m
+	case "spiritborn":
+		m := &Mechanic{Kind: "spirits", Title: "Spirit Hall"}
+		for _, x := range []struct {
+			id, name, suf string
+			icon          uint32
+		}{{"jaguar", "Jaguar", "", 2032617212}, {"eagle", "Eagle", "_alternate", 576266656}, {"gorilla", "Gorilla", "", 3632943212}, {"centipede", "Centipede", "", 4251441363}} {
+			g := &MechGroup{ID: x.name, Name: x.name, Icon: u32(x.icon)}
+			for _, k := range []string{"_sun_passive", "_moon_passive"} {
+				p := b.mechPower("spiritborn_"+x.id+k+x.suf, x.name)
+				p.Icon = g.Icon
+				g.Items = append(g.Items, p)
+			}
+			m.Groups = append(m.Groups, g)
+		}
+		out.Mechanic = m
+	case "paladin":
+		m, g := &Mechanic{Kind: "oath", Title: "Oath"}, &MechGroup{}
+		for _, x := range [][2]string{{"Zealot", "Zealot"}, {"Juggernaut", "Juggernaut"}, {"Judgement", "Judicator"}, {"Angel", "Disciple"}} {
+			g.Items = append(g.Items, b.mechPower("Paladin_Oath_"+x[0], x[1]))
+		}
+		m.Groups = append(m.Groups, g)
+		out.Mechanic = m
+	case "warlock":
+		m := &Mechanic{Kind: "shards", Title: "Soul Shards"}
+		for _, x := range []string{"Legion", "Vanguard", "Mastermind", "Ritualist"} {
+			id := "Warlock_ClassMechanic_" + x
+			p := b.mechPower(id, "")
+			add(m, &MechGroup{ID: id, Name: p.Name, Desc: p.Desc, Icon: p.Icon}, id+"_A", id+"_B", id+"_C")
+		}
+		out.Mechanic = m
 	}
 }
 
@@ -2325,6 +2573,9 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	s := &Skill{ID: power, Name: stl["name"], IsPassive: isPassive || num(p["bIsPassive"]) == 1, MaxRank: maxRank, Icon: iconPtr(p["hIconNormal"]), Tags: []string{}, Mods: []Mod{}}
 	s.Desc = b.st.render(stl["desc"], env)
 	s.Rk = b.rankVals(stl["desc"], env)
+	if snoName(obj(p["tPrimaryTag"])["gbidSkillTag"]) != "" {
+		s.IsPassive = isPassive // Ultimate của Spiritborn: datamine ghi bIsPassive = 1 nhưng là skill thường (nằm trên cây)
+	}
 	if pt := snoName(obj(p["tPrimaryTag"])["gbidSkillTag"]); pt != "" {
 		s.Category = b.tagDisplay(pt)
 		if s.Category == "" {
@@ -3265,11 +3516,16 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 // Base legendary: mỗi loại item 1 base cố định → tên + hình cho ô trang bị.
 var basePrefixes = []string{"Helm", "Chest", "Gloves", "Pants", "Boots", "Amulet", "Ring",
 	"1HDagger", "1HSword", "1HAxe", "1HMace", "1HWand", "1HScythe", "1HFocus", "1HShield",
-	"2HBow", "2HCrossbow", "2HSword", "2HAxe", "2HMace", "2HPolearm", "2HScythe"}
+	"2HBow", "2HCrossbow", "2HSword", "2HAxe", "2HMace", "2HPolearm", "2HScythe",
+	"2HStaff", "X2_1HFlail", "X2_1HTotem", "X2_2HGlaive", "X2_2HQuarterstaff"}
 
 func (b *Builder) buildBases(out *Out) {
 	for _, pre := range basePrefixes {
-		for _, id := range b.L.TreeList("base/meta/Item", pre+"_Legendary_Generic_", ".itm.json") {
+		ids := b.L.TreeList("base/meta/Item", pre+"_Legendary_Generic_", ".itm.json")
+		if pre == "2HStaff" { // Staff không có bản Generic, tên file theo class
+			ids = b.L.TreeList("base/meta/Item", pre+"_Legendary_"+b.cls.name+"_", ".itm.json")
+		}
+		for _, id := range ids {
 			if strings.Contains(id, "Crafted") {
 				continue
 			}
@@ -3815,6 +4071,7 @@ func main() {
 	uUn := count("uniques", func() { b.buildUniques(out) })
 	uAf := count("affixes", func() { b.buildAffixes(out) })
 	b.buildExpertise(out)
+	b.buildMechanic(out)
 	b.buildBases(out)
 	b.buildGems(out)
 	b.buildRunes(out)

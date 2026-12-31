@@ -127,7 +127,7 @@
   // Dex 121 → 151 (Q25) · 182 (Greater) · 242 (Greater + upgrade); Bow ×2: Dex 180 → 540 (Greater).
   const MAX_QUALITY = 25;
   const GREATER_BONUS = 0.25, UPGRADE_BONUS = 0.5;
-  const TWO_HAND = /^(Bow|Crossbow|Staff|Polearm|Two-Handed|2H)|2H$/; // data: Bow, Polearm, Sword2H, Axe2H, Mace2H
+  const TWO_HAND = /^(Bow|Crossbow|Staff|Polearm|Glaive|Quarterstaff|Two-Handed|2H)|2H$/; // data: Bow, Polearm, Staff, Sword2H, Axe2H, Mace2H, Scythe2H…
 
   // định nghĩa 1 dòng: affix trong data, hoặc dòng cố định của unique
   function lineDef(id, g, data) {
@@ -162,6 +162,7 @@
     }));
     return g;
   }
+  const twoHanded = (slot, g, data) => TWO_HAND.test(itemType(slot, g, data));
   const slotMult = (slot, g, data) => (TWO_HAND.test(itemType(slot, g, data)) ? 2 : 1);
   // Quality của item: g.quality (0–25) + "+X Item Quality" từ transfiguration (maxroll: Item_Refinement_Bonus)
   function itemQuality(g, data) {
@@ -785,7 +786,7 @@
         const u = g.kind === 'unique' && data.uniques[g.unique];
         if (u) powers.push({ name: u.name, desc: rawVals(u.desc), k: 1, unique: true });
       });
-      const worn = weaponsOn(v, data), cache = new Map();
+      const worn = weaponsOn(v, data), cache = new Map(), mechs = P.mechanic ? P.mechanic.powers(v, data) : [];
       const learned = (id) => {
         if (cache.has(id)) return cache.get(id);
         const s = data.skills[id], rk = rankFor(s, v, data, st.rankBonus), rank = Math.max(1, rk.total), mods = new Map();
@@ -796,13 +797,15 @@
         return o;
       };
       const env = {
-        v, data, bar, powers, worn, raw: st.raw, weapons: [], arsenal: null, ctx: {}, sk: null, id: null, berserk: false, crit: 0,
+        v, data, bar, powers, worn, raw: st.raw, mechs, weapons: [], arsenal: null, ctx: {}, sk: null, id: null, berserk: false, crit: 0,
         expertise: [...new Set(worn.map((w) => w.type))],
         wears: (n) => powers.some((p) => p.name === n || (p.unique && p.name === n + ' (Crucible)')),
         aspect: (n) => powers.find((p) => !p.unique && p.name === n) || null,
         unique: (n) => powers.find((p) => p.unique && p.name === n) || null,
         setCount: (n, need) => !!setSt && Object.entries(data.charmSets || {}).some(([sid, cs]) => cs.name === n && cs.bonuses.some((b) => b.n === need && (setSt.count[sid] || 0) >= setSt.need(b))),
         onBar: (id) => bar.includes(id),
+        mech: (n) => mechs.some((p) => p.id === n || p.name === n), // cơ chế class đang chọn (js/mechanic.js)
+        minionType: (id) => P.mechanic.type(v, data, id),
         mods: (id) => learned(id).mods, modKeys: (id) => [...learned(id).mods.keys()], modName: (id, k) => learned(id).mods.get(k).name,
         mod: (id, k) => { const l = learned(id), m = l.mods.get(k); return m ? plainBr(rankText(m.desc, m.rk, l.rank)) : ''; },
         text: (id) => learned(id).text,
@@ -1164,7 +1167,7 @@
     });
     const hitBase = base1(o) * p.hit, hitFinal = hitBase * ph.total;
     const directSum = hitFinal + dots.filter((x) => x.burst).reduce((a, x) => a + x.final, 0);
-    if (directSum) cdef.fromHit(e).forEach((x) => dots.push({ ...x, raw: x.pct, type: 'Physical', derived: directSum, pools: ph, final: directSum * x.pct / 100 }));
+    if (directSum && cdef.fromHit) cdef.fromHit(e).forEach((x) => dots.push({ ...x, raw: x.pct, type: x.type || 'Physical', derived: directSum, pools: ph, final: directSum * x.pct / 100 }));
     const dotFinal = dots.reduce((a, x) => a + x.final, 0), dotPct = dots.filter((x) => !x.derived).reduce((a, x) => a + x.pct, 0);
     return { asK: 1, hitPctBase: p.hit, hitPct: p.hit, imbue: null, id, name: r.sk.s.name, rank: r.inp.skill_rank, weapon: o.weapon_avg_damage, main: o.main_stat_multiplier, base1: base1(o), dotPct, dots, dotSec: null,
       hitBase, dotBase: base1(o) * dotPct, poolsHit: ph, poolsDot: null, hitFinal, dotFinal, total: hitFinal + dotFinal };
@@ -1216,7 +1219,7 @@
         });
       }));
       const bt = itemType(slot, g, data);
-      const arPct = ARMOR_SLOT[slot] || (/Chest/.test(bt) ? 0.28 : 0);
+      const arPct = bst.damage ? 0 : ARMOR_SLOT[slot] || (/Chest/.test(bt) ? 0.28 : 0); // Focus / Totem ở ô Offhand là vũ khí, không có Armor
       if (arPct) add({ key: `${slot}:armor`, src: 'Gear', label: sn, text: 'Armor của món', bucket: 'total_armor', value: Math.round(10018 * (1 + itemQuality(g, data) / 100) * arPct) });
       // aspect / unique power
       aspectIds(slot, g, data).forEach(([field, id]) => {
@@ -1391,8 +1394,12 @@
   // Vũ khí skill dùng (FORMULA §4 bước 1). Class có nhiều bộ vũ khí (arsenals): over.arsenal → bộ user chọn → bộ cho nhiều sát thương nhất
   function pickArsenal(v, data, sk, ctx, over) {
     const cdef = clsDef(), ws = weaponsOn(v, data);
-    if (!cdef.arsenals) return { env: null, arsenal: null, weapons: cdef.pickWeapons ? cdef.pickWeapons(sk, ws) : ws };
     const env = Object.assign(Object.create(classEnv(v, data)), { ctx, sk, id: sk && sk.id });
+    if (!cdef.arsenals) {
+      env.weapons = cdef.pickWeapons ? cdef.pickWeapons(sk, ws) : ws;
+      if (cdef.state) cdef.state(env); // trạng thái riêng theo skill / điều kiện đang chọn
+      return { env, arsenal: null, weapons: env.weapons };
+    }
     env.berserk = !(ctx.off || {}).berserking && (!!(ctx.on || {}).berserking || env.berserkFrom.length > 0);
     if (over && over.arsenal) env.arsenal = over.arsenal;
     else {
@@ -1473,6 +1480,8 @@
       });
     });
     if (cdef.sources) cdef.sources(env).forEach(add);
+    // cơ chế class đang chọn (Specialization, Enchantment, Spirit Boon…)
+    env.mechs.forEach((m) => classifyPower(m.desc, 'passive_mult_list', 1, 'mech:' + m.id).forEach((c, j) => add({ key: `mech:${m.id}:${j}`, src: data.mechanic.title, label: m.name, text: plainBr(m.desc), ...c })));
 
     // Ferocity: +5% Attack Speed mỗi stack (nhóm 1), luôn tính max stack. Build có nguồn cho Ferocity → tự bật; chưa có → vẫn hiện dòng để tick tay
     const free = freeSides(data, setSt);
@@ -1494,7 +1503,7 @@
     });
 
     // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
-    const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || (cdef.dtype && sk && cdef.dtype(sk.id, env.mods(sk.id))) || 'Physical') : ctx.dtype;
+    const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || (cdef.dtype && sk && cdef.dtype(sk.id, env.mods(sk.id), env)) || 'Physical') : ctx.dtype;
     const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
     let barTags = null; // tag của mọi skill trên bar
     const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
@@ -1605,6 +1614,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, cooldownBase, resourceCost, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

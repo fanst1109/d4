@@ -71,3 +71,18 @@
 - **Ferocity:** mỗi stack **+5% Attack Speed, nhóm 1**, tối đa 4 stack (+20%); aspect "Maximum Ferocity stacks are increased by 6" → 10 stack (+50%). Tự bật khi build có nguồn cho Ferocity, luôn tính max stack.
 - **Cast Speed (nhóm 2):** nhánh Cast Speed của Flurry / Barrage +20%, Invigorating Strike tối đa +20%, Rain of Arrows / Breakneck Quiver +50% (chỉ cho chính skill đó); Way of the Blurring Blade 5 món +40%; glyph sau khi dùng Shade Skill +20%.
 - **Legacy of the Sightless 3 món:** mọi nhánh phụ của Concealment miễn phí → có Ferocity khi Concealment trên bar. Spellbound Steel 5 món: nhánh phụ Shadow Imbuement cũng cho Ferocity.
+
+## R6. Specialization
+
+Chọn 1 trong 3 ở ô Specialization dưới Talisman (chưa chọn thì không tính). Số lấy từ mô tả trong game và hàm tính của maxroll.
+
+```text
+- Combo Points: Core Skill tiêu đủ 3 điểm → nhân riêng (passive_mult_list), chỉ cho skill đó:
+    Penetrating Shot, Twisting Blades, Dance of Knives  90%[x]
+    Flurry, Smoke Grenade (nhánh Shade Grenade)         75%[x]
+    Barrage                                             60%[x]
+    Rapid Fire                                          40%[x]
+- Preparation: 15% Damage Reduction.
+- Inner Sight (tính lúc đang bật): +25% Critical Strike Chance và 25%[x] Critical Strike Damage (nhân riêng, chỉ đòn Crit).
+  Phần giảm 100% Energy Cost trong 4 giây không trừ vào Energy Cost hiển thị.
+```

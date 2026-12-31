@@ -230,6 +230,9 @@
     let last = base0, prevStep = null;
     const commit = () => {
       if (g) v.gear[slot] = P.clone(g); else delete v.gear[slot];
+      // vũ khí 2 tay chiếm cả ô Offhand (class có Mainhand + Offhand)
+      if (g && slot === 'Weapon1' && P.calc.twoHanded(slot, g, D())) delete v.gear.Offhand;
+      if (g && slot === 'Offhand' && v.gear.Weapon1 && P.calc.twoHanded('Weapon1', v.gear.Weapon1, D())) delete v.gear.Weapon1;
       dirty = true;
       const now = dmgNow();
       prevStep = last;
@@ -703,7 +706,7 @@
   function sideSummary() {
     return h('div.eq-side',
       h('div.eq-side-sec', h('div.eyebrow', { style: { textAlign: 'left' } }, 'Talisman'), P.talisman.panel()),
-      expertiseBlock());
+      expertiseBlock(), P.mechanic.block());
   }
   // Weapon Expertise (Barbarian) như maxroll .barbarian_BarbarianBar: loại vũ khí đang mang + ô Technique. Luôn rank 10
   function expertiseBlock() {

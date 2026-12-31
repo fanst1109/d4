@@ -11,6 +11,7 @@
  *   paragon:{ boards: [ { id, x, y, rot, glyph, glyphLvl, alloc: [cellIndex] } ] },
  *   extras: [ { id, label, bucket, value } ] // nhập tay vào 1 rổ của FORMULA.md (bảng Stats)
  *   technique: loại vũ khí (vd 'Axe')      // Barbarian: Weapon Expertise gắn ở ô Technique
+ *   mechanic: { sel: [id…], type: {} }      // cơ chế riêng của class (js/mechanic.js)
  *   calc:   { skill, vuln, dot, close, …, off:{}, on:{} } // điều kiện tính damage
  * }
  * GearItem = {
