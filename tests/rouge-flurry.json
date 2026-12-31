@@ -1,0 +1,989 @@
+{
+  "d4planner": 1,
+  "build": {
+    "v": 1,
+    "name": "Build mới",
+    "cls": "rogue",
+    "dataVersion": "3.3.0.74415",
+    "active": 0,
+    "variants": [
+      {
+        "name": "Variant 1",
+        "level": 70,
+        "gear": {
+          "Amulet": {
+            "kind": "legendary",
+            "base": "Amulet_Legendary_Generic_001",
+            "aspect": "legendary_generic_014",
+            "aspect2": "Legendary_Generic_111",
+            "unique": null,
+            "affixes": [
+              {
+                "id": "X2_Damage_to_Vulnerable_Greater",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "X2_Damage_DoT_Greater",
+                "greater": false
+              },
+              {
+                "id": "X2_SkillRankBonus_AllSkills",
+                "greater": false
+              },
+              {
+                "id": "X2_DamageType_Poison_Greater"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Damage_Generic_to_DoT_Tier3"
+              }
+            ],
+            "transfig": [
+              {
+                "id": "X2_Transfiguration_SkillRankBonus_AllSkills"
+              }
+            ],
+            "gems": [
+              "Gem_Emerald_09"
+            ],
+            "quality": 25,
+            "horadric": "HellfireTorch_Rogue_05_IQM"
+          },
+          "Helm": {
+            "kind": "unique",
+            "base": null,
+            "aspect": null,
+            "aspect2": null,
+            "unique": "S05_BSK_Helm_Unique_Generic_001",
+            "affixes": [
+              {
+                "id": "S04_Resource_Cost_Reduction_AllClasses_Lesser"
+              },
+              {
+                "id": "S04_Life"
+              },
+              {
+                "id": "S04_CoreStat_Dexterity",
+                "greater": true
+              },
+              {
+                "id": "S04_SkillRankBonus_Rogue_Special_PoisonImbue",
+                "greater": true,
+                "upgrade": true
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Generic_LifeMax_Tier3"
+              }
+            ],
+            "transfig": [
+              {
+                "id": "X2_Transfiguration_DamageTypePercent_All"
+              }
+            ],
+            "gems": [
+              "Gem_Emerald_09",
+              "Gem_Emerald_09"
+            ],
+            "quality": 25,
+            "custom": true
+          },
+          "Weapon1": {
+            "kind": "unique",
+            "base": null,
+            "aspect": null,
+            "aspect2": null,
+            "unique": "1HDagger_Unique_Rogue_003_x2",
+            "affixes": [
+              {
+                "id": "X2_VeryFast_Weapon_Damage_1HDagger"
+              },
+              {
+                "id": "X2_CoreStat_Dexterity_Greater",
+                "greater": true
+              },
+              {
+                "id": "S04_SkillRankBonus_Rogue_Category_Imbuements"
+              },
+              {
+                "id": "S04_Damage_DoT",
+                "greater": true,
+                "upgrade": true
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Damage_Generic_to_DoT_Tier3"
+              }
+            ],
+            "transfig": [],
+            "gems": [
+              "Gem_Emerald_09"
+            ],
+            "quality": 25,
+            "custom": true
+          },
+          "Ring1": {
+            "kind": "legendary",
+            "base": "Ring_Legendary_Generic_001",
+            "aspect": "legendary_rogue_003",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "S04_AttackSpeed",
+                "text": "+10% Attack Speed",
+                "stat": "attack_speed",
+                "value": 10,
+                "greater": false
+              },
+              {
+                "id": "S04_Damage_to_Vulnerable",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "S04_Damage_DoT"
+              },
+              {
+                "id": "S04_CoreStat_Dexterity"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Generic_CDR_Tier3",
+                "text": "+40% Fire Damage",
+                "stat": "dmg_add",
+                "value": 40,
+                "greater": false
+              }
+            ],
+            "transfig": [
+              {
+                "id": "X2_Transfiguration_SkillRankBonus_AllSkills"
+              }
+            ],
+            "gems": [
+              "Gem_Topaz_09"
+            ],
+            "quality": 25,
+            "horadric": "HellfireTorch_Rogue_04_IQM"
+          },
+          "Chest": {
+            "kind": "legendary",
+            "base": "Chest_Legendary_Generic_050",
+            "aspect": "legendary_rogue_104",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "S04_Life"
+              },
+              {
+                "id": "S04_CoreStat_Dexterity",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "X2_Armor_Greater"
+              },
+              {
+                "id": "S04_Resource_Max_AllClasses",
+                "greater": true
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Generic_LifeMax_Tier3"
+              }
+            ],
+            "transfig": [],
+            "gems": [
+              "Rune_Condition_OnCastUltimateSkill",
+              "Rune_Effect_Spiritborn_Vortex"
+            ],
+            "quality": 25,
+            "horadric": "Talisman_SealAffix_Set_Rogue_05_MaximimLife"
+          },
+          "Pants": {
+            "kind": "legendary",
+            "base": "Pants_Legendary_Generic_050",
+            "aspect": "legendary_generic_036",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "S04_Life"
+              },
+              {
+                "id": "S04_CoreStat_Dexterity",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "X2_Armor_Greater"
+              },
+              {
+                "id": "S04_Resistance_Single_Fire"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Generic_LifeMax_Tier3"
+              }
+            ],
+            "transfig": [
+              {
+                "id": "X2_Transfiguration_CoreStat_Dexterity"
+              }
+            ],
+            "gems": [
+              "Rune_Condition_CastRepeatSkill",
+              "Rune_Effect_BonusToAllSkills"
+            ],
+            "quality": 25,
+            "horadric": "Talisman_SealAffix_Set_Rogue_05_MaximimLife"
+          },
+          "Ranged": {
+            "kind": "legendary",
+            "base": "2HBow_Legendary_Generic_001",
+            "aspect": "legendary_generic_134_x2",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "X2_Life_Greater"
+              },
+              {
+                "id": "X2_CoreStat_Dexterity_Greater",
+                "greater": true
+              },
+              {
+                "id": "X2_DamageType_Poison"
+              },
+              {
+                "id": "S04_Damage_DoT",
+                "greater": true,
+                "upgrade": true
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Damage_Generic_to_DoT_Tier3"
+              }
+            ],
+            "transfig": [
+              {
+                "id": "X2_Transfiguration_AttackSpeed"
+              }
+            ],
+            "gems": [
+              "Gem_Emerald_09",
+              "Gem_Emerald_09"
+            ],
+            "quality": 25,
+            "horadric": "Talisman_SealAffix_Set_Rogue_04_PoisonDamage"
+          },
+          "Weapon2": {
+            "kind": "legendary",
+            "base": "1HDagger_Legendary_Generic_001",
+            "aspect": "legendary_druid_049_x2",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "S04_Damage_DoT",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "X2_VeryFast_Weapon_Damage_1HDagger",
+                "greater": false
+              },
+              {
+                "id": "X2_CoreStat_Dexterity_Greater",
+                "greater": true
+              },
+              {
+                "id": "X2_Life_Greater"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Damage_Generic_to_DoT_Tier3"
+              }
+            ],
+            "transfig": [],
+            "gems": [
+              "Gem_Emerald_09"
+            ],
+            "quality": 25,
+            "horadric": "Talisman_SealAffix_Set_Rogue_04_PoisonDamage"
+          },
+          "Ring2": {
+            "kind": "legendary",
+            "base": "Ring_Legendary_Generic_001",
+            "aspect": "legendary_rogue_150_x2",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "S04_AttackSpeed"
+              },
+              {
+                "id": "S04_CoreStat_Dexterity"
+              },
+              {
+                "id": "S04_Damage_to_Vulnerable",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "S04_Damage_DoT"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Generic_LuckyHit_Resource_Tier3"
+              }
+            ],
+            "transfig": [
+              {
+                "id": "X2_Transfiguration_SkillRankBonus_Rogue_Category_Imbuements"
+              }
+            ],
+            "gems": [
+              "Gem_Skull_09"
+            ],
+            "quality": 25,
+            "horadric": "HellfireTorch_Rogue_05_IQM"
+          },
+          "Boots": {
+            "kind": "legendary",
+            "base": "Boots_Legendary_Generic_050",
+            "aspect": "legendary_rogue_135",
+            "aspect2": null,
+            "unique": null,
+            "affixes": [
+              {
+                "id": "S04_Life"
+              },
+              {
+                "id": "S04_CoreStat_Dexterity",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "S04_Movement_Speed"
+              },
+              {
+                "id": "S04_Armor"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_MovementSpeed_Generic_Tier3"
+              }
+            ],
+            "transfig": [],
+            "gems": [],
+            "quality": 25,
+            "horadric": "Talisman_SealAffix_Set_Rogue_05_MaximumEnergy"
+          },
+          "Gloves": {
+            "kind": "unique",
+            "base": null,
+            "aspect": null,
+            "aspect2": null,
+            "unique": "Gloves_Unique_Rogue_001_x2",
+            "affixes": [
+              {
+                "id": "X2_Damage_to_Vulnerable_Greater",
+                "greater": true,
+                "upgrade": true
+              },
+              {
+                "id": "X2_CoreStat_Dexterity_Greater"
+              },
+              {
+                "id": "X2_Damage_DoT_Greater"
+              },
+              {
+                "id": "X2_DamageType_Poison_Greater"
+              }
+            ],
+            "tempers": [
+              {
+                "id": "Tempered_Damage_Generic_to_DoT_Tier3"
+              }
+            ],
+            "transfig": [],
+            "gems": [],
+            "quality": 25,
+            "custom": true
+          }
+        },
+        "skills": {
+          "bar": [
+            "Rogue_Flurry",
+            "Rogue_PoisonImbue",
+            "Rogue_ShadowClone",
+            "Rogue_Stealth",
+            "Rogue_DarkShroud",
+            "Rogue_ShadowStep"
+          ],
+          "tree": {
+            "0": 15,
+            "13": 1,
+            "15": 1,
+            "17": 1,
+            "19": 15,
+            "21": 9,
+            "30": 1,
+            "36": 1,
+            "43": 15,
+            "46": 1,
+            "62": 1,
+            "63": 1,
+            "65": 10,
+            "67": 1,
+            "109": 1,
+            "116": 1,
+            "174": 1,
+            "175": 1,
+            "192": 1,
+            "193": 1,
+            "228": 1,
+            "229": 1,
+            "259": 1,
+            "262": 1
+          },
+          "talents": {},
+          "max": 0
+        },
+        "paragon": {
+          "boards": [
+            {
+              "id": "Paragon_Rogue_00",
+              "x": 0,
+              "y": 0,
+              "rot": 0,
+              "glyph": "Rare_052_Dexterity_Main",
+              "glyphLvl": 100,
+              "alloc": [
+                283,
+                284,
+                285,
+                264,
+                243,
+                222,
+                201,
+                180,
+                159,
+                138,
+                137,
+                117,
+                96,
+                95,
+                116,
+                74,
+                75,
+                136,
+                135,
+                114,
+                93,
+                72,
+                71,
+                51,
+                30,
+                31,
+                10,
+                156,
+                177,
+                198,
+                219,
+                240,
+                239,
+                218,
+                238,
+                260,
+                281,
+                242,
+                113,
+                92
+              ],
+              "parent": null,
+              "dir": null
+            },
+            {
+              "id": "Paragon_Rogue_01",
+              "x": 0,
+              "y": -21,
+              "rot": 1,
+              "glyph": "Rare_064_Intelligence_Side",
+              "glyphLvl": 100,
+              "alloc": [
+                230,
+                229,
+                121,
+                122,
+                123,
+                124,
+                208,
+                187,
+                166,
+                145,
+                120,
+                119,
+                118,
+                117,
+                138,
+                159,
+                180,
+                201,
+                200,
+                221,
+                242,
+                263,
+                284,
+                306,
+                327,
+                328,
+                307,
+                179,
+                199,
+                198,
+                197,
+                218,
+                239,
+                196,
+                195,
+                174,
+                153,
+                173,
+                238,
+                237,
+                258,
+                279,
+                299,
+                320,
+                319,
+                340,
+                339,
+                359,
+                380,
+                379,
+                381,
+                99,
+                78,
+                57,
+                36,
+                35,
+                34,
+                33,
+                32,
+                31,
+                10,
+                152,
+                300,
+                401,
+                360,
+                132,
+                58,
+                305,
+                151
+              ],
+              "parent": 0,
+              "dir": "up",
+              "gateIdx": 10
+            },
+            {
+              "id": "Paragon_Rogue_03",
+              "x": 21,
+              "y": -21,
+              "rot": 3,
+              "glyph": "Rare_048_Intelligence_Side",
+              "glyphLvl": 150,
+              "alloc": [
+                10,
+                31,
+                52,
+                73,
+                94,
+                115,
+                136,
+                157,
+                178,
+                56,
+                57,
+                78,
+                99,
+                77,
+                98,
+                199,
+                200,
+                221,
+                222,
+                201,
+                242,
+                241,
+                240,
+                262,
+                263,
+                284,
+                283,
+                285,
+                286,
+                135,
+                134,
+                133,
+                132,
+                131,
+                130,
+                154,
+                175,
+                196,
+                217,
+                216,
+                238,
+                259,
+                279,
+                278,
+                277,
+                298,
+                280,
+                299,
+                300,
+                151,
+                172,
+                171,
+                170,
+                191,
+                190,
+                211,
+                210,
+                304,
+                325,
+                346,
+                367,
+                388,
+                409,
+                430,
+                95,
+                96,
+                97,
+                152,
+                198,
+                287,
+                308,
+                329,
+                350,
+                371,
+                392,
+                393,
+                372,
+                351,
+                202
+              ],
+              "parent": 1,
+              "dir": "right",
+              "gateIdx": 10
+            },
+            {
+              "id": "Paragon_Rogue_07",
+              "x": 21,
+              "y": 0,
+              "rot": 1,
+              "glyph": "Rare_045_Strength_Side",
+              "glyphLvl": 150,
+              "alloc": [
+                210,
+                211,
+                212,
+                213,
+                234,
+                257,
+                278,
+                299,
+                320,
+                321,
+                256,
+                255,
+                236,
+                279,
+                319,
+                318,
+                317,
+                338,
+                359,
+                341,
+                362,
+                383,
+                404,
+                384,
+                361,
+                192,
+                193,
+                172,
+                151,
+                152,
+                153,
+                132,
+                133,
+                134,
+                135,
+                156,
+                157,
+                178,
+                199,
+                220,
+                219,
+                218,
+                239,
+                260,
+                131,
+                130,
+                158,
+                137,
+                138,
+                117,
+                96,
+                116,
+                221,
+                222,
+                223,
+                202,
+                203,
+                182,
+                183,
+                184,
+                204,
+                244,
+                245,
+                266,
+                287,
+                308,
+                307,
+                329,
+                328,
+                322,
+                323,
+                302,
+                296,
+                295,
+                339
+              ],
+              "parent": 2,
+              "dir": "down",
+              "gateIdx": 210
+            },
+            {
+              "id": "Paragon_Rogue_02",
+              "x": 42,
+              "y": -21,
+              "rot": 1,
+              "glyph": "Rare_063_Intelligence_Side",
+              "glyphLvl": 150,
+              "alloc": [
+                430,
+                409,
+                388,
+                367,
+                347,
+                348,
+                327,
+                306,
+                285,
+                264,
+                263,
+                262,
+                261,
+                282,
+                281,
+                260,
+                239,
+                240,
+                259,
+                258,
+                257,
+                256,
+                255,
+                276,
+                297,
+                277,
+                318,
+                243,
+                222,
+                201,
+                180,
+                328,
+                329,
+                330,
+                351,
+                352,
+                373,
+                372,
+                374,
+                353,
+                332,
+                159,
+                138,
+                137,
+                136,
+                135,
+                134,
+                155,
+                176,
+                177,
+                198,
+                133,
+                112,
+                111,
+                110,
+                131,
+                130,
+                109,
+                90,
+                139,
+                118,
+                97,
+                98,
+                77,
+                368
+              ],
+              "parent": 2,
+              "dir": "right",
+              "gateIdx": 430
+            }
+          ]
+        },
+        "talisman": {
+          "seal": {
+            "id": "Talisman_Seal_MythicUnique_03",
+            "affixes": [
+              {
+                "id": "Talisman_SealAffix_Normal_Damage_All"
+              },
+              {
+                "id": "Talisman_SealAffix_Set_Rogue_04_PoisonDamage"
+              },
+              {
+                "id": "Talisman_SealAffix_Set_Rogue_04_ImbuementSkillRanks"
+              }
+            ]
+          },
+          "charms": [
+            {
+              "id": "Talisman_Charm_Set_Rogue_05_05",
+              "affixes": [
+                {
+                  "id": "Talisman_Charm_SkillRankBonus_Rogue_Category_Cutthroat",
+                  "greater": false
+                },
+                {
+                  "id": "Talisman_Charm_Resistance_Single_Cold"
+                }
+              ]
+            },
+            {
+              "id": "Talisman_Charm_Set_Rogue_04_02",
+              "affixes": [
+                {
+                  "id": "Talisman_Charm_SkillRankBonus_Rogue_Category_Imbuements"
+                },
+                {
+                  "id": "Talisman_Charm_Resistance_Single_Physical"
+                }
+              ]
+            },
+            {
+              "id": "Talisman_Charm_Unique_Amulet_Unique_Generic_102",
+              "affixes": [
+                {
+                  "id": "Talisman_Charm_SkillRankBonus_Rogue_Category_Cutthroat"
+                },
+                {
+                  "id": "Talisman_Charm_Resistance_Single_Shadow"
+                }
+              ]
+            },
+            {
+              "id": "Talisman_Charm_Set_Rogue_05_02",
+              "affixes": [
+                {
+                  "id": "Talisman_Charm_SkillRankBonus_Rogue_Category_Cutthroat"
+                },
+                {
+                  "id": "Talisman_Charm_Resistance_Single_Fire"
+                }
+              ]
+            },
+            {
+              "id": "Talisman_Charm_Set_Rogue_04_05",
+              "affixes": [
+                {
+                  "id": "Talisman_Charm_SkillRankBonus_Rogue_Category_Cutthroat",
+                  "greater": false
+                },
+                {
+                  "id": "Talisman_Charm_Resistance_Single_Physical"
+                }
+              ]
+            },
+            {
+              "id": "S15_Charm_Unique_HellfireTorch",
+              "affixes": [],
+              "torch": "HellfireTorch_Rogue_04"
+            }
+          ]
+        },
+        "mercenary": {
+          "id": "MercenaryClass_BountyHunter",
+          "tree": [
+            564,
+            552,
+            562,
+            549
+          ],
+          "support": "MercenaryClass_ShieldBearer",
+          "supportSkills": [
+            "NPC_Mercenary_ShieldBearer_Bastion",
+            "Rogue_Flurry"
+          ]
+        },
+        "extras": [
+          {
+            "id": "793oyhbe",
+            "label": "",
+            "bucket": "misc_mult_list",
+            "value": 0
+          }
+        ],
+        "calc": {
+          "skill": "Rogue_Flurry",
+          "dtype": "Poison",
+          "off": {
+            "rank:tree": true
+          },
+          "on": {
+            "Helm:aspect:0": true,
+            "Weapon1:unique:0": true,
+            "Ring1:aspect:0": true,
+            "tal:set:Talisman_Rogue_05:2:0": true,
+            "pg:4:198:L2": true,
+            "pg:4:198:L3": true,
+            "Ring2:aspect:1": true,
+            "pg:2:216:L0": true,
+            "pg:4:198:L0": true,
+            "mod:Rogue_ShadowImbue:UpgradeB:0": true,
+            "glyph:0:1": true,
+            "pg:2:216:L1": true
+          }
+        }
+      }
+    ]
+  }
+}
