@@ -602,12 +602,15 @@
       const n0 = P.fmtDmg;
       const pc = (a, b) => P.dmgPct(a, b);
       const r = P.dmgDiff(base0, last);
+      // số to: sát thương hiện tại; 2 ô % tách hẳn: so với lúc mở / lần đổi vừa rồi
+      const total = pc(last.total, base0.total), step = prevStep && prevStep.id === last.id ? pc(last.total, prevStep.total) : null;
+      const cell = (lab, x) => h('div.dd-cell' + (x == null ? '.zero' : cls(x)), h('span.dd-lab', lab), h('b.dd-pct' + (x == null ? '.zero' : cls(x)), x == null ? '—' : P.fmtPct(x)));
       return h('div.dmg-delta',
         h('div.dd-row',
-          h('span.dd-name', last.name),
-          h('span.dd-val', `${n0(base0.total)} → ${n0(last.total)}`),
-          h('span.dd-cell', h('span.dd-lab', 'so với lúc mở'), h('b.dd-pct' + cls(pc(last.total, base0.total)), P.fmtPct(pc(last.total, base0.total)))),
-          prevStep && prevStep.id === last.id ? h('span.dd-cell', h('span.dd-lab', 'lần đổi vừa rồi'), h('b.dd-pct' + cls(pc(last.total, prevStep.total)), P.fmtPct(pc(last.total, prevStep.total)))) : h('span')),
+          h('div.dd-main',
+            h('span.dd-name', last.name),
+            h('span.dd-val', h('span.dd-from', n0(base0.total)), ' → ', h('b.dd-to' + cls(total), n0(last.total)))),
+          cell('so với lúc mở', total), cell('lần đổi vừa rồi', step)),
         r.pools.length || r.ranks.length ? h('div.dd-pools', { html: '<span class="dd-lab">Do:</span>' + P.dmgDiffHtml({ ...r, total: null }, 6) }) : null);
     }
 

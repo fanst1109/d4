@@ -1006,8 +1006,14 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-skill .sk-ic { width: 26px; height: 26px; border-radius: 4px; background-size: cover; background-color: #000; }
 
 .dmg-delta .dd-rows { display: grid; gap: 2px; flex: 1 1 100%; }
-.dmg-delta .dd-row { display: grid; grid-template-columns: 220px 150px 1fr 1fr; gap: 10px; align-items: baseline; }
-.dmg-delta .dd-name { color: #fff; }
+.dmg-delta .dd-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+.dmg-delta .dd-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.dmg-delta .dd-row .dd-val { font-size: 20px; line-height: 1.25; color: var(--grey-3); }
+.dmg-delta .dd-row .dd-to { color: #fff; } .dmg-delta .dd-row .dd-to.up { color: #6fdc6f; } .dmg-delta .dd-row .dd-to.down { color: #ff6b6b; }
+.dmg-delta .dd-row .dd-cell { flex: 0 0 132px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 5px 10px; border: 1px solid #2c2c30; border-radius: 8px; background: #1b1b1e; }
+.dmg-delta .dd-row .dd-cell.up { border-color: #2f5c33; background: #16241a; } .dmg-delta .dd-row .dd-cell.down { border-color: #6a2e2e; background: #2a1818; }
+.dmg-delta .dd-row .dd-cell .dd-lab { font-size: 12px; } .dmg-delta .dd-row .dd-pct { font-size: 18px; line-height: 1.2; }
+.dmg-delta .dd-name { color: var(--grey-1); font-size: 13px; }
 
 /* báo % theo rổ: mỗi rổ 1 dòng */
 .dd-part { display: block; line-height: 1.5; }

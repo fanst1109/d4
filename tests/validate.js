@@ -1216,6 +1216,21 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     gly.label === 'Str: 64 Int: 59 Will: 25 Dex: 105' && /\+142\.2% Non-Physical Damage ?15\.4%\[x\] Non-Physical Damage.*Socketed Glyph:.*Additional Bonus:.*\+59 \/ \+25 Intelligence \(purchased in range\).*Legendary Bonus:/.test(gly.tip) && /\+0 \/ \+25 Intelligence/.test(gly.tip0) &&
     gly.sum.some((x) => /Non-Physical Damage/.test(x)) && gly.sum.some((x) => /^\+\d+ Dexterity$/.test(x)) && !gly.names.some((x) => /×2/.test(x)) && gly.dt === 'Cold Cold', JSON.stringify(gly).slice(0, 1500));
 
+  // ---- Aspect of Imitated Imbuement: Shadow Clone (Sentry) bắt chước Imbuement ----
+  const mim = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), saved = JSON.stringify([v.gear, v.skills, v.calc]), t = d.skillTree.nodes;
+    const at = (kind, power, mod) => t.findIndex((n) => n.kind === kind && n.power === power && (!mod || n.mod === mod));
+    v.skills.tree = { [at('skill', 'Rogue_ShadowClone')]: 1, [at('mod', 'Rogue_ShadowClone', 'UpgradeC')]: 1, [at('skill', 'Rogue_PoisonImbue')]: 1 };
+    v.skills.bar = ['Rogue_ShadowClone', 'Rogue_PoisonImbue', null, null, null, null]; v.calc = { skill: 'Rogue_ShadowClone' };
+    const asp = Object.values(d.aspects).find((a) => /Imitated Imbuement/.test(a.name)).id, base = Object.values(d.bases).find((x) => x.itemType === 'Ring').id;
+    const go = (aspect) => { v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base, aspect }); const b = P.calc.skillBreakdown(v); return { ap: b.imbue.applied, dots: b.dots.map((x) => x.label), ratio: b.dots[0] ? b.dots[0].raw / b.hitPct : 0, type: P.calc.run(v).dtype }; };
+    const r = { no: go(null), yes: go(asp) };
+    [v.gear, v.skills, v.calc] = JSON.parse(saved); P.changed('all');
+    return r;
+  });
+  check('Aspect of Imitated Imbuement: Shadow Clone nhận Imbuement (Poison + Overtime 100% Base damage); không có aspect thì không',
+    !mim.no.ap && !mim.no.dots.length && mim.yes.ap && mim.yes.dots[0] === 'Poison Imbuement' && Math.abs(mim.yes.ratio - 1) < 1e-6 && mim.yes.type === 'Poison', JSON.stringify(mim));
+
   // ---- Tải lại trang giữ chỗ đang cuộn ----
   const pScroll = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await pScroll.goto(page.url().split('#')[0], { waitUntil: 'load' });

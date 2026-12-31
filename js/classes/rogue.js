@@ -43,14 +43,16 @@
         const ids = [...new Set([...bar, ...(shadow ? ['Rogue_ShadowImbue'] : []), ...(all ? Object.keys(ELEM) : [])])].filter((x) => data.skills[x]);
         return { ids, bar, all };
       },
-      // Skill phải Imbueable, hoặc Basic khi có "Basic Skills are now Imbueable" (Etna's Lost Dagger).
+      // Skill phải Imbueable, hoặc Basic khi có "Basic Skills are now Imbueable" (Etna's Lost Dagger),
+      // hoặc là Shadow Clone / Shade khi có Aspect of Imitated Imbuement ("Shadow Clones and Shades also mimic the Imbuements").
       // opt: options(); active: cái quyết định damage type của đòn đánh; used: các cái được tính
       info(opt, active, sk, src) {
         const used = opt.all ? opt.ids : active ? [active] : [];
         const basicOk = src.some((x) => /Basic Skills are now Imbueable/i.test(x.text || ''));
-        const imbueable = !!sk && (sk.tags.includes('Imbueable') || (basicOk && sk.s.category === 'Basic'));
+        const mimic = !!sk && !sk.tags.includes('Imbueable') && (sk.id === 'Rogue_ShadowClone' || sk.tags.includes('Shade')) && src.some((x) => /Shadow Clones and Shades also mimic the Imbuements/i.test(x.text || ''));
+        const imbueable = !!sk && (mimic || sk.tags.includes('Imbueable') || (basicOk && sk.s.category === 'Basic'));
         const applied = imbueable && !!active;
-        const from = opt.all ? 'Spellbound Steel 5 món: áp mọi Imbuement, mọi Upgrade miễn phí' : opt.bar.includes(active) ? 'trên bar' : 'Spellbound Steel 2 món: Shadow Imbued mặc định';
+        const from = (mimic ? 'Aspect of Imitated Imbuement: bắt chước Imbuement của skill · ' : '') + (opt.all ? 'Spellbound Steel 5 món: áp mọi Imbuement, mọi Upgrade miễn phí' : opt.bar.includes(active) ? 'trên bar' : 'Spellbound Steel 2 món: Shadow Imbued mặc định');
         return { imbueable, active, used, list: applied ? used : [], freeUp: opt.all, applied, from, elem: applied ? ELEM[active] : null };
       },
     },
