@@ -1305,7 +1305,7 @@
 
   P.calc = {
     BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
-    BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx,
+    BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, resourceCost, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,

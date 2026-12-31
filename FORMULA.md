@@ -27,7 +27,8 @@ Liệt kê mọi stat planner cần hiển thị / tính. Mỗi dòng: tên hi�
 # Base & Core
 Weapon Min/Max Damage       — weapon_min, weapon_max — flat — cộng (trên vũ khí trực tiếp dùng tung chiêu)
 Weapon Base APS             — weapon_base_aps        — flat — cố định theo loại vũ khí
-Main Stat (Dex/Str/Int/Wil) — main_stat              — flat — cộng
+Main Stat (Dex/Str/Int/Wil) — main_stat              — flat — cộng, rồi × (1 + % Main Stat) (§3)
+Main Stat %                 — main_stat_pct          — %    — cộng ("+N% All Stats", "+N% <Main Stat>", vd Hellfire Torch +20% All Stats)
 Skill Rank                  — skill_rank             — flat — cộng
 
 # Rổ cộng dồn chung (Additive Bucket [+])
@@ -88,6 +89,9 @@ base_stats_by_class = {
 # Hệ số quy đổi Main Stat -> Skill Damage theo từng Class:
 # - Rogue (Dexterity) & Barbarian (Strength): +0.110% / điểm (~9.09 điểm = +1%) -> rate = 0.0011
 # - Spiritborn (Dexterity), Sorcerer (Intelligence), Necromancer (Intelligence), Druid (Willpower), Paladin (Strength): +0.125% / điểm (8 điểm = +1%) -> rate = 0.00125
+
+# Tổng Main Stat (như game: attribute Dexterity_Total…; Strength / Intelligence / Willpower cũng tính như vậy):
+main_stat = (Base + Σ "+N <Main Stat>" + Σ "+N All Stats") × (1 + Σ "+N% <Main Stat>" + Σ "+N% All Stats")
 
 main_stat_rate = 0.0011 if class in ["rogue", "barbarian"] else 0.00125
 main_stat_multiplier = 1 + (main_stat * main_stat_rate)
@@ -278,7 +282,7 @@ effective_hp = max_life / (1 - total_dr)
 - Số theo maxroll, lấy MAX (đủ stack), bật mặc định, tắt được ở Calculations:
   Ohm (War Cry)          → misc_mult_list +7.5%   (Multiplicative_Damage_Percent_All_From_Skills)
   Qax (Resource→Damage)  → misc_mult_list +100%   (tối đa, tiêu hết Primary Resource)
-  Vex                    → +1 rank mọi skill
+  Vex                    → +3 rank mọi skill       (Overflow: tối đa 3)
   Gar                    → crit_chance +10%       (2% × 5 stack)
   Xal                    → life_pct +20%
   Lac                    → dr_sources_list +40%

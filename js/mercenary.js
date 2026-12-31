@@ -20,6 +20,7 @@
   // ======================================================================
   const X = /([\d.]+)%\[x\] increased damage/;
   const M = 'misc_mult_list';
+  // Chỉ tính dòng bonus cho nhân vật; KHÔNG tính sát thương do mercenary tự đánh ra (user quyết định)
   const FX = {
     // Raheir
     NPC_Mercenary_ShieldBearer_PassiveA1: [[/([\d.]+)%\[\+\] Armor/, 'armor_pct', null, '% Total Armor']],

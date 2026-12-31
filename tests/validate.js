@@ -544,7 +544,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       inStats: !!document.querySelector('.stats-card .dm-sec'), toc: [...document.querySelectorAll('nav.toc a')].some((a) => /Damage Modifiers/.test(a.textContent)),
       groups: [...last.querySelectorAll('.dm-title')].map((e) => e.textContent).join(','),
       mixed: offNames.filter((n) => /^(All Damage|Damage Over Time|Vulnerable Damage|Critical Strike Damage|Damage with|Damage vs)/.test(n)),
-      add: foot('Additive') === f2(b.poolsHit.add), gear: foot('Multiplier') === f2(b.poolsHit.gear), ind: foot('Multiplicative') === f2(b.poolsHit.ind),
+      add: foot('Additive') === f2(b.poolsHit.add), gear: foot('Multiplier') === f2(b.poolsHit.gear), ind: foot('Multiplicative') === f2(b.poolsHit.ind * 1.2),
       rows: last.querySelectorAll('tr.dm-row').length,
     };
   });
@@ -1326,6 +1326,29 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Mercenary → sát thương (Hit / Poison): Subo ×1.2 / ×1.56, Raheir Taunt + Core ×1.4375 (Poison ×1.15), Inspiration ×1.4375, Varyana Dismembering chỉ đòn đánh ×1.2, Aldkin +15% Crit Chance, chi viện Bloodthirst +10% Attack Speed',
     mCalc.subo === '1.2/1.56' && /^1\.4375\//.test(mCalc.taunt) && mCalc.insp === '1.4375/1.4375' && mCalc.expose === '1.2/1' && mCalc.crit === 0.15 && mCalc.as === 0.1 && mCalc.fx, JSON.stringify(mCalc));
+
+  // ---- Multiplicative có Vulnerable ×1.2 (mọi cột, cả Imbuement) và Crit ×1.5 (chỉ Hit, không vào tổng) mặc định của game ----
+  const baseMul = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = d.skillTree.nodes, saved = JSON.stringify([v.skills, v.calc, v.mercenary]);
+    const nd = (p) => T.findIndex((n) => n.power === p && n.kind === 'skill');
+    v.skills.tree = { [nd('Rogue_Flurry')]: 5, [nd('Rogue_PoisonImbue')]: 1 }; v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; v.calc = { skill: 'Rogue_Flurry' };
+    const B = P.merc.byId('MercenaryClass_BountyHunter');
+    v.mercenary = { id: B.id, tree: [B.nodes.find((n) => /passiveA4$/.test(n.power || '')).id], support: null, supportSkills: [null, null] }; // Opening Fire: 25%[x] Critical Strike Damage
+    P.changed('all');
+    const tr = (re) => [...document.querySelectorAll('#sec-dmg tr')].filter((x) => re.test(x.textContent)).map((x) => [...x.querySelectorAll('.dm-c')].map((c) => c.textContent)).pop();
+    const b = P.calc.skillBreakdown(v), o = P.calc.run(v).out, f = (x) => +x.replace(/[×,]/g, '');
+    const near = (x, y) => Math.abs(x - y) <= 0.006 + y * 1e-6;
+    const tot = tr(/^Tổng hệ số/), crit = tr(/^Khi Crit/), dot = b.dots.find((x) => /^Poison/.test(x.label));
+    const r = { vuln: tr(/^Vulnerablemặc định/), crit: tr(/^Critical Strikemặc định/), opening: tr(/Opening Fire/),
+      tot: near(f(tot[0]), b.poolsHit.total / b.poolsHit.dr) && near(f(tot[1]), dot.pools.total / dot.pools.dr), khi: near(f(crit[0]), b.poolsHit.total / b.poolsHit.dr * o.crit_damage / o.non_crit_damage), khiDot: crit[1] };
+    document.querySelector('#sec-dmg .dm-ind').scrollIntoView();
+    return Object.assign(r, { saved });
+  });
+  await page.locator('#sec-dmg .dm-tablewrap').screenshot({ path: OUT + '/9-dmg-base-mult.png' });
+  await page.evaluate((s) => { const v = P.variant(); [v.skills, v.calc, v.mercenary] = JSON.parse(s); P.changed('all'); }, baseMul.saved);
+  delete baseMul.saved;
+  check('Multiplicative: Vulnerable ×1.2 mặc định cho Hit và Imbuement, Crit ×1.5 chỉ đòn Crit; Tổng hệ số khớp calc, có dòng Khi Crit',
+    baseMul.vuln.length > 1 && baseMul.vuln.every((x) => /^x20(\.0)?%$/.test(x)) && /^x50/.test(baseMul.crit[0]) && baseMul.crit.slice(1).every((x) => x === '—') && /^x25/.test(baseMul.opening[0]) && baseMul.opening[1] === '—' && baseMul.tot && baseMul.khi && baseMul.khiDot === '—', JSON.stringify(baseMul));
 
   // ---- Hellfire Torch: +20% All Stats nhân tổng stat, +4 rank mọi skill, +1 set count ----
   const torch = await page.evaluate(() => {
