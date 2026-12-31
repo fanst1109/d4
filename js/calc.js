@@ -655,7 +655,8 @@
   // Season 16: Torment không trừ Armor / kháng (FORMULA §5) — m (Ideal modifier) chỉ chỉnh damage quái
   const tormentPenalty = () => 0;
 
-  const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: false, elite: false, healthy: false, injured: false,
+  // elite: true — mục tiêu mặc định là Elite / Boss, nên "Damage to Elites" luôn tính
+  const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: false, elite: true, healthy: false, injured: false,
     dtype: 'auto', overpower: 4, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
 
   function skillInfo(v, data, ctx) {

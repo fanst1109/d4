@@ -1097,6 +1097,20 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     pgTxt.vers === 'M=0.154, M=0.25?not:Basic,Core' && pgTxt.dev === 'M=0.2?cc, M=0.15' && pgTxt.canny === 'M=0.154?type:Non-Physical, M=0.15?type:Non-Physical' && pgTxt.combat === 'crit_ind_list=0.2?crit' &&
     pgTxt.bane === 'M=0.154?types:Poison, M=0.2?type:Poison&dot' && pgTxt.volley === 'M=0.441?tags:Arrow Storm' && pgTxt.ranger === 'M=0.154?tags:Marksman', JSON.stringify(pgTxt));
 
+  // ---- "Damage to Elites" ở board Start phải được tính và hiện số trong Damage Modifiers ----
+  const eliteOn = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), pd = d.paragon, saved = JSON.stringify([v.paragon, v.skills.bar]);
+    const id = Object.keys(pd.boards).find((x) => /_00$/.test(x));
+    const cells = pd.boards[id].cells.map((c, i) => (c && pd.nodes[c].name === 'Damage to Elites' ? i : -1)).filter((i) => i >= 0);
+    v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
+    const set = (alloc) => { v.paragon.boards = [{ id, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc }]; P.changed('stats'); return P.calc.skillBreakdown(v, 'Rogue_Flurry').poolsHit.add; };
+    const a0 = set([]), a1 = set(cells);
+    const row = [...document.querySelectorAll('#sec-dmg .dm-row')].map((r) => r.textContent).find((t) => /Elites/.test(t)) || '';
+    [v.paragon, v.skills.bar] = JSON.parse(saved); P.changed('stats');
+    return { n: cells.length, gain: +(a1 - a0).toFixed(4), row };
+  });
+  check('Paragon Start: "Damage to Elites" được cộng vào Additive và hiện số ở Damage Modifiers', eliteOn.n > 0 && Math.abs(eliteOn.gain - eliteOn.n * 0.075) < 1e-6 && /\+[\d.]+%/.test(eliteOn.row), JSON.stringify(eliteOn));
+
   // ---- Damage Modifiers: cột Hit / Overtime — Spellbound Steel (2) "Imbued Skills deal 60%" chỉ ở cột Hit, không ở cột Overtime của Poison Imbuement ----
   await page.evaluate(() => {
     const d = P.data(), v = P.variant();
