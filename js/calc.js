@@ -299,7 +299,35 @@
   //       | 'type:Cold' | 'tag:Core' | 'other' (điều kiện chưa rõ → mặc định tắt)
   // ======================================================================
   const TAGS = [...new Set(['Basic', 'Core', ...Object.values(P.CLASS).flatMap((c) => c.tags || []), 'Ultimate', 'Companion', 'Non-Basic'])];
-  function classifyLine(text, mainStat) {
+  // Nhớ kết quả đọc mô tả: cùng 1 dòng chữ luôn ra cùng kết quả, không đọc lại mỗi lần đổi build (xoá khi đổi data)
+  const textMemo = new Map();
+  let textData = null;
+  function memoText(key, fn) {
+    if (textData !== P.data()) { textData = P.data(); textMemo.clear(); skillNames = null; }
+    let r = textMemo.get(key);
+    if (!r) { r = fn(); textMemo.set(key, r); }
+    return r.map((c) => ({ ...c }));
+  }
+  const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(text, mainStat));
+  const classifyPower = (html, multBucket, k) => memoText('P|' + multBucket + '|' + (k || 1) + '|' + html, () => readPower(html, multBucket, k));
+  // Nhớ kết quả tính theo NỘI DUNG build: 1 lần đổi build, các bảng hỏi cùng 1 phép tính nhiều lần. Giữ vài build gần nhất.
+  // Kết quả dùng chung → nơi gọi không được sửa src / out
+  const buildMemo = new Map();
+  let buildData = null;
+  function memoBuild(kind, v, over, fn) {
+    if (buildData !== P.data()) { buildData = P.data(); buildMemo.clear(); }
+    const key = P.build.cls + JSON.stringify(v);
+    let m = buildMemo.get(key);
+    if (!m) {
+      if (buildMemo.size >= 6) buildMemo.delete(buildMemo.keys().next().value);
+      buildMemo.set(key, m = new Map());
+    }
+    const k2 = kind + JSON.stringify(over || {});
+    if (!m.has(k2)) m.set(k2, fn());
+    return m.get(k2);
+  }
+
+  function readLine(text, mainStat) {
     // "15%[x] Critical Strike Damage" (charm Virtue, transfig) = dạng "x15% Critical Strike Damage Multiplier"
     const t = P.plain(text).replace(/,/g, '').replace(/\s+/g, ' ').trim()
       .replace(/^\+?([\d.]+)%\[x\] (.+ Damage)$/, 'x$1% $2 Multiplier')
@@ -410,7 +438,7 @@
   // text mô tả aspect / unique / node legendary / glyph: mỗi "N%[x]" là 1 hệ số nhân riêng (§6.2),
   // "N%[+]" (damage) vào rổ additive; Attack Speed / Crit Chance / Damage Reduction tách riêng.
   // Chỉ nhận số đi với "damage" (bỏ "35%[x] increased Lucky Hit Chance", "Resistance"…).
-  function classifyPower(html, multBucket, k) {
+  function readPower(html, multBucket, k) {
     const out = [];
     const t = plainBr(rawVals(html)).replace(/,(?=\d)/g, '').replace(/\s+/g, ' ')
       .replace(/, and (?=(?:Physical|Fire|Lightning|Cold|Poison|Shadow|Holy) damage)/gi, ' and '); // "Poison, Shadow, and Cold damage" là 1 vế
@@ -439,7 +467,11 @@
       const addl = /\badditional\s*\+?$/i.test(t.slice(Math.max(0, m.index - 14), m.index));
       const outPush = (o) => out.push(Object.assign({}, o, stacks > 1 ? { stacks } : null, addl ? { addl: true, subject: t.slice(t.lastIndexOf('. ', m.index) + 1, m.index) } : null));
       // mệnh đề: tách theo ". " và ", and " (vd Malice: "…Vulnerable enemies, and 40%[x] … Knocked Down enemies")
-      const sStart = Math.max(t.lastIndexOf('. ', m.index) + 1, t.lastIndexOf(', and ', m.index) + 1, 0);
+      let sStart = Math.max(t.lastIndexOf('. ', m.index) + 1, t.lastIndexOf(', and ', m.index) + 1, 0);
+      // " and <làm gì đó>ing … grants N%[x]" là hiệu ứng riêng: "… reduces your Ultimate Skills' active Cooldowns by 6 seconds
+      // and breaking Stealth grants 60%[x] increased damage" (Legacy of the Sightless) → 60% cho MỌI damage, không chỉ Ultimate
+      const own = [...t.slice(sStart, m.index).matchAll(/ and (?=[a-z]+ing [\w' ]+? (?:now )?(?:grants?|gives?|increases?|deals?) )/g)].pop();
+      if (own) sStart += own.index + own[0].length;
       const ends = [t.indexOf('.', re.lastIndex), t.indexOf(', and ', re.lastIndex)].filter((x) => x >= 0);
       const sEnd = ends.length ? Math.min(...ends) : t.length;
       const sentence = t.slice(sStart, sEnd);
@@ -796,7 +828,8 @@
   //   hit  = base × Additive × Gear × Multiplicative × Vulnerable × (1 − Enemy DR)
   //   overtime = base_dot × các rổ với điều kiện DoT bật (rổ Gear DoT [x], nguồn "damage over time")
   //   final = hit + overtime (không Crit)
-  function skillBreakdown(v, id, over) {
+  const skillBreakdown = (v, id, over) => { v = v || P.variant(); return memoBuild('b|' + (id || '') + '|', v, over, () => breakdown(v, id, over)); };
+  function breakdown(v, id, over) {
     const r = run(v, { ...over, ...(id ? { skill: id } : null), dot: false });
     if (!r.sk) return null;
     const imb = r.imbue && r.imbue.active ? { imbue: r.imbue.active } : null; // các lần chạy Overtime dùng cùng Imbuement
@@ -878,7 +911,6 @@
       hitBase, dotBase, poolsHit: ph, poolsDot: pd, hitFinal, dotFinal, total: hitFinal + dotFinal };
   }
 
-  const imbuePick = new Map();
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
@@ -913,13 +945,7 @@
     // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
     const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
     if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
-      // nhớ kết quả theo build + skill: 1 lần đổi build gọi collect() nhiều lần
-      const key = P.build.cls + sk.id + JSON.stringify(v);
-      if (!imbuePick.has(key)) {
-        if (imbuePick.size > 40) imbuePick.clear();
-        imbuePick.set(key, imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
-      }
-      ctx.imbue = imbuePick.get(key);
+      ctx.imbue = memoBuild('imbue|' + sk.id, v, null, () => imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
     }
     const imbActive = imbOpt.ids.includes(ctx.imbue) ? ctx.imbue : imbOpt.ids[0] || null;
     // nguồn Talisman (seal / charm / Horadric Aspect): mọi dòng [x] vào rổ Set Charm / Talisman (FORMULA §1)
@@ -1136,8 +1162,8 @@
   }
 
   // run(v): nguồn → input của formula() → kết quả
-  function run(v, over) {
-    v = v || P.variant();
+  const run = (v, over) => { v = v || P.variant(); return memoBuild('r|', v, over, () => runNow(v, over)); };
+  function runNow(v, over) {
     const data = P.data();
     const { src, ctx, sk, dtype, raw, imbue, rankBonus } = collect(v, data, over);
     const on = src.filter((s) => s.on);

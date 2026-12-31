@@ -8,7 +8,8 @@
   'use strict';
   const { h } = P;
 
-  const num = (x, d = 0) => (Number.isFinite(x) ? x.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }) : '∞');
+  const NF = []; // dùng lại bộ định dạng số: toLocaleString tạo mới mỗi lần, rất chậm khi vẽ cả trăm dòng
+  const num = (x, d = 0) => (Number.isFinite(x) ? (NF[d] = NF[d] || new Intl.NumberFormat('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })).format(x) : '∞');
   const pct = (x, d = 1) => num(x * 100, d) + '%';
   const esc = (s) => P.esc(String(s));
   const COND_LABEL = { crit: 'khi Crit', vuln: 'Vulnerable', dot: 'DoT', close: 'Close', distant: 'Distant', cc: 'Crowd Controlled', elite: 'Elite', healthy: 'Healthy', injured: 'Injured', other: 'chưa đủ điều kiện' };
@@ -275,6 +276,12 @@
     out.forEach((g) => { g.nameN = g.n > 1 ? `${g.label} ×${g.n}` : g.label; });
     return out;
   }
+  // Thứ tự bảng Multiplicative (user chọn): season item → transfig → trang bị Mythic → aspect → charm, seal → node Legendary → glyph → còn lại
+  const IND_ORDER = ['Horadric', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune'];
+  const indRank = (x) => {
+    const i = IND_ORDER.indexOf(x.src);
+    return (i < 0 ? IND_ORDER.length : i) + (/^tal:seal/.test(x.key) ? 0.2 : /^tal:set/.test(x.key) ? 0.1 : 0);
+  };
   // bật / tắt 1 nhóm nguồn (lưu ở v.calc.on / off)
   // autoOf: nguồn có tự bật không (Damage Modifiers: xét mọi cột, vì nguồn DoT chỉ tự bật ở cột Overtime)
   function flipGroup(members, want, autoOf = (x) => x.auto) {
@@ -347,7 +354,7 @@
     });
 
     // × Multiplicative: từng nguồn nhân riêng; checkbox bật / tắt nguồn (lưu ở v.calc.on / off như Calculations)
-    const ind = groupSrc(src.filter((x) => IND_B.includes(x.bucket)));
+    const ind = groupSrc(src.filter((x) => IND_B.includes(x.bucket))).sort((a2, b2) => indRank(a2) - indRank(b2));
     const anyOn = (x) => cols.some((c) => onIn(c, x.members[0]));
     // giữ nguyên thứ tự khi bật / tắt (không dồn dòng tắt xuống cuối) để bấm lại được đúng chỗ
     const flip = (x) => () => { flipGroup(x.members, !anyOn(x), autoOf); P.changed('stats'); };

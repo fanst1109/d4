@@ -951,9 +951,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.talisman.charms = set.members.slice(0, 5).map((id) => ({ id })).concat([null]);
     const src = P.calc.collect(v, d).src.filter((x) => x.key.startsWith('tal:set:Talisman_Rogue_05') && x.bucket === 'charm_mult_list');
     v.talisman = JSON.parse(saved);
-    return src.map((x) => Math.round(x.value * 1000) / 1000 + ' ' + x.label);
+    return src.map((x) => Math.round(x.value * 1000) / 1000 + ' ' + x.label + ' [' + (x.cond || 'mọi damage') + ']');
   });
-  check('Set Legacy of the Sightless: 5 món "additional 250%[x]" CỘNG vào 2 món 60%[x] → 1 nguồn ×3.1', sightless.length === 1 && /^3\.1 /.test(sightless[0]), sightless.join(' | '));
+  check('Set Legacy of the Sightless: cho mọi damage (không chỉ Ultimate), 5 món "additional 250%[x]" CỘNG vào 2 món 60%[x] → 1 nguồn ×3.1', sightless.length === 1 && /^3\.1 .*\[mọi damage\]$/.test(sightless[0]), sightless.join(' | '));
 
   // ---- Profile dock nổi (maxroll ._Dock): cuộn tới đâu cũng thấy nút Lưu ----
   const dockVis = [];
@@ -1166,6 +1166,30 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Shadow Clone có Sentry → tính là Marksman + Trap (Tricks of the Trade) · Versatility 25% cho Poison Imbuement, không cho Flurry (kể cả đang bật tay) · Transfiguration "[x] Poison" nhân riêng, "All Damage Multiplier" vào rổ gear · thanh báo 1 dòng ghi tên chỉ số + sát thương',
     upd.no === 'false,false' && upd.yes === 'true,true' && upd.vers.join() === 'false,true' && /^misc_mult_list 0\.07/.test(upd.tfPoison) && /^gear_elem_mult_list 0\.07/.test(upd.tfAll) && upd.h <= 34 && upd.inCol &&
     /\+10\.00% Base Skill .*[\d.,]+[MBTQ]? → [\d.,]+[MBTQ]? \(\+.*Test nguồn x0% → x10%/.test(upd.chip) && upd.fmt === '63.16T,4.20B,14,785', JSON.stringify(upd));
+
+  // ---- Bảng Multiplicative xếp theo loại nguồn; tăng rank skill không tính lại thừa ----
+  const ord = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), pd = d.paragon, T = d.skillTree.nodes, saved = JSON.stringify([v.paragon, v.skills, v.calc, v.gear, v.talisman]);
+    const brd = Object.keys(pd.boards).find((i) => i.endsWith('_02')), vers = Object.values(pd.glyphs).find((g) => g.name === 'Versatility').id;
+    const fl = T.findIndex((n) => n.kind === 'skill' && n.power === 'Rogue_Flurry');
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null]; v.skills.tree = { [fl]: 5 }; v.calc = { skill: 'Rogue_Flurry' };
+    v.paragon.boards = [{ id: brd, x: 0, y: 0, rot: 0, glyph: vers, glyphLvl: 100, alloc: pd.boards[brd].cells.map((c, k) => (c ? k : -1)).filter((k) => k >= 0) }];
+    v.gear.Chest = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'ChestArmor' || /^Chest_Legendary/.test(x.id)).id, transfig: [{ id: 'X2_Transfiguration_DamageTypePercent_Poison' }] });
+    v.gear.Amulet = Object.assign(P.newGear('legendary'), { base: 'Amulet_Legendary_Generic_001', aspect: 'Legendary_Generic_111', horadric: 'Talisman_SealAffix_Set_Rogue_04_PoisonDamage' });
+    v.gear.Weapon1 = Object.assign(P.newGear('unique'), { unique: '1HDagger_Unique_Rogue_003_x2' });
+    v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
+    v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 3).concat(d.charmSets.Talisman_Rogue_05.members.slice(0, 2)).map((id) => ({ id })).concat([null]);
+    P.changed('all');
+    const by = {}; P.calc.run(v).src.forEach((x) => { by[x.label] = x.src; });
+    const seq = [...document.querySelectorAll('#sec-dmg .dm-src .dm-name')].map((e) => by[e.textContent.split(' · ')[0].replace(/ ×\d+$/, '')]).filter(Boolean).filter((x, i, a) => x !== a[i - 1]);
+    // số nhớ lại phải trùng với tính mới hoàn toàn
+    const t1 = P.calc.skillBreakdown(v).total; v.skills.tree[fl] = 6; const t2 = P.calc.skillBreakdown(v).total; v.skills.tree[fl] = 5; const t3 = P.calc.skillBreakdown(v).total;
+    const ms = []; for (const r of [6, 7, 8, 9, 10]) { v.skills.tree[fl] = r; const a = performance.now(); P.changed('skills'); ms.push(performance.now() - a); }
+    [v.paragon, v.skills, v.calc, v.gear, v.talisman] = JSON.parse(saved); P.changed('all');
+    return { seq, memo: t2 > t1 && t3 === t1, ms: Math.round(ms.sort((a, b) => a - b)[2]) };
+  });
+  check('Multiplicative xếp: season item → transfig → Mythic → aspect → charm / seal → node Legendary → glyph; tăng rank skill tính lại đúng và nhanh (< 150 ms)',
+    ord.seq.join() === 'Horadric,Transfiguration,Unique,Aspect,Talisman,Paragon,Glyph' && ord.memo && ord.ms < 150, JSON.stringify(ord));
 
   // ---- Tải lại trang giữ chỗ đang cuộn ----
   const pScroll = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
