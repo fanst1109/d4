@@ -426,17 +426,27 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   }));
   check('Paragon dựng như maxroll (node tròn sprite, icon, đường nối, vùng glyph, nhãn 1/2, Boards Used)',
     pgLook.tiles && pgLook.icons > 100 && pgLook.edges >= pgLook.active - 4 && pgLook.radius > 10 && pgLook.labels === '1,2' && pgLook.used === '2', JSON.stringify(pgLook));
-  // chuột phải ô giữa đường → bỏ luôn các ô phía sau
+  // chuột phải ô giữa đường → chỉ tắt ô đó, ô phía sau đỏ + giữ điểm + không tính; cộng lại thì như cũ; Shift + chuột phải → trả lại hết
   const cut = await page.evaluate(() => {
     const b = P.variant().paragon.boards[0], before = b.alloc.length;
+    const num = () => P.variant().paragon.boards.map((x) => [x.alloc.length, (x.cut || []).length, x.glyph || '']);
+    const src = () => P.calc.run(P.variant()).src.filter((x) => /^(pg|glyph):/.test(x.key)).length;
     const pd = P.data().paragon, def = pd.boards[b.id];
     const nodes = def.cells.map((k, i) => k && pd.nodes[k] ? i : -1).filter((i) => i >= 0);
     const first = b.alloc[0];
-    const el = document.querySelectorAll('#sec-paragon .d4t-node')[nodes.indexOf(first)];
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    return { before, after: P.variant().paragon.boards[0].alloc.length };
+    const fire = (type, shiftKey) => document.querySelectorAll('#sec-paragon .d4t-node')[nodes.indexOf(first)].dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, shiftKey: !!shiftKey }));
+    const s0 = num(), n0 = src();
+    fire('contextmenu');
+    const off = num(), red = document.querySelectorAll('#sec-paragon .d4t-node.d4t-cut').length, n1 = src();
+    fire('click');
+    const back = num(), n2 = src();
+    fire('contextmenu', true);
+    return { before, after: P.variant().paragon.boards[0].alloc.length, s0, off, red, back, end: num(), n: [n0, n1, n2] };
   });
-  check('Chuột phải 1 ô → bỏ ô đó + các ô phía sau không còn nối', cut.after < cut.before - 1, JSON.stringify(cut));
+  const ptsOf = (a) => a.reduce((t, x) => t + x[0] + x[1], 0);
+  check('Paragon: chuột phải → chỉ tắt 1 ô, ô phía sau đỏ, giữ điểm, không tính; cộng lại → như cũ (cả glyph); Shift + chuột phải → trả lại hết',
+    cut.after < cut.before - 1 && ptsOf(cut.off) === ptsOf(cut.s0) - 1 && cut.red > 1 && cut.red === cut.off.reduce((t, x) => t + x[1], 0) && cut.n[1] < cut.n[0] && cut.n[2] === cut.n[0] &&
+    JSON.stringify(cut.back) === JSON.stringify(cut.s0) && cut.end.every((x) => x[1] === 0) && ptsOf(cut.end) < ptsOf(cut.off), JSON.stringify(cut));
   await page.locator('#sec-paragon .zoom-ctl .btn').nth(2).click();
   await wait(150);
   await page.locator('#sec-paragon').screenshot({ path: OUT + '/5-paragon.png' });
@@ -1260,6 +1270,34 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Shadow Clone thường trực (Sightless 5 món): rank 5 → đòn 46.4% của nhân vật, không theo Sentry; Poison Imbuement = nhân vật khi có Imitated Imbuement; không còn dòng "—" 0%',
     perm.yes.rank === 5 && perm.yes.pct === 46.4 && Math.abs(perm.yes.hit - 0.464) < 1e-9 && Math.abs(perm.yes.dot - 1) < 1e-9 && perm.yes.dots >= 1 && perm.no.dots === 0 && Math.abs(perm.no.hit - 0.464) < 1e-9 &&
     perm.names === 0 && perm.tags === 'Ultimate,Cutthroat' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
+
+  // ---- Bấm Lưu build: bảng Stats giữ vị trí cuộn ----
+  const sv = await page.evaluate(() => {
+    const cur = () => ['.side-col .side-scroll', '.side-col .st-list'].map((q) => { const el = document.querySelector(q); return el ? Math.round(el.scrollTop) : 0; });
+    const ls = JSON.stringify({ ...localStorage }), id = P.store.currentId;
+    ['.side-col .side-scroll', '.side-col .st-list'].forEach((q) => { const el = document.querySelector(q); if (el) el.scrollTop = 120; });
+    const before = cur(), old = document.querySelector('.side-col .st-list');
+    [...document.querySelectorAll('.dock button')].find((b) => /Lưu build/.test(b.textContent)).click();
+    const r = { before, after: cur(), redrawn: old !== document.querySelector('.side-col .st-list') };
+    localStorage.clear(); Object.entries(JSON.parse(ls)).forEach(([k, v]) => localStorage.setItem(k, v)); P.store.currentId = id;
+    return r;
+  });
+  check('Bấm Lưu build: bảng Stats giữ nguyên vị trí cuộn', sv.redrawn && sv.before.some((x) => x > 0) && JSON.stringify(sv.before) === JSON.stringify(sv.after), JSON.stringify(sv));
+
+  // ---- Charm: chỉ chọn được rank skill, kháng, Maximum Resource, Total Armor, Movement Speed ----
+  const chOpt = await page.evaluate(() => {
+    const t = P.variant().talisman, saved = JSON.stringify(t), d = P.data();
+    t.charms[0] = { id: Object.values(d.charms).find((c) => c.rarity === 'set').id, affixes: [] };
+    P.talisman.dialog(0);
+    document.querySelector('.dlg .ed-add').click();
+    const o = [...document.querySelectorAll('.dlg .cbx-opt')].map((e) => e.textContent);
+    document.querySelector('.dlg .dlg-x').click();
+    P.variant().talisman = JSON.parse(saved);
+    return o;
+  });
+  const chOk = /^\+\d+ to |Resistance|Maximum Resource$|Total Armor$|Movement Speed$/;
+  check('Charm: danh sách modifier chỉ có rank skill, kháng, Maximum Resource, % Total Armor, Movement Speed', chOpt.length > 30 && chOpt.every((x) => chOk.test(x) && !/Lucky|Attack Speed/.test(x)) &&
+    ['+8% Total Armor', '+16% Movement Speed', '+20 Maximum Resource', '+8% Resistance to All Elements', '+3 to Cutthroat Skills'].every((x) => chOpt.includes(x)), chOpt.join(' | ').slice(0, 900));
 
   // ---- Tải lại trang giữ chỗ đang cuộn ----
   const pScroll = await browser.newPage({ viewport: { width: 1600, height: 1000 } });

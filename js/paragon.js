@@ -3,7 +3,8 @@
  * Mỗi board trong build: { id, x, y, rot, glyph, glyphLvl, alloc: [cellIndex], parent, dir }
  *  - (x, y): toạ độ ô trên-trái của board trong lưới toàn cục.
  *  - rot: số lần xoay 90° theo chiều kim đồng hồ.
- *  - alloc: chỉ số ô (theo data, CHƯA xoay) đã cộng điểm.
+ *  - alloc: chỉ số ô (theo data, CHƯA xoay) đã cộng điểm VÀ nối về start (phần tính chỉ đọc danh sách này).
+ *  - cut: ô vẫn giữ điểm nhưng mất nối vì ô phía trước bị tắt: tô đỏ, không tính chỉ số; nối lại được thì tự về alloc.
  *  - parent: index board cha; dir: hướng gắn so với board cha ('up'|'right'|'down'|'left').
  *
  * Luật: ô chỉ cộng được khi kề (4 hướng, toạ độ toàn cục) ô đã cộng hoặc ô start.
@@ -82,7 +83,7 @@
   }
 
   function spent() {
-    return pv().boards.reduce((s, b) => s + (b.alloc || []).filter((idx) => {
+    return pv().boards.reduce((s, b) => s + (b.alloc || []).concat(b.cut || []).filter((idx) => {
       const def = boardDef(b);
       return def && !isStart(nodeAt(def, idx));
     }).length, 0);
@@ -102,25 +103,30 @@
   function shortestPath(bi, idx, grid) {
     const boards = pv().boards;
     const key = (c) => c.bi + ':' + c.idx;
-    const prev = new Map();
+    const prev = new Map(), dist = new Map(), done = new Set();
     const q = [];
     boards.forEach((b, i) => {
       const def = boardDef(b);
       if (!def) return;
       def.cells.forEach((k, j) => {
-        if (k && (isStart(pdata().nodes[k]) || (b.alloc || []).includes(j))) { prev.set(i + ':' + j, null); q.push({ bi: i, idx: j }); }
+        if (k && (isStart(pdata().nodes[k]) || (b.alloc || []).includes(j))) { prev.set(i + ':' + j, null); dist.set(i + ':' + j, 0); q.push({ bi: i, idx: j }); }
       });
     });
     const goal = bi + ':' + idx;
     while (q.length) {
       const c = q.shift();
       if (key(c) === goal) break;
+      if (done.has(key(c))) continue;
+      done.add(key(c));
       const [y, x] = globalRC(boards[c.bi], c.idx);
       for (const [dy, dx] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const hit = grid.get((y + dy) + ',' + (x + dx));
-        if (!hit || prev.has(key(hit))) continue;
+        if (!hit) continue;
+        const free = (boards[hit.bi].cut || []).includes(hit.idx), nd = dist.get(key(c)) + (free ? 0 : 1);
+        if (dist.has(key(hit)) && dist.get(key(hit)) <= nd) continue;
+        dist.set(key(hit), nd);
         prev.set(key(hit), c);
-        q.push(hit);
+        if (free) q.unshift(hit); else q.push(hit);
       }
     }
     if (!prev.has(goal)) return null;
@@ -270,6 +276,17 @@
     P.changed('paragon');
   }
 
+  // Chia lại ô đã có điểm: nối về start → alloc (được tính), mất nối → cut (đỏ, giữ điểm)
+  function relink() {
+    const boards = pv().boards, all = boards.map((b) => [...new Set([...(b.alloc || []), ...(b.cut || [])])]);
+    const ok = reachableSet(boards.map((b, bi) => ({ ...b, alloc: all[bi] })), buildGrid());
+    boards.forEach((b, bi) => {
+      b.alloc = all[bi].filter((idx) => ok.has(bi + ':' + idx));
+      const cut = all[bi].filter((idx) => !ok.has(bi + ':' + idx));
+      if (cut.length) b.cut = cut; else delete b.cut;
+    });
+  }
+
   // Bỏ các ô không còn nối về start (sau khi xoá/xoay board)
   function pruneDisconnected() {
     const boards = pv().boards;
@@ -278,8 +295,9 @@
       b.alloc = (b.alloc || []).filter((idx) => ok.has(bi + ':' + idx));
       const def = boardDef(b);
       const sIdx = def ? def.cells.findIndex((k) => k && pdata().nodes[k] && pdata().nodes[k].rarity === 'socket') : -1;
-      if (b.glyph && sIdx >= 0 && !b.alloc.includes(sIdx)) b.glyph = null; // socket bị bỏ → gỡ glyph
+      if (b.glyph && sIdx >= 0 && !b.alloc.includes(sIdx) && !(b.cut || []).includes(sIdx)) b.glyph = null; // socket bị bỏ → gỡ glyph
     });
+    relink();
   }
 
   function clickCell(bi, idx, grid) {
@@ -301,21 +319,28 @@
     // như maxroll: ô chưa nối → tự cộng đường ngắn nhất từ các ô đã cộng
     const path = hasAllocNeighbor(bi, idx, grid) ? [{ bi, idx }] : shortestPath(bi, idx, grid);
     if (!path) { P.toast('Không tìm được đường tới ô này', 'warn'); return; }
-    if (spent() + path.length > max) { P.toast(`Cần ${path.length} điểm, còn ${max - spent()} (tối đa ${max})`, 'warn'); return; }
+    const cost = path.filter((c) => !(pv().boards[c.bi].cut || []).includes(c.idx)).length; // ô đỏ đã có điểm
+    if (spent() + cost > max) { P.toast(`Cần ${cost} điểm, còn ${max - spent()} (tối đa ${max})`, 'warn'); return; }
     path.forEach((c) => { const bb = pv().boards[c.bi]; bb.alloc = bb.alloc || []; if (!bb.alloc.includes(c.idx)) bb.alloc.push(c.idx); });
+    relink(); // các ô đỏ phía sau được nối lại thì tính lại
     if (n.rarity === 'socket' && !b.glyph) { P.changed('paragon'); pickGlyph(bi); return; }
     P.changed('paragon');
   }
 
-  // Bỏ ô + mọi ô phía sau không còn nối về start
-  function unclickCell(bi, idx) {
+  // Chuột phải: chỉ tắt ô này; các ô phía sau mất nối thì giữ điểm, tô đỏ và không tính (cộng lại ô này là như cũ).
+  // Shift + chuột phải: trả lại điểm của ô này và mọi ô không còn nối về start.
+  function unclickCell(bi, idx, all) {
     const b = pv().boards[bi];
-    if (!(b.alloc || []).includes(idx)) return;
-    const before = spent();
-    b.alloc = b.alloc.filter((k) => k !== idx);
+    if (!(b.alloc || []).includes(idx) && !(b.cut || []).includes(idx)) return;
+    const before = spent(), red = () => pv().boards.reduce((t, x) => t + (x.cut || []).length, 0), red0 = red();
+    b.alloc = (b.alloc || []).filter((k) => k !== idx);
+    if (b.cut) b.cut = b.cut.filter((k) => k !== idx);
+    if (all) pv().boards.forEach((x) => { delete x.cut; });
+    else relink();
     pruneDisconnected();
-    const lost = before - spent() - 1;
-    if (lost > 0) P.toast(`Đã bỏ thêm ${lost} ô phía sau (không còn nối về start)`);
+    const lost = before - spent() - 1, more = red() - red0;
+    if (all && lost > 0) P.toast(`Đã trả lại thêm ${lost} điểm của các ô không còn nối về start`);
+    if (!all && more > 0) P.toast(`${more} ô phía sau mất nối (đỏ): giữ điểm, không tính. Shift + chuột phải để trả lại hết`);
     P.changed('paragon');
   }
 
@@ -503,10 +528,10 @@
       const isPending = b === pending;
       minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
       maxX = Math.max(maxX, b.x + W); maxY = Math.max(maxY, b.y + W);
-      const alloc = new Set(b.alloc || []);
+      const alloc = new Set(b.alloc || []), cutSet = new Set(b.cut || []);
       const gkey = bi + ':' + b.id, prev = isPending ? null : prevAlloc.get(gkey);
       if (!isPending) prevAlloc.set(gkey, new Set(alloc));
-      const glowOf = (idx) => (!prev ? '' : alloc.has(idx) && !prev.has(idx) ? '.d4t-glow.d4t-glow-green' : !alloc.has(idx) && prev.has(idx) ? '.d4t-glow.d4t-glow-red' : '');
+      const glowOf = (idx) => (!prev ? '' : cutSet.has(idx) ? '' : alloc.has(idx) && !prev.has(idx) ? '.d4t-glow.d4t-glow-green' : !alloc.has(idx) && prev.has(idx) ? '.d4t-glow.d4t-glow-red' : '');
       const gridEl = h('div.d4t-grid', { style: { width: W + 'em', height: W + 'em' } });
       const sIdx = def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket');
       const glyph = b.glyph && pd.glyphs[b.glyph];
@@ -533,7 +558,7 @@
         else if (n.sprite != null) kids.push(h('div.d4t-icon', { style: { backgroundPositionX: -n.sprite + 'em' } }));
         if (on && lit.has((gy + 1) + ',' + gx)) kids.push(h('div.d4t-edge.d4t-s'));
         if (on && lit.has(gy + ',' + (gx + 1))) kids.push(h('div.d4t-edge.d4t-e'));
-        const el = h('div.d4t-node.' + (RCLS[n.rarity] || 'd4t-r1') + (on ? '.d4t-active' : '') + glowOf(idx), { style: { left: c + 'em', top: r + 'em' }, 'data-idx': idx }, kids);
+        const el = h('div.d4t-node.' + (RCLS[n.rarity] || 'd4t-r1') + (on ? '.d4t-active' : '') + (cutSet.has(idx) ? '.d4t-cut' : '') + glowOf(idx), { style: { left: c + 'em', top: r + 'em' }, 'data-idx': idx }, kids);
         if (n.rarity === 'socket' && glyph && !isPending) {
           // hover socket đã gắn glyph → sáng các ô trong bán kính có chỉ số chính glyph cần
           el.addEventListener('mouseenter', () => markAttr(glyphAttr(glyph)));
@@ -541,7 +566,7 @@
         }
         if (!isPending) {
           el.addEventListener('click', () => { if (dragged) return; selectedBoard = bi; clickCell(bi, idx, grid); });
-          el.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx); });
+          el.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx, e.shiftKey); });
         }
         P.tip(el, () => cellTooltip(b, idx));
         gridEl.append(el);
@@ -668,7 +693,7 @@
           h('button.btn.primary', { onclick: confirmPending }, '✓ Gắn'),
           h('button.btn.ghost', { onclick: cancelPending }, 'Huỷ'))) : null,
       h('div.panel.pg-pts',
-        h('h4', { title: 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới.' }, 'Điểm paragon'),
+        h('h4', { title: 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới. Chuột phải: tắt 1 ô, ô phía sau mất nối thì tô đỏ và không tính. Shift + chuột phải: trả lại điểm cả các ô đó.' }, 'Điểm paragon'),
         h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } }))),
       summary(),
       h('div.panel',
@@ -679,7 +704,7 @@
           return h('div.pb-row' + (bi === selectedBoard ? '.sel' : ''), { onclick: () => { selectedBoard = bi; P.changed('paragon-select'); } },
             h('div.pb-row-main',
               h('b', (bi + 1) + '. ' + (def ? def.name : b.id)),
-              h('div.muted.sm', (b.alloc || []).length + ' điểm' + (g ? ' · ' + g.name : ''))),
+              h('div.muted.sm', (b.alloc || []).length + (b.cut || []).length + ' điểm', b.cut ? h('span.pb-cut', ` (${b.cut.length} ô mất nối)`) : null, g ? ' · ' + g.name : '')),
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay ngược 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, -1); } }, '⟲') : null,
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay thuận 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, 1); } }, '⟳') : null,
             h('button.btn.ghost.icon-btn', { title: 'Glyph', onclick: (e) => { e.stopPropagation(); pickGlyph(bi); } }, '◈'),

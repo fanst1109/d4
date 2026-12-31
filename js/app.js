@@ -181,6 +181,13 @@
   }
 
   // ---------- render ----------
+  // Vẽ lại (bấm Lưu, sửa build…) giữ vị trí cuộn của cột phải (Contents / Stats) và cột phải Paragon — không nhảy lên đầu
+  const SCROLL = ['.side-col .side-scroll', '.side-col .st-list', '.pg-side', '.d4t-ParagonSummary .d4t-body'];
+  function keepScroll() {
+    const top = SCROLL.map((q) => { const el = P.$(q); return el ? el.scrollTop : 0; });
+    return () => SCROLL.forEach((q, i) => { const el = P.$(q); if (el && top[i]) el.scrollTop = top[i]; });
+  }
+
   let rendering = false;
   function renderAll() {
     if (rendering) return;
@@ -188,7 +195,7 @@
     try {
       P.hideTip();
       const app = P.$('#app');
-      const y = window.scrollY;
+      const y = window.scrollY, restore = keepScroll();
       if (!P.data()) {
         app.replaceChildren(h('div.page', classBar(), h('div.panel.notice.big',
           h('b', 'Chưa có data cho class "' + P.build.cls + '".'),
@@ -204,6 +211,7 @@
           sideEl)));
       window.scrollTo(0, y);
       fitSide();
+      restore();
       if (P.dmgNow) P._lastDmg = P.dmgNow(); // mốc so sánh % sát thương (mở / đổi build)
     } finally {
       rendering = false;
@@ -214,18 +222,13 @@
     const list = AFFECTS[what];
     if (!list || !sideEl) return renderAll();
     P.hideTip();
+    const restore = keepScroll();
     list.forEach((id) => {
-      if (id === 'side') {
-        // giữ vị trí cuộn của cột phải (Contents / Stats) khi vẽ lại — không nhảy lên đầu
-        const SCROLL = ['.side-scroll', '.st-list'];
-        const keep = SCROLL.map((q) => { const el = sideEl.querySelector(q); return el ? el.scrollTop : 0; });
-        sideEl.replaceChildren(...sidebar());
-        SCROLL.forEach((q, i) => { const el = sideEl.querySelector(q); if (el && keep[i]) el.scrollTop = keep[i]; });
-        return;
-      }
+      if (id === 'side') { sideEl.replaceChildren(...sidebar()); return; }
       const sec = SECTIONS.find((s) => s.id === id);
       if (sec && bodies[id] && visible(id)) sec.render(bodies[id]);
     });
+    restore();
   }
 
   // Lưu tự động (localStorage + hash), gộp nhiều thay đổi liên tiếp

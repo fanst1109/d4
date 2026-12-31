@@ -116,6 +116,10 @@
       `<ul>${lis.join('')}</ul></div>`;
   }
 
+  // Dòng random charm ra được (user chốt): rank skill, kháng (từng hệ / mọi hệ / %), Maximum Resource, % Total Armor, Movement Speed.
+  // Các dòng còn lại trong datamine (Lucky Hit, Virtue, All Stats, Life…) không cho chọn.
+  const CHARM_ROLL = /^Talisman_Charm_(SkillRankBonus_|Resistance_|MaxResource_|Armor_Percent$|Movement_Speed$)/;
+
   // ---------- dialog chọn / sửa ----------
   // which: 'seal' | số thứ tự ô charm (0..5)
   function dialog(which) {
@@ -166,7 +170,7 @@
 
     function pool() {
       const kind = isSeal ? 'seal' : 'charm';
-      return Object.values(D().affixes).filter((a) => a.kind === kind);
+      return Object.values(D().affixes).filter((a) => a.kind === kind && (isSeal || CHARM_ROLL.test(a.id)));
     }
 
     function combo(onPick) {

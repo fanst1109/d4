@@ -479,7 +479,7 @@ select.input { cursor: pointer; }
 .icon.lg { width: 52px; height: 52px; font-size: 20px; }
 .icon img { width: 100%; height: 100%; object-fit: cover; }
 
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 70; background: #1c1c1e; border: 1px solid var(--blue); color: var(--ink); padding: 9px 16px; border-radius: 8px; transition: .25s; pointer-events: none; font-weight: 600; }
+.toast { position: fixed; left: 50%; bottom: 48px; transform: translate(-50%, 20px); opacity: 0; z-index: 70; background: #1c1c1e; border: 1px solid var(--blue); color: var(--ink); padding: 9px 16px; border-radius: 8px; transition: .25s; pointer-events: none; font-weight: 600; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.warn { border-color: var(--warn); }
 .toast.err { border-color: var(--danger); }
@@ -830,6 +830,9 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4t-ParagonBoard .d4t-node { position: absolute; width: 1em; height: 1em; background: url(../assets/ui/paragon-tiles.webp) 0 0; cursor: pointer; transition: box-shadow .8s ease-out; }
 /* như maxroll: ô vừa cộng loé xanh, vừa bỏ loé đỏ (transition none lúc bật, mờ dần khi bỏ class) · ô được highlight khi hover chỉ số (.d4t-search) */
 .d4t-ParagonBoard .d4t-glow { transition: none; }
+/* ô mất nối (ô phía trước bị tắt): giữ điểm, không tính */
+.d4t-ParagonBoard .d4t-node.d4t-cut:after { content: ''; position: absolute; inset: 3px; z-index: 8; border: 4px solid #ff3b3b; border-radius: 8px; background: #f004; pointer-events: none; }
+.pb-cut { color: #ff6b6b; }
 .d4t-ParagonBoard .d4t-glow-red { box-shadow: inset 0 0 0 64px #f005; }
 .d4t-ParagonBoard .d4t-glow-green { box-shadow: inset 0 0 0 64px #0f05; }
 .d4t-ParagonBoard .d4t-search:after { content: ""; position: absolute; inset: 0; z-index: 9; background: #00ff0026; pointer-events: none; }
