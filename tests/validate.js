@@ -1085,7 +1085,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return out;
   });
   check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái mạnh hơn, không phụ thuộc thứ tự trên bar; đổi rổ Crit hoặc skill không gây damage → không báo; class tách ở js/classes',
-    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 7 && only.ready === 'rogue', JSON.stringify(only));
+    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 7 && only.ready.startsWith('rogue'), JSON.stringify(only));
 
   // ---- Paragon: đọc đúng mô tả node Legendary / glyph (số và điều kiện) ----
   const pgTxt = await page.evaluate(() => {
@@ -1099,11 +1099,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null];
     const run = (alloc) => { v.paragon.boards = [{ id: bid, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc }]; return P.calc.skillBreakdown(v, 'Rogue_Flurry').total; };
     const k = run([cell]) / run([]);
+    // Cheap Shot trên board: quái CC → 1 dòng +100% (không tách 50% và 33.3%), tổng ×2
+    const cb = Object.keys(pd.boards).find((id) => pd.boards[id].cells.some((c) => c && pd.nodes[c].name === 'Cheap Shot')), cc = pd.boards[cb].cells.findIndex((c) => c && pd.nodes[c].name === 'Cheap Shot');
+    const csRun = (alloc) => { v.paragon.boards = [{ id: cb, x: 0, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc }]; return P.calc.skillBreakdown(v, 'Rogue_Flurry'); };
+    const c1 = csRun([cc]), csRows = c1.poolsHit.src.filter((x) => /Cheap Shot/.test(x.label)), cs = [csRows.length, csRows[0].value, csRows[0].label, c1.poolsHit.total / csRun([]).poolsHit.total];
     [v.paragon, v.skills.bar] = JSON.parse(saved);
-    return { eld: node('Eldritch Bounty'), cheap: node('Cheap Shot'), danse: node('Danse Macabre'), ambush: node('Deadly Ambush'), vers: gl('Versatility'), dev: gl('Devious'), canny: gl('Canny'), combat: gl('Combat'), bane: gl('Bane'), volley: gl('Volley'), ranger: gl('Ranger'), k };
+    return { eld: node('Eldritch Bounty'), cheap: node('Cheap Shot'), cs, danse: node('Danse Macabre'), ambush: node('Deadly Ambush'), vers: gl('Versatility'), dev: gl('Devious'), canny: gl('Canny'), combat: gl('Combat'), bane: gl('Bane'), volley: gl('Volley'), ranger: gl('Ranger'), k };
   });
   check('Paragon đọc đúng mô tả: Eldritch Bounty ×1.6 (Poison/Shadow/Cold) · Cheap Shot ×1.5 (CC ×2) · Danse Macabre theo bar · Versatility chỉ skill không phải Basic/Core · Devious 15% (không cộng thêm 3%) · Canny +15% · Combat chỉ đòn Crit · Bane ×1.2 độc (FORMULA §4.1) · Volley / Ranger đúng loại skill',
-    pgTxt.eld === 'M=0.6?types:Poison,Cold,Shadow' && Math.abs(pgTxt.k - 1.6) < 1e-9 && pgTxt.cheap === 'M=0.5, M=0.3333?cc' && pgTxt.danse === 'M=0.6?bar:Mobility,Subterfuge' && pgTxt.ambush === 'crit_ind_list=0.6?crit&bar:Trap, M=0.6?dot&bar:Trap' &&
+    pgTxt.eld === 'M=0.6?types:Poison,Cold,Shadow' && Math.abs(pgTxt.k - 1.6) < 1e-9 && pgTxt.cheap === 'M=0.5' && pgTxt.cs[0] === 1 && pgTxt.cs[1] === 1 && /×2 với Crowd Controlled/.test(pgTxt.cs[2]) && Math.abs(pgTxt.cs[3] - 2) < 1e-9 && pgTxt.danse === 'M=0.6?bar:Mobility,Subterfuge' && pgTxt.ambush === 'crit_ind_list=0.6?crit&bar:Trap, M=0.6?dot&bar:Trap' &&
     pgTxt.vers === 'M=0.154, M=0.25?not:Basic,Core' && pgTxt.dev === 'M=0.2?cc, M=0.15' && pgTxt.canny === 'M=0.154?type:Non-Physical, M=0.15?type:Non-Physical' && pgTxt.combat === 'crit_ind_list=0.2?crit' &&
     pgTxt.bane === 'M=0.154?types:Poison, M=0.2?type:Poison&dot' && pgTxt.volley === 'M=0.441?tags:Arrow Storm' && pgTxt.ranger === 'M=0.154?tags:Marksman', JSON.stringify(pgTxt));
 
@@ -1660,7 +1664,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   }));
   check('Data nạp theo version (data/<version>/rogue.js), build lưu dataVersion', dv.loaded && dv.loaded === dv.def && dv.loaded === dv.meta && dv.build === dv.loaded && dv.script, JSON.stringify(dv));
 
-  // ---- Data Barbarian: có trong versions.js, chưa nạp vào trang (class chưa bật), số khớp công thức maxroll ----
+  // ---- Data Barbarian: có trong versions.js, class có trong ô chọn, số khớp công thức maxroll ----
   const bb = await page.evaluate(async () => {
     const v = window.D4VERSIONS.list.find((x) => x.id === window.D4DATA_VERSION);
     const src = await (await fetch('data/' + v.id + '/barbarian.js')).text();
@@ -1676,8 +1680,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       shout: /20% Damage Reduction for 8 seconds/.test(t('Barbarian_ChallengingShout')), iron: /Cooldown: 30 seconds/.test(t('Barbarian_IronMaelstrom')), grasp: /Charges: 2 ?Charge Cooldown: 11 seconds/.test(t('Barbarian_SteelGrasp')),
     };
   });
-  check('Data Barbarian: đủ skill / board, ô Bludgeoning / Slashing / 2 vũ khí 1H, số skill khớp maxroll; chưa nạp vào trang',
-    bb.listed && !bb.loaded && !bb.menu && bb.active === 24 && bb.boards === 10 && bb.ver && bb.mace === 'Bludgeoning' && bb.pole === 'Slashing' && bb.sword === 'Weapon1/Weapon2' && !bb.foreign &&
+  check('Data Barbarian: đủ skill / board, ô Bludgeoning / Slashing / 2 vũ khí 1H, số skill khớp maxroll; có trong ô chọn Class',
+    bb.listed && bb.menu && bb.active === 24 && bb.boards === 10 && bb.ver && bb.mace === 'Bludgeoning' && bb.pole === 'Slashing' && bb.sword === 'Weapon1/Weapon2' && !bb.foreign &&
     bb.bash && bb.rend && bb.shout && bb.iron && bb.grasp, JSON.stringify(bb));
 
   // ---- Gộp nguồn trùng (22 node "Start: Dexterity", 3 node "Damage to Elites"…) thành 1 dòng ×N ----
@@ -1809,6 +1813,69 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     /Shadow Imbuement — Ferocity/.test(bpt.from) && /Concealment — Ferocity/.test(bpt.from) && bpt.free === 'Side' && bpt.cast === '[["as_bucket_2_list",0.4],["charm_mult_list",2.5]]', JSON.stringify([bpt.from, bpt.free, bpt.cast]));
   await page.evaluate((k) => P.setBuild(k), bpt.keep);
   await wait(200);
+
+  // ---- Barbarian: 4 ô vũ khí, Weapon Expertise + Technique, chọn bộ vũ khí, Berserking, từng đòn của skill ----
+  await page.evaluate(() => { window.__rogue = JSON.stringify(P.build); });
+  page.once('dialog', (d) => d.accept()); // "đổi class sẽ tạo build trống"
+  await page.locator('.cb-item select').first().selectOption('barbarian');
+  await wait(500);
+  const bar1 = await page.evaluate(() => {
+    const v = P.variant(), D = P.data(), base = (t) => Object.values(D.bases).find((b) => b.itemType === t).id, mk = (t) => Object.assign(P.newGear('legendary'), { base: base(t) });
+    Object.assign(v.gear, { Weapon1: mk('Sword'), Weapon2: mk('Axe'), Bludgeoning: mk('Mace2H'), Slashing: mk('Polearm') });
+    const set = (id, mods) => D.skillTree.nodes.forEach((n, i) => { if (n.power === id && (n.kind === 'skill' || mods.includes(n.mod))) v.skills.tree[i] = n.kind === 'skill' ? 5 : 1; });
+    const B = 'Barbarian_';
+    set(B + 'Whirlwind', ['UpgradeB', 'Upgrade2']); set(B + 'HammeroftheAncients', []); set(B + 'Rend', []); set(B + 'DoubleSwing', ['UpgradeA']); set(B + 'IronMaelstrom', []);
+    v.skills.bar = [B + 'Whirlwind', B + 'HammeroftheAncients', B + 'Rend', B + 'DoubleSwing', B + 'IronMaelstrom', null];
+    const run = (id, o) => P.calc.run(v, { skill: B + id, ...o }), br = (id, o) => P.calc.skillBreakdown(v, B + id, o), sum = (r) => r.weapons.map((w) => w.slot).join('+');
+    const res = { ars: ['Whirlwind', 'HammeroftheAncients', 'Rend', 'DoubleSwing'].map((id) => { const r = run(id); return [r.arsenal, sum(r), r.env.arsenalOpts.length]; }) };
+    const ww = br('Whirlwind'), one = ['dual', 'blunt', 'slash'].map((a) => br('Whirlwind', { arsenal: a }).total);
+    res.best = Math.abs(ww.total / Math.max(...one) - 1) < 1e-9;
+    res.ww = [run('Whirlwind').dtype, ww.dots.map((x) => [x.label, x.type, +(x.raw / ww.hitPct).toFixed(3)])];
+    res.cost = P.calc.resourceCost(D.skills[B + 'Whirlwind'], 5, run('Whirlwind'));
+    res.im = br('IronMaelstrom').dots.map((x) => x.label + ' ' + x.weapon.toFixed(0));
+    const w = Object.fromEntries(P.calc.weaponsOn(v, D).map((x) => [x.slot, (x.min + x.max) / 2]));
+    res.wd = Math.abs(br('HammeroftheAncients').weapon - w.Bludgeoning) < 1e-6 && Math.abs(br('DoubleSwing').weapon - w.Weapon1 - w.Weapon2) < 1e-6;
+    // Berserking: không nguồn → tắt; Wrath of the Berserker + nhánh +25% → 50%[x]; bấm tay cũng bật được
+    const bz = () => { const x = run('Rend').src.find((q) => q.key === 'berserking'); return [x.on, +x.value.toFixed(3)]; };
+    const t0 = br('Rend').total; res.bz = [bz()];
+    v.calc = { ...v.calc, on: { berserking: true } }; res.bz.push(bz()); res.bzK = +(br('Rend').total / t0).toFixed(4);
+    v.calc = { ...v.calc, on: {} }; set(B + 'WrathoftheBerserker', ['Upgrade2']); v.skills.bar[5] = B + 'WrathoftheBerserker'; res.bz.push(bz());
+    // Technique Two-Handed Sword: +20% sát thương trực tiếp thành Bleeding
+    v.technique = 'Sword2H'; const rd = br('Rend'), ex = rd.dots.find((x) => /Sword Expertise/.test(x.label)); res.sw = ex && +(ex.final / rd.hitFinal).toFixed(4);
+    v.calc = { ...v.calc, skill: B + 'Whirlwind' }; P.setBuild(P.build);
+    return res;
+  });
+  await wait(500);
+  const barUi = await page.evaluate(() => ({ exp: document.querySelectorAll('.bb-expertise .bb-skill').length, lab: [...document.querySelectorAll('.eq-expertise .eyebrow')].map((x) => x.textContent).join(), icons: [...document.querySelectorAll('.bb-icon')].filter((x) => /assets\/icons/.test(x.style.backgroundImage)).length, ars: [...document.querySelectorAll('.ch-arsenal .dt-btn')].map((x) => x.textContent), art: getComputedStyle(document.querySelector('.eq-art')).backgroundImage }));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: OUT + '/10-barbarian.png' });
+  await page.locator('.bb-technique .bb-skill').click();
+  const techN = await page.locator('.tm-skill:not(.tm-none)').count();
+  await page.locator('.tm-skill', { hasText: 'Polearm' }).click();
+  await wait(300);
+  const techNow = await page.evaluate(() => P.variant().technique);
+  await page.locator('.ch-arsenal .dt-btn', { hasText: /^Dual Wield$/ }).click();
+  await wait(300);
+  const arsNow = await page.evaluate(() => P.calc.run(P.variant(), { skill: 'Barbarian_Whirlwind' }).arsenal);
+  await page.locator('#sec-calc').screenshot({ path: OUT + '/10-barbarian-calc.png' });
+  await page.locator('.sec-tab', { hasText: 'Skills' }).click();
+  await wait(500);
+  await page.screenshot({ path: OUT + '/10-barbarian-skills.png' });
+  check('Barbarian: mỗi skill đúng bộ vũ khí (Whirlwind tự lấy bộ mạnh nhất, HotA Bludgeoning, Rend Slashing, Double Swing 2 vũ khí 1H), Weapon Damage = tổng vũ khí trong bộ, chọn tay được',
+    JSON.stringify(bar1.ars.slice(1)) === '[["blunt","Bludgeoning",1],["slash","Slashing",2],["dual","Weapon1+Weapon2",1]]' && bar1.ars[0][2] === 3 && bar1.best && bar1.wd && arsNow === 'dual' && barUi.ars.length === 4, JSON.stringify([bar1.ars, bar1.best, bar1.wd, arsNow, barUi.ars]));
+  check('Barbarian: Whirlwind nhánh lửa → Fire, có vụ nổ + Burning, cost 15 + 10 Fury mỗi giây; Iron Maelstrom 3 đòn, mỗi đòn 1 bộ vũ khí',
+    bar1.ww[0] === 'Fire' && JSON.stringify(bar1.ww[1]) === '[["Nổ","Fire",0.25],["Burning","Fire",0.699]]' && bar1.cost.value === 25 && bar1.cost.perSec && bar1.im.length === 4, JSON.stringify([bar1.ww, bar1.cost, bar1.im]));
+  check('Barbarian: Berserking 25%[x] (tắt khi build không có nguồn, tick tay được), Wrath of the Berserker +25% → 50%[x]; Technique Two-Handed Sword = 20% sát thương trực tiếp thành Bleeding',
+    JSON.stringify(bar1.bz) === '[[false,0.25],[true,0.25],[true,0.5]]' && bar1.bzK === 1.25 && bar1.sw === 0.2, JSON.stringify([bar1.bz, bar1.bzK, bar1.sw]));
+  check('Barbarian: khối Weapon Expertise dưới Talisman như maxroll (4 loại đang mang + Technique, menu 7 loại)',
+    barUi.exp === 4 && barUi.lab === 'Weapon Expertise' && barUi.icons === 5 && /class-barbarian/.test(barUi.art) && techN === 7 && techNow === 'Polearm', JSON.stringify([barUi, techN, techNow]));
+  const bShare = await page.evaluate(async () => [await P.store.shareUrl(), JSON.stringify(P.build)]);
+  const pb = await browser.newPage();
+  await pb.goto(bShare[0], { waitUntil: 'networkidle' });
+  check('Barbarian: share link mở lại khớp build', (await pb.evaluate(() => JSON.stringify(P.build))) === bShare[1], bShare[0].length + ' ký tự');
+  await pb.close();
+  await page.evaluate(() => P.setBuild(JSON.parse(window.__rogue)));
+  await wait(500);
 
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));

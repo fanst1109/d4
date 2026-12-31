@@ -5,6 +5,7 @@
 .d4t-PlannerTreeScroll:active{cursor:grabbing}
 .d4t-PlannerTreeScroll .d4t-TreeGraph{width:2560px;height:5120px;background-position:center}
 .d4t-PlannerTreeScroll .d4t-TreeGraph.d4t-class-rogue{background-image:url(../assets/ui/tree-rogue.webp)}
+.d4t-PlannerTreeScroll .d4t-TreeGraph.d4t-class-barbarian{background-image:url(../assets/ui/tree-barbarian.webp)}
 .d4t-TreeGraph{position:absolute;transform-origin:top left}
 .d4t-TreeGraph .d4t-node{background-image:url(../assets/ui/tree-frames.webp);position:absolute;transform:translate(-50%,-50%);z-index:1}
 .d4t-TreeGraph .d4t-node .d4t-icon{position:absolute;background-size:contain;background-position:center;background-repeat:no-repeat;cursor:pointer;filter:brightness(50%)}

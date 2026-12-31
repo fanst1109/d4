@@ -33,8 +33,11 @@ const media = "https://assets-ng.maxroll.gg/d4-tools/static/media/"
 
 // tên file đích → tên file trên CDN maxroll
 var uiFiles = map[string]string{
-	"class-rogue.webp": "rogue-v2.fba73149.webp",
-	"gothic-bg.webp":   "gothic-bg.69e54381.webp",
+	"class-rogue.webp":     "rogue-v2.fba73149.webp",
+	"gothic-bg.webp":       "gothic-bg.69e54381.webp",
+	"class-barbarian.webp": "barbarian-v2.d6390af0.webp",
+	"tree-barbarian.webp":  "bg-barbarian.84d5d99b.webp",
+	"spec-barbarian.webp":  "spec-barbarian.7a9e6686.webp", // khung Weapon Expertise / Technique
 	// Talisman: hình khung + ô seal / charm
 	"talismans.webp":         "talismans.7864b0c3.webp",
 	"seal-slot.webp":         "seal-slot.50adcaff.webp",

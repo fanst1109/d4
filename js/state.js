@@ -10,6 +10,7 @@
  *   skills: { bar: [powerId|null ×6], tree: { [nodeIndex]: rank } },
  *   paragon:{ boards: [ { id, x, y, rot, glyph, glyphLvl, alloc: [cellIndex] } ] },
  *   extras: [ { id, label, bucket, value } ] // nhập tay vào 1 rổ của FORMULA.md (bảng Stats)
+ *   technique: loại vũ khí (vd 'Axe')      // Barbarian: Weapon Expertise gắn ở ô Technique
  *   calc:   { skill, vuln, dot, close, …, off:{}, on:{} } // điều kiện tính damage
  * }
  * GearItem = {
@@ -39,11 +40,16 @@
     Helm: 'Helm', Chest: 'Chest Armor', Gloves: 'Gloves', Pants: 'Pants',
     Boots: 'Boots', Amulet: 'Amulet', Ring1: 'Left Ring', Ring2: 'Right Ring',
     Weapon1: 'Dual-Wield Weapon 1', Weapon2: 'Dual-Wield Weapon 2', Ranged: 'Ranged Weapon', Offhand: 'Offhand',
+    Bludgeoning: 'Bludgeoning Weapon', Slashing: 'Slicing Weapon',
   };
+  // loại item trong data → tên như maxroll (Sword2H → Two-Handed Sword)
+  P.typeName = (t) => String(t || '').replace(/^(\w+)2H$/, 'Two-Handed $1');
+  // tên ô theo class (Barbarian: Mainhand / Offhand)
+  P.slotLabel = (slot) => ((P.CLASS[P.build && P.build.cls] || {}).slotLabel || {})[slot] || P.SLOT_LABEL[slot] || slot;
   // Số ô socket tối đa theo slot
   P.SLOT_SOCKETS = {
     Helm: 2, Chest: 2, Gloves: 0, Pants: 2, Boots: 0, Amulet: 1, Ring1: 1, Ring2: 1,
-    Weapon1: 1, Weapon2: 1, Ranged: 2, Offhand: 1,
+    Weapon1: 1, Weapon2: 1, Ranged: 2, Offhand: 1, Bludgeoning: 2, Slashing: 2,
   };
   P.SLOT_AFFIXES = 4;   // Modifiers
   P.SLOT_TEMPERS = 1;   // Tempering (1 dòng, luôn Greater — user chốt)
@@ -112,7 +118,7 @@
       // chỉ giữ lựa chọn còn chỉnh được trên UI; bỏ điều kiện của dialog Effects cũ (vuln, overpower, Torment…) → dùng mặc định
       const oc = nv.calc || {};
       nv.calc = {};
-      ['skill', 'dtype', 'off', 'on'].forEach((k) => { if (k in oc) nv.calc[k] = oc[k]; });
+      ['skill', 'dtype', 'arsenal', 'off', 'on'].forEach((k) => { if (k in oc) nv.calc[k] = oc[k]; });
       const t = nv.talisman = Object.assign({ seal: null, charms: [] }, nv.talisman);
       t.charms = (t.charms || []).slice(0, 6);
       while (t.charms.length < 6) t.charms.push(null);

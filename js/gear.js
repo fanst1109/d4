@@ -71,15 +71,15 @@
     const a2 = g.aspect2 && P.calc.extraAspectSlot(slot, d) ? d.aspects[g.aspect2] || null : null;
     if (g.kind === 'unique') {
       const u = d.uniques[g.unique];
-      return u ? { name: u.name, type: u.itemType, icon: u.icon, rarity: 'unique', sub: 'Mythic Unique ' + u.itemType, u, a2 } : null;
+      return u ? { name: u.name, type: u.itemType, icon: u.icon, rarity: 'unique', sub: 'Mythic Unique ' + P.typeName(u.itemType), u, a2 } : null;
     }
     const b = d.bases[g.base] || d.bases[defaultBase(slot)];
     const a = g.aspect && d.aspects[g.aspect];
     const type = b ? b.itemType : slotBase(slot);
     return {
       // giống maxroll: món legendary hiện tên aspect rút gọn ("Imitated Imbuement")
-      name: a ? shortAspect(a) : (b ? b.name : P.SLOT_LABEL[slot]),
-      type, icon: b && b.icon, rarity: 'legendary', sub: 'Legendary ' + (type === 'Chest' ? 'Chest Armor' : type), b, a, a2,
+      name: a ? shortAspect(a) : (b ? b.name : P.slotLabel(slot)),
+      type, icon: b && b.icon, rarity: 'legendary', sub: 'Legendary ' + (type === 'Chest' ? 'Chest Armor' : P.typeName(type)), b, a, a2,
     };
   }
 
@@ -168,7 +168,7 @@
       item,
       h('div.slot-info', it
         ? [h('div.slot-title.r-' + it.rarity, it.name), it.a2 ? h('div.slot-title.slot-aspect.c-transfigured', shortAspect(it.a2)) : null, h('div.slot-sub', it.sub)]
-        : h('div.slot-name', P.SLOT_LABEL[slot])));
+        : h('div.slot-name', P.slotLabel(slot))));
     if (it) P.tip(el, () => P.itemTooltip(slot, g));
     return el;
   }
@@ -299,7 +299,7 @@
       };
       rows();
       return [
-        h('div.sel-cats', types.map(([t, ic]) => h('button.sel-cat' + (t === cat ? '.on' : ''), { onclick: () => { cat = t; draw(); } }, h('span.ic', { style: bg(ic) }), t))),
+        h('div.sel-cats', types.map(([t, ic]) => h('button.sel-cat' + (t === cat ? '.on' : ''), { onclick: () => { cat = t; draw(); } }, h('span.ic', { style: bg(ic) }), P.typeName(t)))),
         h('div.sel-main',
           h('div.sel-search', h('input.input', { type: 'search', placeholder: 'Search items…', oninput: (e) => { q = e.target.value; rows(); } })),
           list),
@@ -627,7 +627,7 @@
       dlg.replaceChildren(
         h('div.dlg-head',
           tabs.map(([id, label]) => h('button.dlg-tab' + (tab === id ? '.on' : ''), { disabled: id === 'edit' && !g, onclick: () => { tab = id; openSec = null; draw(); } }, label)),
-          h('span.dlg-slot', P.SLOT_LABEL[slot]),
+          h('span.dlg-slot', P.slotLabel(slot)),
           h('button.dlg-x', { title: 'Đóng', onclick: close }, '✕')),
         h('div.dlg-body', body),
         dmgDelta(),
@@ -702,7 +702,37 @@
   // ---------- Cột phải: Talisman (aspect / unique / gem xem ở paperdoll — như maxroll) ----------
   function sideSummary() {
     return h('div.eq-side',
-      h('div.eq-side-sec', h('div.eyebrow', { style: { textAlign: 'left' } }, 'Talisman'), P.talisman.panel()));
+      h('div.eq-side-sec', h('div.eyebrow', { style: { textAlign: 'left' } }, 'Talisman'), P.talisman.panel()),
+      expertiseBlock());
+  }
+  // Weapon Expertise (Barbarian) như maxroll .barbarian_BarbarianBar: loại vũ khí đang mang + ô Technique. Luôn rank 10
+  function expertiseBlock() {
+    const list = D().expertise, v = P.variant();
+    if (!list) return null;
+    const worn = new Set(P.calc.weaponsOn(v, D()).map((w) => w.type));
+    const tip = (x, tech) => `<div class="gtip"><div class="gtip-title">${P.esc(x.name)}</div><div class="gtip-sub">${tech ? 'Technique · ' : ''}Rank 10/10</div><div class="gtip-sep left"></div><ul><li class="l-power">${x.desc}</li></ul></div>`;
+    const cell = (x) => { const el = h('div.bb-skill', h('div.bb-frame', h('div.bb-icon', { style: bg(x.icon) })), h('div.bb-level', '10')); P.tip(el, () => tip(x)); return el; };
+    const cur = list.find((x) => x.itemType === v.technique);
+    const tech = h('div.bb-skill' + (cur ? '' : '.empty'), { onclick: (e) => techniqueMenu(e.currentTarget, list, cur) },
+      h('div.bb-frame', cur ? h('div.bb-icon', { style: bg(cur.icon) }) : null), h('div.bb-level', cur ? '10' : ''));
+    P.tip(tech, () => (cur ? tip(cur, true) : '<div class="tt-sub">Technique — bấm để chọn 1 Expertise áp cho mọi skill</div>'));
+    const eq = list.filter((x) => worn.has(x.itemType));
+    return h('div.eq-side-sec.eq-expertise', h('div.eyebrow', { style: { textAlign: 'left' } }, 'Weapon Expertise'),
+      h('div.barb-bar', eq.length ? h('div.bb-expertise', eq.map(cell)) : null, h('div.bb-technique', tech)));
+  }
+  function techniqueMenu(at, list, cur) {
+    P.hideTip();
+    const pick = (t) => { wrap.remove(); const v = P.variant(); if (t) v.technique = t; else delete v.technique; P.changed('gear'); };
+    const menu = h('div.tech-menu', list.map((x) => {
+      const el = h('div.tm-skill' + (x === cur ? '.on' : ''), { onclick: () => pick(x.itemType) }, h('div.tm-frame', h('div.tm-icon', { style: bg(x.icon) })), h('div', x.name));
+      P.tip(el, () => `<div class="gtip"><div class="gtip-title">${P.esc(x.name)}</div><div class="gtip-sep left"></div><ul><li class="l-power">${x.desc}</li></ul></div>`);
+      return el;
+    }), cur ? h('div.tm-skill.tm-none', { onclick: () => pick(null) }, 'Bỏ Technique') : null);
+    const wrap = h('div.tech-wrap', { onclick: (e) => { if (e.target === wrap) { P.hideTip(); wrap.remove(); } } }, menu);
+    document.body.append(wrap);
+    const r = at.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(r.right - m.width, window.innerWidth - m.width - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - m.height - 8)) + 'px';
   }
 
   // ---------- Render section ----------

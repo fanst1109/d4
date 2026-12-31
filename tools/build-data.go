@@ -81,6 +81,9 @@ var builtinConst = map[string]float64{
 // glyph tối đa level 150 (maxroll glyphMaxLevel) → mọi giá trị glyph lấy ở 150
 const glyphMaxLevel = 150
 
+// Weapon Expertise (Barbarian) rank tối đa
+const expertiseMaxRank = 10
+
 var damageTypes = []string{"Physical", "Fire", "Lightning", "Cold", "Poison", "Shadow", "Holy"}
 
 // Item label (arAllowedItemLabels / arItemLabels) → slot planner.
@@ -835,6 +838,9 @@ func (p *parser) ident(name string) float64 {
 	if strings.HasPrefix(name, "Mod.") || name == "ADVANCED_TOOLTIP" {
 		return 0
 	}
+	if strings.HasPrefix(name, "Weapon_Expertise_Level") { // Barbarian: luôn tính Expertise rank tối đa (như mặc định của maxroll)
+		return expertiseMaxRank
+	}
 	// Unique luôn render ở bậc Mythic (giá trị max, user chốt 2026-12-30)
 	if name == "SF.IsMythic" {
 		return 1
@@ -1192,11 +1198,15 @@ func (s *Stats) render(tpl string, env Env) string {
 				continue
 			}
 			parts := strings.Split(inner, "|")
-			spec := ""
+			spec, k := "", 1.0
+			if len(parts) > 2 && strings.TrimSpace(parts[2]) == "*100" { // "[Affix_Value_1|%x|*100]": giá trị là tỉ lệ, hiện ra phần trăm
+				k = 100
+				parts[2] = ""
+			}
 			if len(parts) > 1 {
 				spec = strings.Join(parts[1:], "") // "|1||%x|" = 1 chữ số thập phân + %x
 			}
-			v := s.eval(parts[0], env)
+			v := s.eval(parts[0], env) * k
 			b.WriteString(s.formatVal(v, spec))
 		case '\n':
 			emit("<br>")
@@ -1331,7 +1341,13 @@ func (e *PowerEnv) Var(name string) (float64, bool) {
 		switch name {
 		case "Resource Cost":
 			for _, rc := range arr(e.p["arResourceCosts"]) {
-				return e.b.st.eval(formula(obj(rc)["tInitialCost"]), e), true
+				v := e.b.st.eval(formula(obj(rc)["tInitialCost"]), e)
+				if v == 0 { // skill giữ phím (Whirlwind, Dance of Knives) trừ theo từng nhịp → ghi mức tối thiểu cần có để tung
+					if mn := e.b.st.eval(formula(obj(rc)["tMinRequired"]), e); mn > 0 {
+						v = mn
+					}
+				}
+				return v, true
 			}
 			return 0, true
 		case "Cooldown Time":
@@ -1863,6 +1879,7 @@ type Out struct {
 	Aspects   map[string]*Aspect `json:"aspects"`
 	Uniques   map[string]*Unique `json:"uniques"`
 	Affixes   map[string]*Affix  `json:"affixes"`
+	Expertise []*Expertise       `json:"expertise,omitempty"` // Weapon Expertise (Barbarian)
 	Bases     map[string]*Base   `json:"bases"`
 	Gems      map[string]*Gem    `json:"gems"`
 	Runes     map[string]*Rune   `json:"runes"`
@@ -2065,6 +2082,38 @@ var horadricLabelSlots = map[int][]string{
 }
 
 var reSetCond = regexp.MustCompile(`X2_Talisman_Set_([A-Za-z]+_\d+)_Equipped`)
+
+// tên 6 nhánh của cây skill theo thứ tự level
+var skillRoots = map[string][]string{
+	"rogue":     {"Basic", "Core", "Agility", "Subterfuge", "Imbuements", "Ultimate"},
+	"barbarian": {"Basic", "Core", "Defensive", "Brawling", "Weapon Mastery", "Ultimate"},
+}
+
+// Expertise: Weapon Expertise của 1 loại vũ khí ở rank tối đa
+type Expertise struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	ItemType string  `json:"itemType"`
+	Desc     string  `json:"desc"`
+	Icon     *uint32 `json:"icon"`
+}
+
+// loại vũ khí → file power, theo thứ tự của maxroll
+var expertisePowers = map[string][][2]string{
+	"barbarian": {{"Axe", "1HAxe"}, {"Mace", "1HMace"}, {"Sword", "1HSword"}, {"Axe2H", "2HAxe"}, {"Mace2H", "2HMace"}, {"Polearm", "2HPolearm"}, {"Sword2H", "2HSword"}},
+}
+
+func (b *Builder) buildExpertise(out *Out) {
+	for _, x := range expertisePowers[b.cls.id] {
+		id := "Barbarian_WeaponExpertise_" + x[1]
+		env := b.powerEnv(id)
+		stl := b.L.STL("Power_" + id)
+		if env.p == nil || stl["name"] == "" {
+			continue
+		}
+		out.Expertise = append(out.Expertise, &Expertise{ID: id, Name: stl["name"], ItemType: x[0], Desc: b.st.render(stl["desc"], env), Icon: iconPtr(env.p["hIconNormal"])})
+	}
+}
 
 type TreeRoot struct {
 	Tag  string `json:"tag"`
@@ -3606,10 +3655,10 @@ func fillIconsFromMaxroll(out *Out) {
 			}
 		}
 	}
-	// Root của cây skill Rogue theo thứ tự level (maxroll skillTreeTags[Rogue]) + icon tag
+	// Root của cây skill theo thứ tự level (maxroll skillTreeTags[<class>]) + icon tag
 	out.SkillTree.Roots = []TreeRoot{}
-	for _, t := range []string{"Basic", "Core", "Agility", "Subterfuge", "Imbuements", "Ultimate"} {
-		tag := "Skill_Primary_" + t
+	for _, t := range skillRoots[out.Meta.ClassID] {
+		tag := "Skill_Primary_" + strings.ReplaceAll(t, " ", "_")
 		out.SkillTree.Roots = append(out.SkillTree.Roots, TreeRoot{Tag: tag, Name: t, Icon: mx.SkillTags[tag].Image})
 	}
 	n := 0
@@ -3765,6 +3814,7 @@ func main() {
 	uAs := count("aspects", func() { b.buildAspects(out) })
 	uUn := count("uniques", func() { b.buildUniques(out) })
 	uAf := count("affixes", func() { b.buildAffixes(out) })
+	b.buildExpertise(out)
 	b.buildBases(out)
 	b.buildGems(out)
 	b.buildRunes(out)

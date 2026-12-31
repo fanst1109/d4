@@ -140,6 +140,7 @@ select.input { cursor: pointer; }
 .cb-sep { width: 1px; height: 22px; background: var(--line-2); }
 .cb-class { width: 26px; height: 26px; border-radius: 50%; background: #111 center 15% / 180% no-repeat; border: 1px solid #333; }
 .cb-class.c-rogue { background-image: url(../assets/ui/class-rogue.webp); }
+.cb-class.c-barbarian { background-image: url(../assets/ui/class-barbarian.webp); }
 .classbar select.input, .classbar input.input { background: transparent; border-color: transparent; font-weight: 700; color: #fff; font-size: 15px; }
 .classbar select.input:hover, .classbar input.input:hover { border-color: var(--line-2); }
 .badge-live { background: var(--blue); color: #fff; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 10px; letter-spacing: .04em; }
@@ -191,6 +192,7 @@ select.input { cursor: pointer; }
 .eq-bg { position: absolute; inset: 0; z-index: -3; background: url(../assets/ui/gothic-bg.webp); opacity: .55; }
 .eq-art { position: absolute; inset: 0; z-index: -2; background: no-repeat 50% 30% / contain; }
 .eq-art.c-rogue { background-image: url(../assets/ui/class-rogue.webp); }
+.eq-art.c-barbarian { background-image: url(../assets/ui/class-barbarian.webp); }
 .eq-overlay { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #0f0f10, rgba(15, 15, 16, .55) 32%, rgba(15, 15, 16, 0), rgba(15, 15, 16, .55) 68%, #0f0f10), linear-gradient(180deg, rgba(15, 15, 16, 0) 60%, #0f0f10); }
 .eq-slots { display: flex; justify-content: space-between; gap: 48px; }
 .eq-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -216,6 +218,26 @@ select.input { cursor: pointer; }
 .eq-list-item:hover { filter: brightness(1.2); }
 .eq-list-item .ic { width: 26px; height: 26px; border-radius: 50%; background: #111 center / cover no-repeat; border: 1px solid var(--line-2); flex: none; }
 
+/* Weapon Expertise của Barbarian (maxroll .barbarian_BarbarianBar + .technique-menu) */
+.barb-bar { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-evenly; align-items: center; gap: 8px; margin-top: 12px; color: var(--grey-1); font-size: 14px; }
+.bb-expertise { display: flex; }
+.bb-skill { display: flex; flex-direction: column; align-items: center; }
+.bb-frame { position: relative; background-image: url(../assets/ui/spec-barbarian.webp); }
+.bb-icon { position: absolute; inset: 2px; background: center / contain no-repeat; }
+.bb-expertise .bb-frame { width: 54px; height: 54px; background-position: -176px 0; }
+.bb-technique .bb-skill { cursor: pointer; }
+.bb-technique .bb-frame { width: 86px; height: 86px; background-position: -88px 0; }
+.bb-technique .empty .bb-frame { background-position: 0 0; }
+.bb-technique .bb-icon { inset: 10px; }
+.bb-level { height: 16px; margin: 2px 0; line-height: 16px; }
+.tech-wrap { position: fixed; inset: 0; z-index: 90; }
+.tech-menu { position: absolute; padding: 16px; background: url(../assets/ui/popup-bg.webp); border: 1px solid #4a4038; font-family: DiabloSerif; font-size: 16px; color: #ddd; }
+.tm-skill { display: flex; align-items: center; cursor: pointer; }
+.tm-skill:hover, .tm-skill.on { color: #fff; }
+.tm-frame { position: relative; width: 54px; height: 54px; margin-right: 4px; background: url(../assets/ui/spec-barbarian.webp) -230px 0; }
+.tm-icon { position: absolute; inset: 2px; background: center / contain no-repeat; }
+.tm-none { padding: 8px 4px 0; color: #9a9a9a; }
+
 /* 1 ô trang bị */
 .slot { display: flex; flex-direction: row; gap: 12px; align-items: center; padding: 4px 10px 4px 4px; border-radius: 8px; text-align: left; cursor: pointer; outline: none; }
 .slot:hover { background: rgba(255, 255, 255, .04); }
@@ -232,7 +254,7 @@ select.input { cursor: pointer; }
 .slot-empty { width: 34px; height: 48px; background: url(../assets/ui/slot-empty.webp) no-repeat; background-size: 306px auto; opacity: .9; }
 .slot-empty.e-Amulet { background-position-x: 0; }
 .slot-empty.e-Ring1, .slot-empty.e-Ring2 { background-position-x: -34px; }
-.slot-empty.e-Weapon1, .slot-empty.e-Weapon2, .slot-empty.e-Ranged { background-position-x: -68px; }
+.slot-empty.e-Weapon1, .slot-empty.e-Weapon2, .slot-empty.e-Ranged, .slot-empty.e-Bludgeoning, .slot-empty.e-Slashing { background-position-x: -68px; }
 .slot-empty.e-Offhand { background-position-x: -102px; }
 .slot-empty.e-Boots { background-position-x: -136px; }
 .slot-empty.e-Chest { background-position-x: -170px; }

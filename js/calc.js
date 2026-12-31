@@ -119,7 +119,7 @@
     const m = P.plain(text).replace(/,/g, '').match(/[-+]?\d+(\.\d+)?/);
     return m ? parseFloat(m[0]) : 0;
   };
-  const slotGroup = (slot) => /Weapon|Ranged|Offhand/.test(slot) ? 'weapon' : /Amulet|Ring/.test(slot) ? 'jewelry' : 'armor';
+  const slotGroup = (slot) => /Weapon|Ranged|Offhand|Bludgeoning|Slashing/.test(slot) ? 'weapon' : /Amulet|Ring/.test(slot) ? 'jewelry' : 'armor';
 
   // ---------- Dòng item: Greater / Masterwork (Quality) / vũ khí 2 tay — như maxroll 3.3 ----------
   // value = gốc × slotMult × (1 + 0.25·greater + quality/100 + 0.5·upgrade); attribute số nguyên → làm tròn xuống.
@@ -127,7 +127,7 @@
   // Dex 121 → 151 (Q25) · 182 (Greater) · 242 (Greater + upgrade); Bow ×2: Dex 180 → 540 (Greater).
   const MAX_QUALITY = 25;
   const GREATER_BONUS = 0.25, UPGRADE_BONUS = 0.5;
-  const TWO_HAND = /^(Bow|Crossbow|Staff|Polearm|Two-Handed|2H)/;
+  const TWO_HAND = /^(Bow|Crossbow|Staff|Polearm|Two-Handed|2H)|2H$/; // data: Bow, Polearm, Sword2H, Axe2H, Mace2H
 
   // định nghĩa 1 dòng: affix trong data, hoặc dòng cố định của unique
   function lineDef(id, g, data) {
@@ -300,7 +300,11 @@
   // cond: null (luôn) | 'crit' | 'vuln' | 'dot' | 'close' | 'distant' | 'cc' | 'elite' | 'healthy' | 'injured'
   //       | 'type:Cold' | 'tag:Core' | 'other' (điều kiện chưa rõ → mặc định tắt)
   // ======================================================================
-  const TAGS = [...new Set(['Basic', 'Core', ...Object.values(P.CLASS).flatMap((c) => c.tags || []), 'Ultimate', 'Companion', 'Non-Basic'])];
+  let tagCls = null, tagList = [];
+  function TAGS() {
+    if (tagCls !== P.build.cls) { tagCls = P.build.cls; tagList = [...new Set(['Basic', 'Core', ...(clsDef().tags || []), 'Ultimate', 'Companion', 'Non-Basic'])]; }
+    return tagList;
+  }
   // Nhớ kết quả đọc mô tả: cùng 1 dòng chữ luôn ra cùng kết quả, không đọc lại mỗi lần đổi build (xoá khi đổi data)
   const textMemo = new Map();
   let textData = null;
@@ -311,7 +315,17 @@
     return r.map((c) => ({ ...c }));
   }
   const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(text, mainStat));
-  const classifyPower = (html, multBucket, k) => memoText('P|' + multBucket + '|' + (k || 1) + '|' + html, () => readPower(html, multBucket, k));
+  // đồ dùng chung mọi class mà câu mô tả đọc máy sẽ sai điều kiện: n = mọi số "N%" theo thứ tự (đã chia 100)
+  const pctsOf = (html) => [...P.plain(rawVals(String(html || ''))).matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
+  const COMMON_FX = {
+    Razorplate: () => [], // chỉ Thorns
+    "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
+    "Banished Lord's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
+    'Ring of Starless Skies': (b, n) => [{ bucket: b, value: n[1], cond: null }], // đủ stack
+    'Aspect of Creeping Death': (b, n) => n.map((value) => ({ bucket: b, value, cond: 'dot' })),
+  };
+  // name: tên hiệu ứng, để class khai báo riêng (fx trong js/classes/<class>.js); không có thì đọc mô tả
+  const classifyPower = (html, multBucket, k, name) => memoText('P|' + multBucket + '|' + (k || 1) + '|' + (name || '') + '|' + html, () => (name && clsDef().fx && clsDef().fx(name, html, multBucket)) || (COMMON_FX[name] && COMMON_FX[name](multBucket, pctsOf(html))) || readPower(html, multBucket, k));
   // Nhớ kết quả tính theo NỘI DUNG build: 1 lần đổi build, các bảng hỏi cùng 1 phép tính nhiều lần. Giữ vài build gần nhất.
   // Kết quả dùng chung → nơi gọi không được sửa src / out
   const buildMemo = new Map();
@@ -336,6 +350,8 @@
       .replace(/^\+?([\d.]+)%\[x\] (.+)$/, 'x$1% $2'); // "+10%[x] Damage to Close Enemies" (seal / Horadric)
     const n = firstNumber(t);
     const pct = n / 100;
+    const own = clsDef().line && clsDef().line(t, pct);
+    if (own) return own;
     let m;
     if (/Weapon Damage$/.test(t) && !/%/.test(t)) return [{ bucket: 'weapon_flat', value: n }];
     if (new RegExp('^\\+?[\\d.]+ ' + STAT_NAME[mainStat] + '$').test(t)) return [{ bucket: 'main_stat', value: n }];
@@ -359,7 +375,7 @@
     if (/^x[\d.]+% All Damage Multiplier$/.test(t)) return [{ bucket: 'gear_elem_mult_list', value: pct }];
     if ((m = t.match(/^x[\d.]+% (\w+) Damage Multiplier$/)) || (m = t.match(/^[\d.]+%\[x\] (\w+) Damage$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: 'type:' + m[1] }];
     // [x] theo tag skill / điều kiện (seal, Horadric): FORMULA không có rổ gear riêng → misc; nguồn talisman đổi sang charm_mult_list
-    if ((m = t.match(/^x[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage Multiplier$/)) && TAGS.includes(m[1])) return [{ bucket: 'misc_mult_list', value: pct, cond: 'tag:' + m[1] }];
+    if ((m = t.match(/^x[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage Multiplier$/)) && TAGS().includes(m[1])) return [{ bucket: 'misc_mult_list', value: pct, cond: 'tag:' + m[1] }];
     // "20%[x] Damage" (seal): ×Damage chung → nhân độc lập (nguồn talisman → charm_mult_list, FORMULA §6.4b)
     if (/^x[\d.]+% Damage$/.test(t)) return [{ bucket: 'misc_mult_list', value: pct }];
     if (/^x[\d.]+% Damage (to|vs\.?) Close/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'close' }];
@@ -382,7 +398,7 @@
     if (/^\+?[\d.]+% Damage (to|vs\.?) Elites/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'elite' }];
     if (/^\+?[\d.]+% Damage (to|vs\.?) Healthy/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'healthy' }];
     if (/^\+?[\d.]+% Damage (to|vs\.?) Injured/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'injured' }];
-    if ((m = t.match(/^\+?[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage$/)) && TAGS.includes(m[1])) return [{ bucket: 'dmg_add_list', value: pct, cond: 'tag:' + m[1] }];
+    if ((m = t.match(/^\+?[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage$/)) && TAGS().includes(m[1])) return [{ bucket: 'dmg_add_list', value: pct, cond: 'tag:' + m[1] }];
     if (/Damage to Enemies Affected by Trap Skills$/i.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'bar:Trap' }];
     if (/%/.test(t) && /Damage/.test(t) && !/Reduction|Lucky Hit|Thorns/.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'other' }];
     return [];
@@ -402,7 +418,7 @@
     if (/Critical Strike Damage/i.test(t)) return 'crit';
     if (/Non-physical/i.test(t)) return 'type:Non-Physical';
     for (const d of DAMAGE_TYPES) if (new RegExp(d + ' damage', 'i').test(t)) return 'type:' + d;
-    for (const g of TAGS) if (new RegExp(g + ' Skills', 'i').test(t)) return 'tag:' + g;
+    for (const g of TAGS()) if (new RegExp(g + ' Skills', 'i').test(t)) return 'tag:' + g;
     if (/^\s*(you deal )?\s*$/i.test(t.replace(/increased damage/i, ''))) return null;
     return 'other';
   }
@@ -424,7 +440,7 @@
     if (/affected by (your )?Trap Skills/i.test(sentence)) return 'bar:Trap';
     const sk = ownSkill(sentence);
     if (sk) c.push('skill:' + sk);
-    const tagIn = (txt) => TAGS.filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*[Ss]kills?\\b').test(txt) && !(sk && sk === g));
+    const tagIn = (txt) => TAGS().filter((g) => new RegExp('\\b' + g + '\\b(,| or| and)?[\\w ,]*[Ss]kills?\\b').test(txt) && !(sk && sk === g));
     let tags = [];
     for (const f of focus || []) { tags = tagIn(f); if (tags.length) break; }
     if (!tags.length) tags = tagIn(sentence);
@@ -521,8 +537,7 @@
       if (/explodes the infection for\s*$/i.test(before)) { outPush({ bucket: 'imbue_potency_list', value: v, target: 'Shadow Imbuement' }); continue; }
       // "50%[x] increased damage, doubled against Crowd Controlled enemies" (Cheap Shot): luôn ×1.5, quái bị CC thành ×2
       if (/^\s*increased damage, doubled against Crowd Controlled/i.test(after)) {
-        outPush({ bucket: multBucket, value: v, cond: null });
-        outPush({ bucket: multBucket, value: (1 + 2 * v) / (1 + v) - 1, cond: 'cc', part: 'Crowd Controlled' });
+        outPush({ bucket: multBucket, value: v, cond: null, alt: { cond: 'cc', value: 2 * v, note: '×2 với Crowd Controlled' } }); // 1 dòng: 50%, có CC thì 100%
         continue;
       }
       // "Casting a Mobility or Subterfuge Skill increases your damage by 60%[x]" / "When you cast an Agility Skill, you deal 10%[x] increased damage":
@@ -754,7 +769,57 @@
     });
     return out;
   }
-  const skillTags = (v, data, s) => [...new Set([s.category, ...(s.tags || []), ...grantedTags(v, data, s)].filter(Boolean))];
+  const skillTags = (v, data, s) => [...new Set([s.category, ...(s.tags || []), ...grantedTags(v, data, s), ...(clsDef().extraTags ? clsDef().extraTags(classEnv(v, data), s) : [])].filter(Boolean))];
+
+  // Môi trường cho cơ chế riêng của class (js/classes/<class>.js): đồ đang mặc, nhánh skill đã học (theo rank), bonus set, dòng chỉ số.
+  // Nhớ theo nội dung build; collect() thêm phần theo skill đang tính (ctx, sk, weapons, arsenal, berserk).
+  function classEnv(v, data) {
+    return memoBuild('env', v, null, () => {
+      const cdef = clsDef(), cls = P.build.cls, setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
+      const st = buildSources(v, data, cls, MAIN_STAT[cls] || 'dex', setSt);
+      const bar = (v.skills.bar || []).filter((x, i, a) => x && data.skills[x] && a.indexOf(x) === i);
+      const powers = [];
+      Object.entries(v.gear || {}).forEach(([slot, g]) => {
+        if (!g) return;
+        aspectIds(slot, g, data).forEach(([, id]) => powers.push({ name: data.aspects[id].name, desc: scaleAspectDesc(rawVals(data.aspects[id].desc), aspectFactor(slot, g, data)), k: 1 }));
+        const u = g.kind === 'unique' && data.uniques[g.unique];
+        if (u) powers.push({ name: u.name, desc: rawVals(u.desc), k: 1, unique: true });
+      });
+      const worn = weaponsOn(v, data), cache = new Map();
+      const learned = (id) => {
+        if (cache.has(id)) return cache.get(id);
+        const s = data.skills[id], rk = rankFor(s, v, data, st.rankBonus), rank = Math.max(1, rk.total), mods = new Map();
+        rk.mods.forEach((m) => mods.set(m.key, m));
+        (cdef.freeMods ? cdef.freeMods(env) : []).forEach(([, sid, keys]) => { if (sid === id) (s.mods || []).filter((m) => keys.includes(m.key)).forEach((m) => mods.set(m.key, m)); });
+        const o = { mods, rank, text: plainBr(rankText(s.desc, s.rk, rank)) };
+        cache.set(id, o);
+        return o;
+      };
+      const env = {
+        v, data, bar, powers, worn, raw: st.raw, weapons: [], arsenal: null, ctx: {}, sk: null, id: null, berserk: false, crit: 0,
+        expertise: [...new Set(worn.map((w) => w.type))],
+        wears: (n) => powers.some((p) => p.name === n || (p.unique && p.name === n + ' (Crucible)')),
+        aspect: (n) => powers.find((p) => !p.unique && p.name === n) || null,
+        unique: (n) => powers.find((p) => p.unique && p.name === n) || null,
+        setCount: (n, need) => !!setSt && Object.entries(data.charmSets || {}).some(([sid, cs]) => cs.name === n && cs.bonuses.some((b) => b.n === need && (setSt.count[sid] || 0) >= setSt.need(b))),
+        onBar: (id) => bar.includes(id),
+        mods: (id) => learned(id).mods, modKeys: (id) => [...learned(id).mods.keys()], modName: (id, k) => learned(id).mods.get(k).name,
+        mod: (id, k) => { const l = learned(id), m = l.mods.get(k); return m ? plainBr(rankText(m.desc, m.rk, l.rank)) : ''; },
+        text: (id) => learned(id).text,
+        tags: (id) => skillTags(v, data, data.skills[id]),
+        makes(s, kind) { return cdef.makes ? cdef.makes(this, s, kind) : false; },
+        cdr: st.raw.reduce((a, r) => { const m = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/); return a + (m ? parseFloat(m[1]) / 100 : 0); }, 0),
+      };
+      let damaging = null;
+      Object.defineProperty(env, 'damaging', { get: () => (damaging = damaging || bar.filter((x) => dealsDamage(v, data, x))) });
+      if (cdef.maxFury) env.maxFury = cdef.maxFury(env);
+      if (cdef.ancients) env.ancients = cdef.ancients(env);
+      env.berserkFrom = cdef.berserkFrom ? cdef.berserkFrom(env) : [];
+      return env;
+    });
+  }
+  // vũ khí đang mang (theo thứ tự ô của class)
+  const weaponsOn = (v, data) => (clsDef().weaponSlots || ['Ranged', 'Weapon1', 'Weapon2']).map((s) => v.gear[s] && weaponOf(s, v.gear[s], data)).filter(Boolean);
 
   function skillInfo(v, data, ctx) {
     const bar = (v.skills.bar || []).filter(Boolean);
@@ -767,7 +832,7 @@
     tree.nodes.forEach((n, i) => {
       if (n.power !== id || !alloc[i]) return;
       if (n.kind === 'skill') rank += alloc[i];
-      if (n.kind === 'mod') {
+      if (n.kind === 'mod' && !clsDef().parts) {
         const mod = (s.mods || []).find((x) => x.key === n.mod);
         const mm = mod && P.plain(mod.desc).match(/deals? ([\d.]+)% damage/i);
         if (mm) { pct = parseFloat(mm[1]) / 100; pctFrom = 'nâng cấp ' + mod.name; }
@@ -806,6 +871,10 @@
     const s = data.skills[id];
     if (!s || s.isPassive || isImbue(id)) return false;
     if (cloneFrom(v, data, id)) return true;
+    if (clsDef().parts) {
+      const p = clsDef().parts(Object.assign(Object.create(classEnv(v, data)), { id, arsenal: 'blunt' }));
+      return !!p && (p.hit > 0 || p.more.length > 0);
+    }
     return skillDamageTokens(s.desc).length > 0 || RATIO.test(P.plain(s.desc)) || /^nâng cấp/.test(skillInfo(v, data, { skill: id }).pctFrom);
   }
 
@@ -851,16 +920,20 @@
     const t = P.plain(rankText(s.desc, s.rk, rank));
     const m = t.match(/Cooldown:\s*([\d.]+)/), ch = t.match(/Charges:\s*(\d+)/);
     const o = { base: m ? parseFloat(m[1]) : (clsDef().baseCooldown || {})[s.id] || 0, charges: ch ? +ch[1] : 1, flat: [], onCast: [], charge: [] };
+    const own = clsDef().cooldownOf ? clsDef().cooldownOf(s.id, mods.map((x) => x.key)) : null;
+    if (own === 0) return null;
+    if (own) o.base = own;
     for (const md of mods) {
       for (const x of sentences(rankText(md.desc, md.rk, rank))) {
         let q;
-        if (/no longer has a Cooldown/i.test(x)) return null;
+        if (/no longer has a Cooldown|\bhas no Cooldown/i.test(x)) return null;
         if ((q = x.match(/^Casting [\w ]+ reduces its Cooldown by ([\d.]+) seconds?/i))) { o.onCast.push({ label: md.name, value: +q[1] }); continue; }
         const trig = /\b(per|each time|when|whenever|after|chance|Killing|for each|every)\b/i;
         // "has an additional Charge and refunds a Charge when it kills…": Charge cộng thêm luôn có, điều kiện chỉ của vế sau
-        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (?:additional )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const n = +q[1] || 1; o.charges += n; o.charge.push({ label: md.name, value: n }); }
+        // "now has 3 Charges" (skill chỉ có 1): tổng số Charge
+        if ((q = x.match(/\b(?:has|gains?) (\d+|an) (additional )?Charges?\b/i)) && !trig.test(x.slice(0, q.index))) { const n = +q[1] ? +q[1] - (!q[2] && +q[1] > 1 && o.charges === 1 ? 1 : 0) : 1; o.charges += n; o.charge.push({ label: md.name, value: n }); }
         if (trig.test(x)) continue;
-        if ((q = x.match(/Cooldown is increased to ([\d.]+) seconds?/i) || x.match(/now has an? ([\d.]+) second Cooldown/i))) o.base = +q[1];
+        if ((q = x.match(/Cooldown is (?:increased|reduced) to ([\d.]+) seconds?/i) || x.match(/with an? ([\d.]+) second Cooldown/i) || x.match(/now has an? ([\d.]+) second Cooldown/i))) o.base = +q[1];
         if ((q = x.match(/Cooldown (?:is )?reduced by ([\d.]+) seconds?/i))) o.flat.push({ label: md.name, value: +q[1] });
       }
     }
@@ -873,6 +946,7 @@
     const data = P.data(), setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
     const mods = rankFor(s, v, data, []).mods;
     if (freeSides(data, setSt).has(s.id)) (s.mods || []).filter((m) => /^Side/.test(m.key) && !mods.includes(m)).forEach((m) => mods.push(m));
+    if (clsDef().freeMods) classEnv(v, data).mods(s.id).forEach((m) => { if (!mods.includes(m)) mods.push(m); });
     const o = cooldownBase(s, rank, mods);
     if (!o) return null;
     const tags = skillTags(v, data, s);
@@ -901,13 +975,19 @@
 
   // §6.4c resource cost: base (mô tả skill "Energy Cost: N") × (1 + Σ tăng cost, đã × max stack) × (1 − Σ Resource Cost Reduction)
   function resourceCost(s, rank, res) {
-    const m = P.plain(rankText(s.desc, s.rk, rank)).match(/(\w+) Cost:\s*([\d.]+)(?! per)/);
-    if (!m) return null;
-    const base = parseFloat(m[2]);
+    const m = P.plain(rankText(s.desc, s.rk, rank)).match(/(\w+) Cost:\s*([\d.]+)( per second)?/);
+    const own = clsDef().cost && res && res.env;
+    if (!m && !own) return null;
+    let base = m ? parseFloat(m[2]) : 0;
+    if (own) { base = clsDef().cost(base, res.env.modKeys(s.id).map((k) => res.env.mod(s.id, k))); if (!base) return null; } // nhánh có thể thêm / bỏ hẳn cost
+    else if (res && res.src) { // nhánh đã học: "Energy Cost is reduced to 20"
+      const env = classEnv(P.variant(), P.data());
+      env.modKeys(s.id).forEach((k) => { const q = env.mod(s.id, k).match(/ Cost is reduced to ([\d.]+)/i); if (q) base = parseFloat(q[1]); });
+    }
     const on = ((res && res.src) || []).filter((x) => x.on);
     const inc = on.filter((x) => x.bucket === 'resource_cost_inc').reduce((a, x) => a + x.value, 0);
     const red = Math.min(on.filter((x) => x.bucket === 'resource_cost_red').reduce((a, x) => a + x.value, 0), 1);
-    return { type: m[1], base, inc, red, value: Math.max(0, base * (1 + inc) * (1 - red)) };
+    return { type: m ? m[1] : CLASS_RESOURCE[P.build.cls].name, perSec: !!(m && m[3]), base, inc, red, value: Math.max(0, base * (1 + inc) * (1 - red)) };
   }
   // ---- Mốc Attack Speed (breakpoint): game chạy 60 khung / giây nên 1 lần tung luôn là số khung nguyên ----
   // Các mốc của 1 Weapon Speed: [{ frames, need (% Attack Speed), est }], chậm → nhanh. Có bảng đo thì dùng bảng;
@@ -962,6 +1042,14 @@
   //   hit  = base × Additive × Gear × Multiplicative × Vulnerable × (1 − Enemy DR)
   //   overtime = base_dot × các rổ với điều kiện DoT bật (rổ Gear DoT [x], nguồn "damage over time")
   //   final = hit + overtime (không Crit)
+  // tích các rổ của 1 lần tính
+  const poolsOf = (x) => {
+    const out = x.out, vuln = x.inp.is_vuln ? VULN_FACTOR : 1, dr = 1 - x.inp.monster_dr;
+    const gear = out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket;
+    const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
+    const nInd = x.src.filter((q) => q.on && IND.includes(q.bucket)).length;
+    return { add: out.additive_bucket_multiplier, gear, ind: out.independent_multiplier, nInd, vuln, dr, total: out.additive_bucket_multiplier * gear * out.independent_multiplier * vuln * dr, src: x.src, out };
+  };
   const skillBreakdown = (v, id, over) => { v = v || P.variant(); return memoBuild('b|' + (id || '') + '|', v, over, () => breakdown(v, id, over)); };
   function breakdown(v, id, over) {
     const r = run(v, { ...over, ...(id ? { skill: id } : null), dot: false });
@@ -969,6 +1057,7 @@
     const perm = cloneFrom(v, P.data(), r.sk.id);
     if (perm) return cloneBreakdown(v, P.data(), r.sk.s, perm, over);
     const imb = r.imbue && r.imbue.active ? { imbue: r.imbue.active } : null; // các lần chạy Overtime dùng cùng Imbuement
+    if (clsDef().parts) return partsBreakdown(v, r);
     const s = r.sk.s, rank = r.inp.skill_rank, o = r.out;
     const toks = skillDamageTokens(rankText(s.desc, s.rk, rank));
     const hitTok = toks.find((t) => !t.dot), dotTok = toks.find((t) => t.dot);
@@ -1006,6 +1095,16 @@
       const en = imbue && sec && P.plain(html).match(/you infect[^.]*? take ([\d.]+)% damage every second/i);
       if (en) dots.push({ label, pct: parseFloat(en[1]) * sec * k, raw: parseFloat(en[1]) * sec, sec, perSec: parseFloat(en[1]), potency: pot, potParts: pp, imbue: elem });
     };
+    // phần chỉ tính khi user tự tick (mặc định tắt): Corrosive Ring của Poison Imbuement, độc quanh người, không theo từng lần tung
+    const optDots = [];
+    const addOptional = (name, md, html, imbue) => {
+      const m = P.plain(html).match(/corrodes enemies around you, dealing ([\d.]+)% Poisoning damage over ([\d.]+) seconds/i);
+      if (!m) return;
+      const pp = potParts(imbue), k = pp.reduce((a, x) => a * x.k, 1), key = 'opt:' + md.name;
+      const o = { key, label: name + ' — ' + md.name, raw: parseFloat(m[1]), sec: parseFloat(m[2]), on: !!(r.ctx.on || {})[key] };
+      optDots.push(o);
+      if (o.on) dots.push({ label: o.label, pct: o.raw * k, raw: o.raw, sec: o.sec, potency: k !== 1 ? k : null, potParts: pp, imbue: 'Poison' });
+    };
     addRatio(BASE_SKILL, rankText(s.desc, s.rk, rank));
     const data = P.data(), tree = data.skillTree || { nodes: [] }, alloc = v.skills.tree || {};
     tree.nodes.forEach((n, i) => {
@@ -1020,7 +1119,11 @@
       addRatio(o2.name, rankText(o2.desc, o2.rk, rk2), o2.name);
       const inf = parseFloat((P.plain(o2.desc).match(/infect enemies for ([\d.]+) seconds/i) || [])[1]) || 0;
       const learned = new Set(tree.nodes.filter((n, i) => n.kind === 'mod' && n.power === x && alloc[i] > 0).map((n) => n.mod));
-      (o2.mods || []).filter((md) => learned.has(md.key)).forEach((md) => addRatio(o2.name + ' — ' + md.name, rankText(md.desc, md.rk, rk2), o2.name, inf));
+      (o2.mods || []).filter((md) => learned.has(md.key)).forEach((md) => {
+        const html = rankText(md.desc, md.rk, rk2);
+        addRatio(o2.name + ' — ' + md.name, html, o2.name, inf);
+        addOptional(o2.name, md, html, o2.name);
+      });
     });
     // skill khác trên bar áp lên skill này ("your <Tag> Skills … apply …"), trừ Imbuement (đã tính ở trên)
     (v.skills.bar || []).filter((x) => x && x !== s.id && data.skills[x] && !isImbue(x)).forEach((x) => {
@@ -1032,27 +1135,39 @@
     const dotPct = dots.reduce((a, x) => a + x.pct, 0);
     const dotSecs = [...new Set(dots.map((x) => x.sec).filter(Boolean))];
     const base1 = o.weapon_avg_damage * o.main_stat_multiplier / 100; // 1% damage của skill
-    const pools = (x) => {
-      const out = x.out, vuln = x.inp.is_vuln ? VULN_FACTOR : 1, dr = 1 - x.inp.monster_dr;
-      const gear = out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket;
-      const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
-      const nInd = x.src.filter((q) => q.on && IND.includes(q.bucket)).length;
-      return { add: out.additive_bucket_multiplier, gear, ind: out.independent_multiplier, nInd, vuln, dr, total: out.additive_bucket_multiplier * gear * out.independent_multiplier * vuln * dr, src: x.src, out };
-    };
-    const ph = pools(r);
+    const ph = poolsOf(r);
     // rổ cho overtime: DoT của chính skill dùng rổ của skill (rổ DoT bật);
     // DoT do Imbuement gây ra là damage của Imbuement (hệ Poison / Shadow…), KHÔNG nhận dòng "Imbued Skills deal …" (FORMULA-rogue R2)
-    const pd = dotPct ? pools(run(v, { skill: s.id, dot: true, ...imb })) : null;
+    const pd = dotPct ? poolsOf(run(v, { skill: s.id, dot: true, ...imb })) : null;
     const pdImb = {};
     dots.forEach((x) => {
       const key = x.imbue + (x.burst ? '|burst' : '');
-      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || pools(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb })));
+      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || poolsOf(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb })));
       x.final = base1 * x.pct * x.pools.total;
     });
     const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
     const hitFinal = hitBase * ph.total, dotFinal = dots.reduce((a, x) => a + x.final, 0);
-    return { asK, hitPctBase, imbue: r.imbue, id: s.id, name: s.name, rank, weapon: o.weapon_avg_damage, main: o.main_stat_multiplier, base1, hitPct, dotPct, dots, dotSec: dotSecs.length === 1 ? dotSecs[0] : null,
+    return { asK, hitPctBase, imbue: r.imbue, id: s.id, name: s.name, rank, weapon: o.weapon_avg_damage, main: o.main_stat_multiplier, base1, hitPct, dotPct, dots, optDots, dotSec: dotSecs.length === 1 ? dotSecs[0] : null,
       hitBase, dotBase, poolsHit: ph, poolsDot: pd, hitFinal, dotFinal, total: hitFinal + dotFinal };
+  }
+
+  // Class tự khai báo từng đòn của skill (parts trong js/classes/<class>.js): đòn chính + đòn phụ / Bleeding / Burning,
+  // mỗi phần có hệ, vũ khí và bộ nguồn riêng; fromHit = Bleeding tính từ sát thương trực tiếp đã gây ra (không nhân lại các rổ)
+  function partsBreakdown(v, r) {
+    const cdef = clsDef(), e = r.env, id = r.sk.id, o = r.out, p = cdef.parts(e) || { hit: 0, more: [] };
+    const base1 = (x) => x.weapon_avg_damage * x.main_stat_multiplier / 100, ph = poolsOf(r), seen = {};
+    const dots = p.more.map((x) => {
+      const ov = { skill: id, arsenal: x.ars || r.arsenal, dtype: cdef.partType(x, e, r.dtype), ...(x.burst ? (x.main ? null : { extra: true }) : { dot: true }), ...(x.part ? { part: x.part } : null) };
+      const key = JSON.stringify(ov), rr = seen[key] || (seen[key] = poolsOf(run(v, ov)));
+      const b1 = base1(rr.out);
+      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total };
+    });
+    const hitBase = base1(o) * p.hit, hitFinal = hitBase * ph.total;
+    const directSum = hitFinal + dots.filter((x) => x.burst).reduce((a, x) => a + x.final, 0);
+    if (directSum) cdef.fromHit(e).forEach((x) => dots.push({ ...x, raw: x.pct, type: 'Physical', derived: directSum, pools: ph, final: directSum * x.pct / 100 }));
+    const dotFinal = dots.reduce((a, x) => a + x.final, 0), dotPct = dots.filter((x) => !x.derived).reduce((a, x) => a + x.pct, 0);
+    return { asK: 1, hitPctBase: p.hit, hitPct: p.hit, imbue: null, id, name: r.sk.s.name, rank: r.inp.skill_rank, weapon: o.weapon_avg_damage, main: o.main_stat_multiplier, base1: base1(o), dotPct, dots, dotSec: null,
+      hitBase, dotBase: base1(o) * dotPct, poolsHit: ph, poolsDot: null, hitFinal, dotFinal, total: hitFinal + dotFinal };
   }
 
   function sourceList() {
@@ -1084,7 +1199,7 @@
     // gear
     for (const [slot, g] of Object.entries(v.gear || {})) {
       if (!g) continue;
-      const sn = P.SLOT_LABEL[slot] || slot;
+      const sn = P.slotLabel(slot);
       const il = itemLines(slot, g, data);
       const bst = baseStats(slot, g, data);
       if (bst.resist) rawAdd('Base', sn, `+${bst.resist} Resistance to All Elements`);
@@ -1106,11 +1221,11 @@
       // aspect / unique power
       aspectIds(slot, g, data).forEach(([field, id]) => {
         const a = data.aspects[id], k = aspectFactor(slot, g, data);
-        classifyPower(scaleAspectDesc(a.desc, k), 'aspect_mult_list', 1).forEach((c, j) => add({ key: `${slot}:${field}:${j}`, src: 'Aspect', label: a.name + (k !== 1 ? ` (×${k})` : ''), text: plainBr(a.desc), ...c }));
+        classifyPower(scaleAspectDesc(a.desc, k), 'aspect_mult_list', 1, a.name).forEach((c, j) => add({ key: `${slot}:${field}:${j}`, src: 'Aspect', label: a.name + (k !== 1 ? ` (×${k})` : ''), text: plainBr(a.desc), ...c }));
       });
       if (g.kind === 'unique' && data.uniques[g.unique]) {
         const u = data.uniques[g.unique];
-        classifyPower(u.desc, 'unique_mult_list', 1).forEach((c, j) => add({ key: `${slot}:unique:${j}`, src: 'Unique', label: u.name, text: plainBr(u.desc), ...c }));
+        classifyPower(u.desc, 'unique_mult_list', 1, u.name).forEach((c, j) => add({ key: `${slot}:unique:${j}`, src: 'Unique', label: u.name, text: plainBr(u.desc), ...c }));
       }
       // gem: [x] vào gear_elem (§6.3); rune: hiệu ứng Invocation (RUNE_FX) khi đủ runeword
       (g.gems || []).forEach((id, i) => {
@@ -1146,7 +1261,8 @@
       const txt = plainBr(t.html);
       if (t.kind === 'power') {
         const setM = t.key.match(/^tal:set:(.+):\d+$/);
-        classifyPower(t.html, 'charm_mult_list', 1).forEach((c, j) => {
+        const st0 = setM && data.charmSets[setM[1]];
+        classifyPower(t.html, 'charm_mult_list', 1, st0 ? `set:${st0.name}:${t.key.split(':').pop()}` : t.label).forEach((c, j) => {
           // FORMULA §6.4b: bonus set bậc cao ghi "an additional N%[x]" cho cùng hiệu ứng của bậc thấp → CỘNG vào hệ số đó
           if (setM && c.addl) {
             const prev = src.filter((x) => x.key.startsWith(`tal:set:${setM[1]}:`) && x.bucket === c.bucket);
@@ -1192,18 +1308,19 @@
             classifyLine(st.text, main).forEach((c) => add({ key, src: 'Paragon', rar: n.rarity, label, text: P.plain(st.text), ...c }));
           });
           if (pn.bonus) rare.push({ b, bi, idx, label });
-          if (n.rarity === 'legendary' && n.desc) classifyPower(n.desc, 'paragon_mult_list', 1).forEach((c, j) => add({ key: `pg:${bi}:${idx}:L${j}`, src: 'Paragon', rar: n.rarity, label, text: plainBr(n.desc), ...c }));
+          if (n.rarity === 'legendary' && n.desc) classifyPower(n.desc, 'paragon_mult_list', 1, 'node:' + n.name).forEach((c, j) => add({ key: `pg:${bi}:${idx}:L${j}`, src: 'Paragon', rar: n.rarity, label, text: plainBr(n.desc), ...c }));
         });
         // glyph: "For every 5 <Stat> purchased within range … +X%" (cộng vào additive) + phần [x] (glyph_mult_list)
         // glyph chỉ có tác dụng khi socket đã cộng; "Additional Bonus" cần đủ stat đã cộng trong bán kính
         const gi = glyphInfo(b, bi, data);
         if (gi && gi.active) {
           const gl = gi.g, sen = sentences(gl.desc);
+          const own = gi.per && clsDef().glyphCond ? clsDef().glyphCond(sen[0]) : null;
           if (gi.per) add({ key: `glyph:${bi}:per`, src: 'Glyph', label: `${gl.name} (${Math.round(gi.per.have)} ${gi.per.attr} trong bán kính)`, text: sen[0],
-            bucket: 'dmg_add_list', value: gi.per.value / 100, cond: condFromSentence(gi.per.what + ' ' + sen[0].split(gi.per.text + '%')[1]) });
-          const main2 = classifyPower(sen.slice(1).join(' '), 'glyph_mult_list', 1);
+            bucket: own === 'op' ? 'overpower_add' : 'dmg_add_list', value: gi.per.value / 100, cond: own != null ? (own === 'op' ? null : own || null) : condFromSentence(gi.per.what + ' ' + sen[0].split(gi.per.text + '%')[1]) });
+          const main2 = classifyPower(sen.slice(1).join(' '), 'glyph_mult_list', 1, 'glyph:' + gl.name);
           main2.forEach((c, j) => add({ key: `glyph:${bi}:${j}`, src: 'Glyph', label: gl.name, text: plainBr(sen.slice(1).join(' ')), ...c }));
-          if (gl.bonus) classifyPower(gl.bonus, 'glyph_mult_list', 1).forEach((c, j) => add({ key: `glyph:${bi}:${main2.length + j}`, src: 'Glyph', label: gl.name + ' (Additional Bonus)', text: plainBr(gl.bonus), ...c,
+          if (gl.bonus) classifyPower(gl.bonus, 'glyph_mult_list', 1, 'glyph:' + gl.name + '+').forEach((c, j) => add({ key: `glyph:${bi}:${main2.length + j}`, src: 'Glyph', label: gl.name + ' (Additional Bonus)', text: plainBr(gl.bonus), ...c,
             ...(gi.met ? null : { cond: 'other', unmet: `cần ${gi.need} ${gi.attr} trong bán kính, có ${Math.round(gi.have)}` }) }));
         }
       });
@@ -1271,6 +1388,24 @@
     if ((tl.charms || []).some((c) => c && /Grace/.test(c.id))) ((tl.seal || {}).affixes || []).forEach((a) => { const x = a && data.affixes[a.id]; if (x) read('Seal', x.text); });
     return { from, max };
   }
+  // Vũ khí skill dùng (FORMULA §4 bước 1). Class có nhiều bộ vũ khí (arsenals): over.arsenal → bộ user chọn → bộ cho nhiều sát thương nhất
+  function pickArsenal(v, data, sk, ctx, over) {
+    const cdef = clsDef(), ws = weaponsOn(v, data);
+    if (!cdef.arsenals) return { env: null, arsenal: null, weapons: cdef.pickWeapons ? cdef.pickWeapons(sk, ws) : ws };
+    const env = Object.assign(Object.create(classEnv(v, data)), { ctx, sk, id: sk && sk.id });
+    env.berserk = !(ctx.off || {}).berserking && (!!(ctx.on || {}).berserking || env.berserkFrom.length > 0);
+    if (over && over.arsenal) env.arsenal = over.arsenal;
+    else {
+      const opts = cdef.arsenals(sk, ws, sk ? cdef.singleAttack(sk.id, env.mods(sk.id)) : false);
+      env.arsenalOpts = opts.map((x) => x.id);
+      env.arsenal = env.arsenalOpts.includes(ctx.arsenal) ? ctx.arsenal : env.arsenalOpts[0] || null;
+      if (sk && opts.length > 1 && env.arsenal !== ctx.arsenal) {
+        env.arsenal = memoBuild('ars|' + sk.id, v, null, () => env.arsenalOpts.map((id) => [id, skillBreakdown(v, sk.id, { arsenal: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
+      }
+    }
+    env.weapons = env.arsenal ? cdef.arsenalWeapons(env.arsenal, ws) : [];
+    return { env, arsenal: env.arsenal, weapons: env.weapons };
+  }
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
@@ -1279,7 +1414,8 @@
     const cls = P.build.cls;
     const main = MAIN_STAT[cls] || 'dex';
     const { src, raw, add } = sourceList();
-    if (!data) return { src, ctx, raw };
+    if (!data) return { src, ctx, raw, weapons: [] };
+    const cdef = clsDef();
 
     // base §2
     const bs = BASE_STATS[cls] || {};
@@ -1292,6 +1428,7 @@
     const sk = skillInfo(v, data, ctx);
     const rankBonus = [];
     const setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
+    const { env, weapons, arsenal } = pickArsenal(v, data, sk, ctx, over);
     // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
     const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
     if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
@@ -1324,8 +1461,18 @@
       if (!m) return;
       const rk = rankCache[s.id] || (rankCache[s.id] = rankFor(s, v, data, rankBonus).total);
       const html = rankText(m.desc, m.rk, Math.max(1, rk));
-      classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
+      classifyPower(html, 'passive_mult_list', 1, s.id + ':' + m.key).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
     });
+
+    // nhánh unique cho miễn phí + nguồn riêng của class
+    if (cdef.freeMods) cdef.freeMods(env).forEach(([from, id, keys]) => {
+      const s = data.skills[id];
+      (s.mods || []).filter((m) => keys.includes(m.key) && !src.some((x) => x.key.startsWith(`mod:${id}:${m.key}:`))).forEach((m) => {
+        const html = rankText(m.desc, m.rk, Math.max(1, rankFor(s, v, data, rankBonus).total));
+        classifyPower(html, 'passive_mult_list', 1, s.id + ':' + m.key).forEach((c, j) => add({ key: `mod:${id}:${m.key}:${j}`, src: 'Skill tree', label: `${s.name} — ${m.name} (${from}: miễn phí)`, text: plainBr(html), ...c }));
+      });
+    });
+    if (cdef.sources) cdef.sources(env).forEach(add);
 
     // Ferocity: +5% Attack Speed mỗi stack (nhóm 1), luôn tính max stack. Build có nguồn cho Ferocity → tự bật; chưa có → vẫn hiện dòng để tick tay
     const free = freeSides(data, setSt);
@@ -1342,12 +1489,12 @@
       (s.mods || []).filter((m) => /^Side/.test(m.key)).forEach((m) => {
         if (src.some((x) => x.key.startsWith(`mod:${id}:${m.key}:`))) return;
         const html = rankText(m.desc, m.rk, Math.max(1, rk));
-        classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${id}:${m.key}:${j}`, src: 'Skill tree', label: `${s.name} — ${m.name} (${from}: miễn phí)`, text: plainBr(html), ...c }));
+        classifyPower(html, 'passive_mult_list', 1, s.id + ':' + m.key).forEach((c, j) => add({ key: `mod:${id}:${m.key}:${j}`, src: 'Skill tree', label: `${s.name} — ${m.name} (${from}: miễn phí)`, text: plainBr(html), ...c }));
       });
     });
 
     // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
-    const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || 'Physical') : ctx.dtype;
+    const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || (cdef.dtype && sk && cdef.dtype(sk.id, env.mods(sk.id))) || 'Physical') : ctx.dtype;
     const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
     let barTags = null; // tag của mọi skill trên bar
     const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
@@ -1365,6 +1512,8 @@
       if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && sk.s.category !== 'Basic'));
       if (c === 'hit') return !ctx.dot && !ctx.burst; // chỉ đòn đánh, không áp lên Overtime / vụ nổ infection
       if (c === 'other') return false;
+      const own = cdef.cond && cdef.cond(c, env);
+      if (own !== undefined) return own;
       return !!ctx[c];
     };
     const condOk = (c) => !c || c.split('&').every(condOne);
@@ -1374,15 +1523,22 @@
       const forced = ctx.on[s.key] && !(/^not:/.test(s.cond || '') && imbued);
       s.on = s.manual ? true : s.unmet ? false : ctx.off[s.key] ? false : forced ? true : auto;
       s.auto = auto;
+      // hiệu ứng nhân đôi khi đủ điều kiện (Cheap Shot): vẫn 1 dòng, giá trị đổi theo điều kiện
+      if (s.alt && condOk(s.alt.cond)) { s.value = s.alt.value; s.label += ` (${s.alt.note})`; }
     });
-    return { src, ctx, sk, dtype, rankBonus, raw, imbue };
+    // giá trị tính từ chỉ số khác của build (Maximum Fury, Critical Strike Chance…): Crit trước, còn lại sau
+    const dyn = src.filter((s) => s.dyn);
+    dyn.filter((s) => s.bucket === 'crit_chance').forEach((s) => { s.value = s.dyn(env); });
+    if (dyn.length) env.crit = Math.min(1, src.filter((s) => s.on && s.bucket === 'crit_chance').reduce((a, s) => a + s.value, 0));
+    dyn.filter((s) => s.bucket !== 'crit_chance').forEach((s) => { s.value = s.dyn(env); });
+    return { src, ctx, sk, dtype, rankBonus, raw, imbue, env, weapons, arsenal };
   }
 
   // run(v): nguồn → input của formula() → kết quả
   const run = (v, over) => { v = v || P.variant(); return memoBuild('r|', v, over, () => runNow(v, over)); };
   function runNow(v, over) {
     const data = P.data();
-    const { src, ctx, sk, dtype, raw, imbue, rankBonus } = collect(v, data, over);
+    const { src, ctx, sk, dtype, raw, imbue, rankBonus, env, arsenal, weapons: use } = collect(v, data, over);
     const on = src.filter((s) => s.on);
     const list = (b, cond) => on.filter((s) => s.bucket === b && (cond ? cond(s) : true)).map((s) => s.value);
     const total = (b) => sum(list(b));
@@ -1390,8 +1546,6 @@
     // vũ khí dùng để tung chiêu (§4 bước 1): từng class tự chọn (pickWeapons).
     // Như game / maxroll (weaponDamage): sát thương = CỘNG trung bình của từng vũ khí skill dùng,
     // tốc độ đánh = trung bình 2 vũ khí.
-    const ws = data ? ['Ranged', 'Weapon1', 'Weapon2'].map((s) => v.gear[s] && weaponOf(s, v.gear[s], data)).filter(Boolean) : [];
-    const use = clsDef().pickWeapons ? clsDef().pickWeapons(sk, ws) : ws;
     const add = (f) => use.reduce((s, w) => s + f(w), 0);
     const avg = (f) => (use.length ? add(f) / use.length : 0);
     const inp = {
@@ -1442,7 +1596,7 @@
       out.expected_hit_damage = out.non_crit_damage * (1 - out.effective_crit_chance) + out.crit_damage * out.effective_crit_chance;
       out.expected_dps = out.expected_hit_damage * out.actual_aps;
     }
-    return { src, ctx, sk, dtype, raw, imbue, rankBonus, weapons: use, inp, out };
+    return { src, ctx, sk, dtype, raw, imbue, rankBonus, env, arsenal, weapons: use, inp, out };
   }
 
   P.calc = {
@@ -1451,6 +1605,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, cooldownBase, resourceCost, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

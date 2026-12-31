@@ -5,6 +5,7 @@
 >
 > File này chỉ ghi công thức **chung cho mọi class**. Cơ chế riêng của class nào nằm ở file của class đó:
 > - Rogue: [`FORMULA-rogue.md`](FORMULA-rogue.md) (chọn vũ khí, Imbuement, Shadow Clone, Tricks of the Trade, glyph Bane).
+> - Barbarian: [`FORMULA-barbarian.md`](FORMULA-barbarian.md) (bộ vũ khí, Weapon Expertise, Berserking, từng đòn của skill).
 >
 > Quy ước viết:
 > - Mỗi công thức một khối `text` riêng, đặt tên biến bằng tiếng Anh, không dấu, `snake_case`.
