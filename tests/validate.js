@@ -891,24 +891,25 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const pot = JSON.stringify(P.calc.classifyPower(d.charmSets.Talisman_Rogue_04.bonuses.find((b) => b.n === 5).text, 'charm_mult_list', 1).map((c) => [c.bucket, c.value]));
     // Flurry + Poison Imbuement + Spellbound 5 món → overtime = 100% × (1 + 2.0)
     const v = P.variant(), saved = JSON.stringify({ bar: v.skills.bar, t: v.talisman });
-    // chỉ tính 1 Imbuement trên bar (cái đầu tiên), kể cả Spellbound 5 món; Upgrade của nó miễn phí (Toxic Touch 40%[x] × tối đa 50%[x])
-    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', 'Rogue_ShadowImbue', null, null, null];
+    // không có Imbuement trên bar: Spellbound 5 món vẫn áp cả 3 Imbuement + Upgrade miễn phí (Toxic Touch 40%[x] × tối đa 50%[x])
+    v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
     v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
     v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 5).map((id) => ({ id })).concat([null]);
     const b = P.calc.skillBreakdown(v, 'Rogue_Flurry');
     const r = P.calc.run(v, { skill: 'Rogue_Flurry' });
     const s2 = r.src.find((x) => x.label === 'Spellbound Steel (2)');
-    v.skills.bar = ['Rogue_Flurry', null, null, null, null, null];
-    const none = P.calc.skillBreakdown(v, 'Rogue_Flurry').dots.length;
+    // 2 món: bar trống → Shadow mặc định; bar có Poison → chỉ 1 cái (mạnh hơn). 0 món + bar trống → không có
+    const dotsOf = (n, bar) => { v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, n).map((id) => ({ id })).concat([null, null, null, null, null, null]).slice(0, 6); v.skills.bar = ['Rogue_Flurry', bar, null, null, null, null]; return P.calc.skillBreakdown(v, 'Rogue_Flurry').imbue.list.join(); };
+    const none = [dotsOf(2, null), dotsOf(2, 'Rogue_PoisonImbue'), dotsOf(0, null)].join('/');
     const o = JSON.parse(saved); v.skills.bar = o.bar; v.talisman = o.t;
     const poi = b.dots.find((x) => x.label === 'Poison Imbuement'), sh = b.dots.find((x) => /Shadow Imbuement \(infection/.test(x.label));
     return { sk: cp("Scoundrel's Kiss"), exp: cp('Aspect of the Expectant'), pot, none, imb: b.imbue.list.join(), dtype: r.dtype, s2: s2 && [s2.bucket, s2.value, s2.on],
       indRatio: poi && b.poolsHit.ind / poi.pools.ind, poiElem: poi && poi.imbue,
       poi: poi && Math.round(poi.potency * 1e3) / 1e3, poiPct: poi && Math.round(poi.pct / b.hitPct * 1e3) / 1e3, sh: sh && Math.round(sh.pct * 10) / 10 };
   });
-  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món: chỉ tính Imbuement đầu tiên trên bar (Poison), potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3; bar không có Imbuement thì không tính',
+  check('Scoundrel\'s Kiss 19.5% × 4 Ferocity = 78%[x] · Expectant 80%[x] cho mọi skill · Spellbound 2 món 60%[x] cho đòn Imbued (Flurry) nhưng không cho overtime của Poison Imbuement · 5 món (không cần Imbuement trên bar): áp cả 3 Imbuement, Poison potency 3 × 1.4 × 1.5 (Toxic Touch miễn phí) = ×6.3, Shadow infection 60% × 3 · 2 món: Shadow mặc định, có Poison trên bar thì tính 1 cái mạnh hơn',
     st5.sk === '[["unique_mult_list",0.78,"tags:Marksman"]]' && st5.exp === '[["unique_mult_list",0.8,null]]' && st5.pot === '[["imbue_potency_list",2]]' &&
-    st5.imb === 'Rogue_PoisonImbue' && st5.none === 0 && st5.dtype === 'Poison' && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === undefined, JSON.stringify(st5));
+    st5.imb.split(',').length === 3 && st5.none === 'Rogue_ShadowImbue/Rogue_PoisonImbue/' && ['Poison', 'Shadow', 'Cold'].includes(st5.dtype) && JSON.stringify(st5.s2) === '["charm_mult_list",0.6,true]' && Math.abs(st5.indRatio - 1.6) < 1e-9 && st5.poiElem === 'Poison' && st5.poi === 6.3 && st5.poiPct === 6.3 && st5.sh === 180, JSON.stringify(st5));
   const pot2 = await page.evaluate(() => {
     const d = P.data();
     const by = (n) => Object.values(d.uniques).find((x) => x.name === n) || Object.values(d.aspects).find((x) => x.name === n);

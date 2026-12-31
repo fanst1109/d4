@@ -885,16 +885,17 @@
     if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
 
     const sk = skillInfo(v, data, ctx);
-    // nhiều Imbuement trên bar: chỉ tính 1, cái cho skill đang tính nhiều sát thương nhất
-    const imbs = clsDef().imbue ? clsDef().imbue.onBar(v, data) : [];
-    if (imbs.length > 1 && !ctx.imbue && sk) {
-      ctx.imbue = imbs.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-    }
     const rankBonus = [];
     const runeSeen = new Set(); // Invocation Rune đã tính (không cộng dồn 2 món cùng rune)
     // "+3 to Cutthroat Skills" (gear / charm) hoặc "+3 Ultimate Skills" (seal / Horadric)
     const rankOf = (txt) => { const m = txt.match(/^\+?(\d+) to (.+?)(?: Skills)?$/) || txt.match(/^\+?(\d+) (.+?) Skills$/); return m ? { n: +m[1], target: m[2] } : null; };
     const setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
+    // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
+    const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
+    if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
+      ctx.imbue = imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    }
+    const imbActive = imbOpt.ids.includes(ctx.imbue) ? ctx.imbue : imbOpt.ids[0] || null;
     // nguồn Talisman (seal / charm / Horadric Aspect): mọi dòng [x] vào rổ Set Charm / Talisman (FORMULA §1)
     const toCharm = (c) => (/_mult_list$/.test(c.bucket) ? { ...c, bucket: 'charm_mult_list' } : c);
 
@@ -1054,7 +1055,7 @@
     const rankCache = {};
     tr.nodes.forEach((n, i) => {
       if (n.kind !== 'mod' || !(al[i] > 0)) return;
-      if (isImbue(n.power) && n.power !== clsDef().imbue.active(v, data, ctx)) return; // Imbuement không dùng → bỏ Upgrade của nó
+      if (isImbue(n.power) && !imbOpt.all && n.power !== imbActive) return; // Imbuement không dùng → bỏ Upgrade của nó
       const s = data.skills[n.power];
       const m = s && (s.mods || []).find((x) => x.key === n.mod);
       if (!m) return;
@@ -1063,9 +1064,9 @@
       classifyPower(html, 'passive_mult_list', 1).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
     });
 
-    // Imbuement: Spellbound Steel 5 món → mọi Upgrade của Imbuement đang dùng miễn phí (mod chưa học vẫn tính)
-    const imbue = clsDef().imbue ? clsDef().imbue.info(v, data, sk, setSt, src, ctx) : null;
-    if (imbue && imbue.freeUp && imbue.active) [imbue.active].forEach((id) => {
+    // Imbuement: Spellbound Steel 5 món → mọi Upgrade của các Imbuement miễn phí (mod chưa học vẫn tính)
+    const imbue = clsDef().imbue ? clsDef().imbue.info(imbOpt, imbActive, sk, src) : null;
+    if (imbue && imbue.freeUp) imbue.used.forEach((id) => {
       const s = data.skills[id];
       if (!s) return;
       const rk = rankCache[id] || (rankCache[id] = rankFor(s, v, data, rankBonus).total);

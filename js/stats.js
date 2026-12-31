@@ -405,7 +405,7 @@
     function imbueNote(b) {
       if (!b.imbue) return null;
       if (!b.imbue.applied) return b.imbue.imbueable ? null : h('div.dm-imbue', 'Skill không Imbueable → không có phần Imbuement');
-      return h('div.dm-imbue', `Imbued: ${b.imbue.list.map((x) => (P.data().skills[x] || {}).name || x).join(', ')} (trên bar${b.imbue.freeUp ? ' · Spellbound Steel 5 món: mọi Upgrade miễn phí' : ''}) · damage type ${b.imbue.elem}`);
+      return h('div.dm-imbue', `Imbued: ${b.imbue.list.map((x) => (P.data().skills[x] || {}).name || x).join(', ')} (${b.imbue.from}) · damage type ${b.imbue.elem}`);
     }
     // Cây damage của 1 skill — CÙNG số với section Damage Modifiers (P.calc.skillBreakdown): Hit + từng phần Overtime
     function skillTree(id) {

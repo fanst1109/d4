@@ -32,19 +32,26 @@
 
     imbue: {
       ids: Object.keys(ELEM),
-      // Chỉ tính 1 Imbuement trên skill bar (user chốt). Có nhiều cái: collect() chọn cái mạnh nhất vào ctx.imbue
-      onBar: (v, data) => (v.skills.bar || []).filter((x, i, a) => x && ELEM[x] && data.skills[x] && a.indexOf(x) === i),
-      active(v, data, ctx) { const l = this.onBar(v, data); return ctx && l.includes(ctx.imbue) ? ctx.imbue : l[0] || null; },
+      // Imbuement dùng được: các cái trên skill bar. Spellbound Steel (FORMULA §6.4d, "While Inner Sight is active" luôn tính đủ):
+      //   2 món → có thêm Shadow (mặc định) · 5 món → áp MỌI Imbuement, mọi Upgrade miễn phí
+      // Không có 5 món thì chỉ tính 1 cái (user chốt): collect() chọn cái mạnh nhất vào ctx.imbue.
+      options(v, data, setSt) {
+        const setOn = (n, re) => !!setSt && Object.entries(data.charmSets || {}).some(([sid, cs]) =>
+          cs.bonuses.some((b) => b.n === n && re.test(P.plain(b.text)) && (setSt.count[sid] || 0) >= setSt.need(b)));
+        const all = setOn(5, /apply all Imbuements/i), shadow = setOn(2, /Shadow Imbued by default/i);
+        const bar = (v.skills.bar || []).filter((x) => x && ELEM[x]);
+        const ids = [...new Set([...bar, ...(shadow ? ['Rogue_ShadowImbue'] : []), ...(all ? Object.keys(ELEM) : [])])].filter((x) => data.skills[x]);
+        return { ids, bar, all };
+      },
       // Skill phải Imbueable, hoặc Basic khi có "Basic Skills are now Imbueable" (Etna's Lost Dagger).
-      // Spellbound Steel 5 món: mọi Upgrade của Imbuement đang dùng được miễn phí.
-      info(v, data, sk, setSt, src, ctx) {
-        const id = this.active(v, data, ctx);
-        const freeUp = !!setSt && Object.entries(data.charmSets || {}).some(([sid, cs]) => cs.bonuses.some((b) => b.n === 5 &&
-          /Imbuements gain all Upgrades for free/i.test(P.plain(b.text)) && (setSt.count[sid] || 0) >= setSt.need(b)));
+      // opt: options(); active: cái quyết định damage type của đòn đánh; used: các cái được tính
+      info(opt, active, sk, src) {
+        const used = opt.all ? opt.ids : active ? [active] : [];
         const basicOk = src.some((x) => /Basic Skills are now Imbueable/i.test(x.text || ''));
         const imbueable = !!sk && (sk.tags.includes('Imbueable') || (basicOk && sk.s.category === 'Basic'));
-        const applied = imbueable && !!id;
-        return { imbueable, active: id, list: applied ? [id] : [], freeUp, applied, elem: applied ? ELEM[id] : null };
+        const applied = imbueable && !!active;
+        const from = opt.all ? 'Spellbound Steel 5 món: áp mọi Imbuement, mọi Upgrade miễn phí' : opt.bar.includes(active) ? 'trên bar' : 'Spellbound Steel 2 món: Shadow Imbued mặc định';
+        return { imbueable, active, used, list: applied ? used : [], freeUp: opt.all, applied, from, elem: applied ? ELEM[active] : null };
       },
     },
   };
