@@ -23,7 +23,10 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
    - Không ghi đường dẫn local, URL local cụ thể, email hay tên công ty vào file được commit.
    - Trước khi commit, chạy `git grep` để kiểm tra.
    - `update.txt` là ghi chú riêng của user, không đưa vào git.
-6. **Git:** chỉ commit hoặc push khi user yêu cầu.
+6. **Git:** luôn làm việc trên `main` và push thẳng lên `main`.
+   - Không tạo branch mới, không mở pull request.
+   - Làm xong và test qua thì tự commit rồi push, không cần hỏi lại.
+   - Trước khi làm: `git pull --ff-only origin main`. Không force-push.
 
 ## Cấu trúc
 
