@@ -1142,12 +1142,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const get = (re) => (rows().find((r) => re.test(r.textContent)) || {}).textContent || '';
     const res = { n: n0.length, bad, cc: get(/Crowd Controlled/), healthy: get(/Healthy/), elite: get(/Elites/) };
     const r = rows().find((x) => x.classList.contains('dm-add-row')); r.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
-    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /Cộng vào rổ/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : ''; P.hideTip();
+    const li = [...document.querySelectorAll('.tooltip li')].find((x) => /Cộng vào rổ/.test(x.textContent)); res.font = li ? getComputedStyle(li).fontFamily : '';
+    // mọi chữ trong tooltip của mọi dòng: đúng 1 font, 1 cỡ
+    res.fonts = [...new Set([].concat(...[...document.querySelectorAll('#sec-dmg .dm-row')].map((x) => {
+      x.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 300 }));
+      return [...document.querySelectorAll('.tooltip.show .dm-tip, .tooltip.show .dm-tip *')].filter((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map((e) => { const c = getComputedStyle(e); return c.fontFamily + ' ' + c.fontSize; });
+    })))]; P.hideTip();
     [v.paragon, v.skills.bar, v.calc] = JSON.parse(saved); P.changed('stats');
     return res;
   });
-  check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip tiếng Việt dùng Source Sans 3',
-    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^"?Source Sans 3/.test(dmTog.font), JSON.stringify(dmTog));
+  check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip chỉ dùng 1 font Source Sans 3',
+    dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^"?Source Sans 3/.test(dmTog.font) && dmTog.fonts.length === 1, JSON.stringify(dmTog));
 
   // ---- Tag thêm từ nâng cấp (Shadow Clone + Sentry = Marksman + Trap) · Versatility cho Overtime của Imbuement · Transfiguration [x] nhân riêng · thanh báo gọn ----
   const upd = await page.evaluate(() => {

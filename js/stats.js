@@ -296,7 +296,7 @@
     const { out, src } = res;
     const nameOf = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
     const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
-    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip"><span class="d4-color-label">${esc(title)}: <span class="d4-color-number">${value}</span></span>` +
+    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(title)}: <span class="d4-color-number">${value}</span></span>` +
       (desc ? `<ul class="hero-desc"><li>${desc}</li></ul>` : '') + (items.length ? `<div class="gtip-sep"></div><ul class="hero-src">${groupSrc(items).map((s) => srcLi(s, pre)).join('')}</ul>` : '') + '</div>';
     const row = (name, value, t, off) => { const li = h('li' + (off ? '.zero' : ''), h('span', name), h('span', value)); if (t) P.tip(li, t); return li; };
     const xv = (x) => '×' + num(x, 2);
