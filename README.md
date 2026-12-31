@@ -98,9 +98,9 @@ tests/validate.js   test Playwright
 
 ```bash
 npm install     # chỉ cài playwright-core cho test
-npm test        # cần MAMP đang chạy; ảnh chụp lưu ở .cache/screenshots/
+D4_URL=http://localhost:3000/ npm test   # URL trang đang chạy; ảnh chụp lưu ở .cache/screenshots/
 ```
 
 ## Chạy local
 
-Mở thẳng `index.html` (chạy được với `file://`), hoặc qua MAMP: `http://localhost:8888/hasaki/d4/`.
+Mở thẳng `index.html` (chạy được với `file://`), hoặc chạy qua một web server tĩnh bất kỳ, ví dụ `npx serve .`.

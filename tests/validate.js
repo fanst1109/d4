@@ -1,9 +1,10 @@
 // Chạy: npm test   (hoặc: node tests/validate.js [url] [thư mục ảnh])
-// Cần MAMP đang chạy; mặc định dùng Chrome cài trên máy (PW_CHANNEL=msedge để đổi).
+// Cần trang đang chạy trên 1 web server local: truyền URL qua tham số hoặc biến D4_URL.
+// Mặc định dùng Chrome cài trên máy (PW_CHANNEL=msedge để đổi).
 // Validate D4 Planner bằng Playwright: dựng 1 build mẫu qua UI, chụp từng section, kiểm tra
 // hình item, tách affix (implicit / modifier / tempering / transfiguration), icon, lỗi console.
 const { chromium } = require('playwright-core');
-const URL = process.argv[2] || 'http://localhost:8888/hasaki/d4/';
+const URL = process.argv[2] || process.env.D4_URL || 'http://localhost:3000/';
 const OUT = process.argv[3] || require('path').join(__dirname, '..', '.cache', 'screenshots');
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? ' — ' + info : '')); };
