@@ -266,6 +266,16 @@
 
   P.app = { render: renderAll, setTab, scrollTo: (id) => { if (TABS.includes(id)) setTab(id); const el = P.$(TABS.includes(id) ? '#sec-build' : '#sec-' + id); if (el) el.scrollIntoView({ block: 'start' }); } };
 
+  // Tải lại trang: về đúng chỗ đang xem. Nội dung do JS vẽ sau khi trang nạp nên trình duyệt không tự khôi phục được
+  const SCROLL_KEY = 'd4planner.scroll';
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.addEventListener('pagehide', () => { try { sessionStorage.setItem(SCROLL_KEY, String(window.scrollY)); } catch (e) { /* */ } });
+  function restoreScroll() {
+    let y = 0;
+    try { y = +sessionStorage.getItem(SCROLL_KEY) || 0; } catch (e) { /* */ }
+    if (y) window.scrollTo({ top: y, behavior: 'instant' });
+  }
+
   async function boot() {
     const fromHash = await P.store.loadFromHash();
     const saved = P.store.loadAutosave(); // set currentId của build đang mở
@@ -275,6 +285,7 @@
     if (P.ensureDataVersion(fromHash || saved)) return;
     try {
       P.setBuild(fromHash || saved || P.newBuild('rogue'));
+      restoreScroll();
     } catch (e) {
       showBootError(e);
     }

@@ -967,7 +967,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }
 .dm-table .dm-total td { padding-top: 10px; color: #fff; font-weight: 700; border-bottom: 0; }
 /* % sát thương thay đổi sau mỗi lần sửa build (mọi nguồn) */
-.dmg-chip { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; z-index: 10050; padding: 8px 16px; border-radius: 8px; background: #1b1b1e; border: 1px solid #333; box-shadow: 0 4px 18px #000a; color: var(--grey-1); font-size: 14px; transition: opacity .25s, transform .25s; pointer-events: none; }
+.dmg-chip { position: fixed; left: 50%; bottom: 6px; transform: translate(-50%, 20px); opacity: 0; z-index: 10050; box-sizing: border-box; max-width: min(1100px, calc(100vw - 24px)); height: 32px; padding: 0 14px; display: flex; align-items: center; gap: 14px; overflow: hidden; white-space: nowrap; border-radius: 8px; background: #1b1b1ef2; border: 1px solid #333; box-shadow: 0 2px 10px #0008; color: var(--grey-1); font-size: 13px; transition: opacity .25s, transform .25s; pointer-events: none; }
 .dmg-chip.show { opacity: 1; transform: translate(-50%, 0); }
 .dmg-chip b.up, .calc-last b.up { color: #6fdc6f; } .dmg-chip b.down, .calc-last b.down { color: #ff6b6b; }
 .calc-last { margin: 0 0 6px; padding: 0 16px; font-size: 13px; color: var(--grey-3); max-height: 120px; overflow-y: auto; }
@@ -987,12 +987,15 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 /* báo % theo rổ: mỗi rổ 1 dòng */
 .dd-part { display: block; line-height: 1.5; }
 .dd-tip .dd-part, .calc-last .dd-part { padding-left: 8px; }
-.dmg-chip { text-align: left; min-width: 320px; max-width: 640px; }
-.dmg-chip .dd-what { font-weight: 600; color: #fff; margin-bottom: 2px; }
+.dmg-chip .dd-part { flex: 0 0 auto; }
+.dmg-chip .dd-why { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.dmg-chip .dd-what { flex: none; color: var(--grey-3); }
 .dd-tip b.up, .dd-pools b.up { color: #6fdc6f; } .dd-tip b.down, .dd-pools b.down { color: #ff6b6b; }
 .dd-tot { color: #fff; font-weight: 600; }
 .dd-tot .dd-num { color: #999; font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .dd-why { color: #999; }
+.dd-now { color: #fff; font-weight: 700; }
+.dd-part span.up { color: #6fdc6f; } .dd-part span.down { color: #ff6b6b; }
 .dd-sub { color: #ccc; }
 .dd-sub .dd-num { color: #999; font-variant-numeric: tabular-nums; }
 .dmg-delta .dd-pools { flex: 1 1 100%; font-size: 13px; color: #bbb; }

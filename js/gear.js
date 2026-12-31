@@ -599,7 +599,7 @@
     function dmgDelta() {
       if (!last.id) return h('div.dmg-delta', h('span.dd-title', 'Sát thương'), h('span.dd-lab', 'Chưa có skill gây damage trên bar'));
       const cls = (x) => (Math.abs(x) < 0.0005 ? '.zero' : x > 0 ? '.up' : '.down');
-      const n0 = (x) => Math.round(x).toLocaleString('en-US');
+      const n0 = P.fmtDmg;
       const pc = (a, b) => P.dmgPct(a, b);
       const r = P.dmgDiff(base0, last);
       return h('div.dmg-delta',

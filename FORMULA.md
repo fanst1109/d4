@@ -253,6 +253,8 @@ effective_hp = max_life / (1 - total_dr)
 - Vũ khí 2-Hand (2H): nhân 2.0x (200%) giá trị của Aspect gắn lên nó.
 - Dây chuyền (Amulet): nhân 1.5x (150%) giá trị của Aspect gắn lên nó.
 - Nhẫn / Găng / Vũ khí 1-Hand / Giáp: giữ nguyên 1.0x (100%) giá trị Aspect.
+- Transfiguration: dòng "N%[x] <hệ> Damage" (vd 7.5%[x] Poison Damage) nhân độc lập vào independent_multiplier (Multiplicative).
+  Chỉ dòng "xN% All Damage Multiplier" mới cộng vào gear_elem_mult_list (rổ Gear [x]).
 - Dòng +Weapon Damage trên vũ khí: cộng thẳng vào weapon_min và weapon_max (không bị pha loãng bởi rổ khác, nhưng chỉ có tác dụng trên vũ khí trực tiếp dùng để thi triển kỹ năng).
 ```
 

@@ -870,7 +870,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const dd = await page.evaluate(() => { const el = document.querySelector('.dlg .dmg-delta'); return el ? [...el.querySelectorAll('.dd-row, .dd-pools')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()) : []; });
   await page.mouse.move(5, 5);
   await page.locator('.dlg').screenshot({ path: OUT + '/1b-item-dmg-delta.png' });
-  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Base Skill \+ Poison Imbuement [\d,]+ → [\d,]+Hit [\d,]+ → [\d,]+Poison Imbuement [\d,]+ → [\d,]+/) || [])[1];
+  const prePct = (pre.match(/nếu bấm:([+-][\d.]+%) Base Skill \+ Poison Imbuement [\d,]+ → [\d,]+ \([+−][\d,]+\)Hit [\d,]+ → [\d,]+Poison Imbuement [\d,]+ → [\d,]+/) || [])[1];
   const stepPct = ((dd[0] || '').match(/lần đổi vừa rồi\s*([+-][\d.]+%|±0%)/) || [])[1];
   check('Dialog item: hover ◆ báo trước gọn: chỉ 1 số % (tổng Base Skill + Imbuement) + lý do "Vulnerable a% → b%", "Damage Over Time a% → b% (chỉ Overtime)"; bấm xong dải Sát thương "lần đổi vừa rồi" đúng số đó, "so với lúc mở", "Do:"',
     !!prePct && prePct === stepPct && prePct !== '±0%' && dd.some((x) => /so với lúc mở/.test(x)) && /^Base Skill \+ Poison Imbuement\s*[\d,]+ → [\d,]+/.test(dd[0] || '') &&
@@ -1138,6 +1138,47 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Damage Modifiers: bấm bật / tắt từng dòng (Additive + Multiplicative) không đổi chỗ, bấm lần 2 về đúng số cũ; CC / Healthy / Elites được tính; tooltip tiếng Việt dùng Source Sans 3',
     dmTog.n > 10 && !dmTog.bad.length && [dmTog.cc, dmTog.healthy, dmTog.elite].every((x) => /\+[\d.]+%/.test(x)) && /^"?Source Sans 3/.test(dmTog.font), JSON.stringify(dmTog));
+
+  // ---- Tag thêm từ nâng cấp (Shadow Clone + Sentry = Marksman + Trap) · Versatility cho Overtime của Imbuement · Transfiguration [x] nhân riêng · thanh báo gọn ----
+  const upd = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), pd = d.paragon, T = d.skillTree.nodes, saved = JSON.stringify([v.paragon, v.skills, v.calc, v.gear]);
+    const nd = (p, m) => T.findIndex((n) => n.power === p && (m ? n.kind === 'mod' && n.mod === m : n.kind === 'skill'));
+    const brd = (x) => Object.keys(pd.boards).find((i) => i.endsWith('_' + x)), full = (id) => pd.boards[id].cells.map((c, k) => (c ? k : -1)).filter((k) => k >= 0);
+    const vers = Object.values(pd.glyphs).find((g) => g.name === 'Versatility').id;
+    v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', 'Rogue_ShadowClone', null, null, null];
+    v.paragon.boards = [{ id: brd('00'), x: 0, y: 0, rot: 0, glyph: vers, glyphLvl: 100, alloc: full(brd('00')) }, { id: brd('02'), x: 1, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc: full(brd('02')) }];
+    v.calc = { skill: 'Rogue_Flurry', on: { 'glyph:0:1': true }, off: {} };
+    const tricks = (sentry) => { v.skills.tree = { [nd('Rogue_ShadowClone')]: 1, [nd('Rogue_Flurry')]: 1, ...(sentry ? { [nd('Rogue_ShadowClone', 'UpgradeC')]: 1 } : {}) }; return P.calc.run(v).src.filter((x) => /^bar:(Marksman|Trap)$/.test(x.cond) && /Tricks/.test(x.label)).map((x) => x.on).join(); };
+    const out = { no: tricks(false), yes: tricks(true) };
+    const b = P.calc.skillBreakdown(v), on = (p) => p.src.find((x) => x.key === 'glyph:0:1').on;
+    out.vers = [on(b.poolsHit), on(b.dots.find((x) => x.imbue === 'Poison').pools)];
+    const g = v.gear.Chest = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'ChestArmor' || /^Chest_Legendary/.test(x.id)).id });
+    const tf = (id) => { g.transfig = [{ id }]; return P.calc.run(v).src.filter((x) => x.key.startsWith('Chest:Transfiguration')).map((x) => x.bucket + ' ' + x.value.toFixed(3)).join(); };
+    out.tfPoison = tf('X2_Transfiguration_DamageTypePercent_Poison'); out.tfAll = tf('X2_Transfiguration_DamageTypePercent_All');
+    const A = P.dmgNow(); v.extras = [...(v.extras || []), { id: 'tcc', label: 'Test nguồn', bucket: 'misc_mult_list', value: 10 }]; const B = P.dmgNow(); v.extras = v.extras.filter((x) => x.id !== 'tcc');
+    P.showDmgChange('stats', A, B);
+    const chip = document.querySelector('.dmg-chip'); out.chip = chip.textContent; out.h = chip.offsetHeight;
+    const cr = chip.getBoundingClientRect(), mr = document.querySelector('#sec-calc').getBoundingClientRect(); out.inCol = cr.left >= mr.left - 1 && cr.right <= mr.right + 1;
+    out.fmt = [63157576976265, 4.2e9, 14785].map(P.fmtDmg).join();
+    [v.paragon, v.skills, v.calc, v.gear] = JSON.parse(saved); P.changed('all');
+    return out;
+  });
+  check('Shadow Clone có Sentry → tính là Marksman + Trap (Tricks of the Trade) · Versatility 25% cho Poison Imbuement, không cho Flurry (kể cả đang bật tay) · Transfiguration "[x] Poison" nhân riêng, "All Damage Multiplier" vào rổ gear · thanh báo 1 dòng ghi tên chỉ số + sát thương',
+    upd.no === 'false,false' && upd.yes === 'true,true' && upd.vers.join() === 'false,true' && /^misc_mult_list 0\.07/.test(upd.tfPoison) && /^gear_elem_mult_list 0\.07/.test(upd.tfAll) && upd.h <= 34 && upd.inCol &&
+    /\+10\.00% Base Skill .*[\d.,]+[MBTQ]? → [\d.,]+[MBTQ]? \(\+.*Test nguồn x0% → x10%/.test(upd.chip) && upd.fmt === '63.16T,4.20B,14,785', JSON.stringify(upd));
+
+  // ---- Tải lại trang giữ chỗ đang cuộn ----
+  const pScroll = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await pScroll.goto(page.url().split('#')[0], { waitUntil: 'load' });
+  await pScroll.waitForSelector('#sec-dmg');
+  await pScroll.evaluate(() => window.scrollTo(0, 700));
+  const y0 = await pScroll.evaluate(() => window.scrollY);
+  await pScroll.reload({ waitUntil: 'load' });
+  await pScroll.waitForSelector('#sec-dmg');
+  await pScroll.waitForTimeout(300);
+  const y1 = await pScroll.evaluate(() => window.scrollY);
+  await pScroll.close();
+  check('Tải lại trang giữ nguyên chỗ đang cuộn', y0 > 300 && Math.abs(y1 - y0) <= 2, y0 + ' → ' + y1);
 
   // ---- Dark Dance: chỉ nhân vụ nổ infection của Shadow Imbuement, không nhân Hit / Poison ----
   const dark = await page.evaluate(() => {

@@ -661,6 +661,22 @@
   const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: true, elite: true, healthy: true, injured: false,
     dtype: 'auto', overpower: 4, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
 
+  // Tag thêm từ nâng cấp ĐÃ HỌC: "Shadow Clone becomes a Marksman and a Trap Skill" (Sentry), "Dash is also a Grenade Skill"…
+  function grantedTags(v, data, s) {
+    const alloc = (v.skills && v.skills.tree) || {}, out = [];
+    ((data.skillTree || {}).nodes || []).forEach((n, i) => {
+      if (n.kind !== 'mod' || n.power !== s.id || !(alloc[i] > 0)) return;
+      const mod = (s.mods || []).find((x) => x.key === n.mod);
+      sentences(mod ? mod.desc : '').forEach((t) => {
+        const at = t.indexOf(s.name);
+        const m = at >= 0 && t.slice(at).match(/\b(?:is|becomes)(?: now)?(?: also)? an? ([A-Z]\w+)(?: and an? ([A-Z]\w+))? Skill\b/);
+        if (m) out.push(...m.slice(1).filter(Boolean));
+      });
+    });
+    return out;
+  }
+  const skillTags = (v, data, s) => [...new Set([s.category, ...(s.tags || []), ...grantedTags(v, data, s)].filter(Boolean))];
+
   function skillInfo(v, data, ctx) {
     const bar = (v.skills.bar || []).filter(Boolean);
     const id = ctx.skill && data.skills[ctx.skill] ? ctx.skill : bar.find((x) => dealsDamage(v, data, x)) || null;
@@ -682,7 +698,7 @@
       const mm = P.plain(s.desc).match(/([\d.]+)% damage/i);
       pct = mm ? parseFloat(mm[1]) / 100 : 0;
     }
-    const tags = [s.category, ...(s.tags || [])].filter(Boolean);
+    const tags = skillTags(v, data, s);
     return { id, s, rank, pct, pctFrom, tags };
   }
 
@@ -923,7 +939,9 @@
         if (rk) { rankBonus.push({ key: `${slot}:${s}:${i}`, src: s, label: sn, text: txt, n: +rk[1], target: rk[2] }); return; }
         classifyLine(l.text, main).forEach((c, j) => {
           if (c.bucket === 'weapon_flat') return; // đã cộng vào vũ khí (weaponOf)
-          add({ key: `${slot}:${s}:${i}:${j}`, src: s, label: sn, text: txt, ...c });
+          // Transfiguration "7.5%[x] Poison Damage" nhân riêng; chỉ dòng ghi "… Multiplier" mới vào rổ gear [x] (FORMULA §6.1)
+          const solo = s === 'Transfiguration' && /^gear_/.test(c.bucket) && !/Multiplier$/.test(txt);
+          add({ key: `${slot}:${s}:${i}:${j}`, src: s, label: solo ? sn + ': Transfiguration' : sn, text: txt, ...c, ...(solo ? { bucket: 'misc_mult_list' } : null) });
         });
       }));
       const bt = itemType(slot, g, data);
@@ -1090,11 +1108,13 @@
     // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
     const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || 'Physical') : ctx.dtype;
     const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
-    const barHas = (tag) => (v.skills.bar || []).some((x) => { const b = x && data.skills[x]; return b && (b.category === tag || (b.tags || []).includes(tag)); });
+    const barHas = (tag) => (v.skills.bar || []).some((x) => { const b = x && data.skills[x]; return b && skillTags(v, data, b).includes(tag); });
     const condOne = (c) => {
       if (!c) return true;
       if (c.startsWith('skill:')) return !!sk && sk.s.name === c.slice(6);
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
+      // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)
+      if (c.startsWith('not:') && ctx.noImbued) return !c.slice(4).split(',').includes('Imbuement');
       if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => sk.s.category === g || sk.tags.includes(g));
       if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => (g === 'Imbued' ? imbued && !ctx.noImbued : sk.tags.includes(g)));
       if (c.startsWith('types:')) return c.slice(6).split(',').includes(dtype);
@@ -1107,7 +1127,9 @@
     const condOk = (c) => !c || c.split('&').every(condOne);
     src.forEach((s) => {
       const auto = condOk(s.cond);
-      s.on = s.manual ? true : ctx.off[s.key] ? false : ctx.on[s.key] ? true : auto;
+      // "trừ Basic / Core": bật tay cũng không ép lên đòn Core khi phần Imbuement đã tự nhận
+      const forced = ctx.on[s.key] && !(/^not:/.test(s.cond || '') && imbued);
+      s.on = s.manual ? true : ctx.off[s.key] ? false : forced ? true : auto;
       s.auto = auto;
     });
     return { src, ctx, sk, dtype, rankBonus, raw, imbue };

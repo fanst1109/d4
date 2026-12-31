@@ -524,6 +524,9 @@
   //   fmt: flat = số thường · pct = phần cộng của rổ (×1.42 → "42%") · x = hệ số nhân
   function poolFactors(b, v) {
     const F = {};
+    // từng dòng trong rổ, để báo đúng tên chỉ số đã đổi: Additive cộng theo tên stat, Multiplicative nhân theo tên nguồn
+    const byStat = (p) => { const o = {}; p.src.filter((x) => x.on && ['dmg_add_list', 'overpower_base'].includes(x.bucket) && x.cond !== 'crit').forEach((x) => { const q = parseLine(x.text || ''), n = q ? statNames(q.name, q.pct)[0] : x.label.replace(/ \(.*$/, ''); o[n] = (o[n] || 0) + x.value; }); return o; };
+    const bySrc = (p) => { const o = {}; p.src.filter((x) => x.on && IND_B.includes(x.bucket)).forEach((x) => { const n = x.label.replace(/^(.+): \1/, '$1'); o[n] = (1 + (o[n] || 0)) * (1 + x.value) - 1; }); return o; };
     const alloc = v.skills.tree || {}; // điểm đã cộng (0 điểm: chưa nhận "+N Skills" từ đồ, tính như rank 1)
     const pts = ((P.data().skillTree || {}).nodes || []).reduce((t, n, i) => t + (n.kind === 'skill' && n.power === b.id ? alloc[i] || 0 : 0), 0);
     const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'];
@@ -533,8 +536,8 @@
     F.main = { label: mainName, k: b.main, fmt: 'pct' };
     const pool = (pre, p) => {
       GEAR_B.filter(([bk]) => bk !== 'gear_crit_mult_list').forEach(([bk, n]) => { F[pre + bk] = { label: n + ' [x]', k: 1 + sumOn(p, bk), fmt: 'pct' }; });
-      F[pre + 'add'] = { label: 'Additive [+]', k: p.add, fmt: 'pct' };
-      F[pre + 'ind'] = { label: 'Multiplicative', k: p.ind, fmt: 'x' };
+      F[pre + 'add'] = { label: 'Additive [+]', k: p.add, fmt: 'pct', parts: byStat(p) };
+      F[pre + 'ind'] = { label: 'Multiplicative', k: p.ind, fmt: 'x', parts: bySrc(p) };
       F[pre + 'vuln'] = { label: 'Quái Vulnerable', k: p.vuln, fmt: 'x' };
       F[pre + 'dr'] = { label: 'Enemy DR', k: p.dr, fmt: 'x' };
     };
@@ -561,6 +564,8 @@
   P.dmgPct = (now, before) => (before ? (now / before - 1) * 100 : 0);
   // < 1%: 3 số lẻ (vd +5 Dex: +0.130% → +0.125% khi Dex cao dần)
   P.fmtPct = (x) => (Math.abs(x) < 0.0005 ? '±0%' : (x > 0 ? '+' : '') + x.toFixed(Math.abs(x) < 1 ? 3 : 2) + '%');
+  // sát thương lớn viết gọn như trong game: 63.16T, 4.2B, 12.5M
+  P.fmtDmg = (x) => { const a = Math.abs(x); for (const [n, u] of [[1e15, 'Q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M']]) if (a >= n) return (x / n).toFixed(2) + u; return Math.round(x).toLocaleString('en-US'); };
   const pctCls = (x) => (Math.abs(x) < 0.0005 ? '' : x > 0 ? 'up' : 'down');
   const kTxt = (f, k) => (f.fmt === 'flat' ? Math.round(k).toLocaleString('en-US') : f.fmt === 'pct' ? num((k - 1) * 100, 1).replace(/\.0$/, '') + '%' : '×' + num(k, 2));
   // so 2 lần đo → { total, switched, pools: [{ label, txt, x }], ranks, barAdd, barDel }; pools = lý do (x: % riêng của rổ, không hiện ra)
@@ -583,13 +588,22 @@
       const both = lb.filter((x) => la.includes(x)).length, rows = new Map();
       ch.filter((q) => q.a && q.b).forEach((q) => {
         const f = q.b, tail = /^[ho]:/.test(q.k) ? q.k.slice(q.k.lastIndexOf(':') + 1) : q.k;
+        const put = (label, txt, x, key, split) => {
+          if (!rows.has(key)) rows.set(key, { label, txt, x, hit: false, dot: 0, split });
+          const o = rows.get(key);
+          if (/^o:/.test(q.k)) o.dot++; else o.hit = true;
+        };
+        if (f.parts) { // Additive / Multiplicative: ghi từng chỉ số đã đổi thay vì tổng cả rổ
+          const pa = q.a.parts, pb = f.parts, pre = tail === 'ind' ? 'x' : '', t = (v) => pre + num((v || 0) * 100, 1).replace(/\.0$/, '') + '%';
+          const nm = [...new Set([...Object.keys(pa), ...Object.keys(pb)])].filter((n) => Math.abs((pa[n] || 0) - (pb[n] || 0)) > 1e-9);
+          nm.forEach((n) => { const txt = `${t(pa[n])} → ${t(pb[n])}`; put(n, txt, (pb[n] || 0) - (pa[n] || 0), tail + '|' + n + '|' + txt, true); });
+          if (nm.length) return;
+        }
         const rk = f.rank != null && q.a.rank !== q.b.rank;
         const first = rk && !q.a.pts !== !q.b.pts; // điểm đầu tiên mở (hoặc bỏ thì mất) mọi dòng "+N Skills" của đồ
         const txt = rk ? `${q.a.rank} → ${q.b.rank}` + (first ? ` (điểm đầu tiên: ${q.b.pts ? 'nhận' : 'mất'} luôn +rank từ đồ)` : '') : `${kTxt(f, q.a.k)} → ${kTxt(f, q.b.k)}`;
         const key = (/^(ratio|pot)$/.test(tail) ? q.k : tail) + '|' + txt;
-        if (!rows.has(key)) rows.set(key, { label: rk ? 'Skill rank' : f.label, txt, x: P.dmgPct(q.b.k, q.a.k), hit: false, dot: 0, split: /^[ho]:/.test(q.k) && !/^(ratio|pot)$/.test(tail) });
-        const o = rows.get(key);
-        if (/^o:/.test(q.k)) o.dot++; else o.hit = true;
+        put(rk ? 'Skill rank' : f.label, txt, P.dmgPct(q.b.k, q.a.k), key, /^[ho]:/.test(q.k) && !/^(ratio|pot)$/.test(tail));
       });
       rows.forEach((o) => r.pools.push({ label: o.label, txt: o.txt + (o.split && both && !(o.hit && o.dot) ? (o.hit ? ' (chỉ Hit)' : ' (chỉ Overtime)') : ''), x: o.x }));
     } else if (A.id !== B.id && (A.id || B.id)) r.switched = { from: A.skill, to: B.skill };
@@ -604,15 +618,15 @@
   };
   // HTML 2 phần: dòng đậm = tổng thay đổi của skill đang tính (con số DUY NHẤT để so), dòng mờ = vì sao
   //   "+9.86% Base Skill 4,240 → 4,658" / "Vulnerable Damage [x] 42% → 56%"
-  P.dmgDiffHtml = (r, max = 3) => {
-    const n0 = (x) => Math.round(x).toLocaleString('en-US');
+  P.dmgDiffHtml = (r, max = 3, bar = false) => {
+    const n0 = P.fmtDmg;
     const big = (x, name, tail) => `<span class="dd-part dd-tot"><b class="${pctCls(x)}">${P.fmtPct(x)}</b> ${P.esc(name)}${tail ? ` <span class="dd-num">${tail}</span>` : ''}</span>`;
     const why = (txt) => `<span class="dd-part dd-why">${P.esc(txt)}</span>`;
     const out = [];
-    if (r.total) out.push(big(r.total.x, r.total.name, `${n0(r.total.from)} → ${n0(r.total.to)}`));
-    (r.parts || []).forEach((q) => out.push(`<span class="dd-part dd-sub">${P.esc(q.label)} <span class="dd-num">${n0(q.from)} → ${n0(q.to)}</span></span>`));
+    if (r.total) out.push(big(r.total.x, r.total.name, `${n0(r.total.from)} → <b class="dd-now">${n0(r.total.to)}</b> <span class="${pctCls(r.total.x)}">(${r.total.to >= r.total.from ? '+' : '−'}${n0(Math.abs(r.total.to - r.total.from))})</span>`));
+    if (!bar) (r.parts || []).forEach((q) => out.push(`<span class="dd-part dd-sub">${P.esc(q.label)} <span class="dd-num">${n0(q.from)} → ${n0(q.to)}</span></span>`));
     if (r.switched) out.push(why(`Skill đang tính: ${r.switched.from || '—'} → ${r.switched.to || '—'}`));
-    r.pools.slice(0, max).forEach((q) => out.push(why((q.label + ' ' + q.txt).trim())));
+    r.pools.slice(0, max).forEach((q) => out.push(`<span class="dd-part dd-why">${P.esc(q.label)}${q.txt ? ` <span class="${pctCls(q.x)}">${P.esc(q.txt)}</span>` : ''}</span>`));
     if (r.pools.length > max) out.push(why(`và ${r.pools.length - max} thay đổi khác`));
     r.ranks.forEach((q) => out.push(big(q.x, q.name, `rank ${q.txt}`)));
     if (r.barAdd.length) out.push(why('Thêm vào bar: ' + r.barAdd.join(', ')));
@@ -637,7 +651,11 @@
     P.lastDmgChange = { what: WHAT[what] || what, r };
     const old = document.querySelector('.dmg-chip');
     if (old) old.remove();
-    const chip = h('div.dmg-chip', { html: `<div class="dd-what">${P.esc(WHAT[what] || what)}</div>` + P.dmgDiffHtml(r) });
+    if (document.querySelector('.dmg-delta')) return; // dialog item đã có dải "Sát thương" riêng
+    // thanh mỏng 1 dòng sát đáy; chi tiết đầy đủ ở "Lần đổi gần nhất" trong Calculations
+    const chip = h('div.dmg-chip', { html: `<span class="dd-what">${P.esc(WHAT[what] || what)}</span>` + P.dmgDiffHtml(r, 3, true) });
+    const col = document.querySelector('#sec-calc'); // nằm gọn trong cột nội dung, không đè sidebar
+    if (col) { const q = col.getBoundingClientRect(); chip.style.left = q.left + q.width / 2 + 'px'; chip.style.maxWidth = q.width + 'px'; }
     document.body.append(chip);
     requestAnimationFrame(() => chip.classList.add('show'));
     setTimeout(() => { chip.classList.remove('show'); setTimeout(() => chip.remove(), 300); }, 4500);
