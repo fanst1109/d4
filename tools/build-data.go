@@ -914,7 +914,7 @@ func (s *Stats) formatVal(v float64, spec string) string {
 var spanClass = map[string]string{
 	"c_number": "c-number", "c_important": "c-important", "c_random": "c-random",
 	"c_label": "c-label", "c_resource": "c-resource", "c_white": "c-white", "c_gray": "c-label",
-	"c_legendary": "c-legendary", "c_unique": "c-unique", "c_bonus": "c-number", "c_mythic": "c-mythic",
+	"c_legendary": "c-legendary", "c_unique": "c-unique", "c_bonus": "c-number", "c_mythic": "c-mythic", "c_set": "c-set",
 }
 
 func (s *Stats) render(tpl string, env Env) string {
@@ -1289,6 +1289,30 @@ func (e *AffixEnv) Var(name string) (float64, bool) {
 	}
 	if e.power != nil && (reSF.MatchString(name) || strings.HasPrefix(name, "Mod.") || name == "sLevel") {
 		return e.power.Var(name)
+	}
+	// Mô tả dùng thẳng tên attribute của affix (vd seal: "[Hitpoints_Max_Percent_Bonus*100|%|]",
+	// "[Multiplicative_Damage_Percent_Bonus_Per_Skill_Tag(1780419200)*100|%x|]")
+	attr, param := strings.TrimSpace(name), ""
+	if i := strings.Index(attr, "#"); i > 0 { // "Attr#Skill_Cutthroat": param dạng tên → khớp theo tên attribute
+		attr = attr[:i]
+	} else if i := strings.Index(attr, "("); i > 0 && strings.HasSuffix(attr, ")") {
+		attr, param = attr[:i], attr[i+1:len(attr)-1]
+	}
+	for _, at := range arr(e.a["ptItemAffixAttributes"]) {
+		t := obj(obj(at)["tAttribute"])
+		if str(t["__eAttribute_name__"]) != attr {
+			continue
+		}
+		if param != "" {
+			if pv, err := strconv.ParseFloat(param, 64); err == nil && int64(pv) != int64(num(t["nParam"])) && int32(int64(pv)) != int32(int64(num(t["nParam"]))) {
+				continue
+			}
+		}
+		v := e.b.attrSpecValue(t, e)
+		if e.mythic > 0 && num(obj(at)["bIgnoreAffixBonuses"]) == 0 {
+			v *= 1 + e.mythic
+		}
+		return v, true
 	}
 	return 0, false
 }
@@ -1744,10 +1768,29 @@ type TreeNode struct {
 }
 
 type SkillTree struct {
-	Nodes       []TreeNode         `json:"nodes"`
-	Connections [][2]int           `json:"connections"`
-	Bounds      map[string]float64 `json:"bounds"`
-	Talents     []string           `json:"talents"` // passive (eType 2) — không nằm trên cây trong bản game này
+	Nodes       []TreeNode `json:"nodes"`
+	Connections [][2]int   `json:"connections"`
+	// Góc bo của đường nối (arCustomPathPositions), cùng thứ tự với Connections; [] = đường thẳng
+	Paths [][][2]float64 `json:"paths"`
+	// Nhánh root theo thứ tự requiredLevel (như maxroll skillTreeTags): tên + icon
+	Roots   []TreeRoot         `json:"roots"`
+	Bounds  map[string]float64 `json:"bounds"`
+	Talents []string           `json:"talents"` // passive (eType 2) — không nằm trên cây trong bản game này
+}
+
+// Item label → slot gear (Horadric Aspect): 14 = giáp, 0 = mọi vũ khí, 8 = vũ khí 1H
+var horadricLabelSlots = map[int][]string{
+	14: {"Helm", "Chest", "Gloves", "Pants", "Boots", "Offhand"},
+	0:  {"Weapon1", "Weapon2", "Ranged"},
+	8:  {"Weapon1", "Weapon2"},
+}
+
+var reSetCond = regexp.MustCompile(`X2_Talisman_Set_([A-Za-z]+_\d+)_Equipped`)
+
+type TreeRoot struct {
+	Tag  string `json:"tag"`
+	Name string `json:"name"`
+	Icon uint32 `json:"icon"`
 }
 
 type Board struct {
@@ -1842,6 +1885,11 @@ type Affix struct {
 	Int bool `json:"int,omitempty"`
 	// giá trị = Round(gốc × (1 + Greater + Masterwork)) dù có nomod (công thức gbid tự nhân bonus)
 	GScale bool `json:"gscale,omitempty"`
+	// kind setcount / torch: "+1 Set count to <bộ>" → id bộ charm (SetItemBonus);
+	// seal "Set": bộ phải đang trang bị (arEnableCondition X2_Talisman_Set_*_Equipped)
+	Set string `json:"set,omitempty"`
+	// Horadric Aspect (Season 16): slot gear được roll dòng seal Set này (arAllowedItemLabels ngoài 70 = Seal)
+	HSlots []string `json:"hslots,omitempty"`
 	// chỉ tempering: tên recipe + nhóm
 	Recipe string `json:"recipe,omitempty"`
 	Group  string `json:"group,omitempty"`
@@ -2056,6 +2104,12 @@ func (b *Builder) buildSkills(out *Out) {
 	for _, c := range arr(kit["arConnections"]) {
 		o := obj(c)
 		st.Connections = append(st.Connections, [2]int{int(num(o["nIndexNodeA"])), int(num(o["nIndexNodeB"]))})
+		path := [][2]float64{}
+		for _, pp := range arr(o["arCustomPathPositions"]) {
+			q := obj(pp)
+			path = append(path, [2]float64{math.Round(num(q["x"])*1000) / 1000, math.Round(num(q["y"])*1000) / 1000})
+		}
+		st.Paths = append(st.Paths, path)
 	}
 	mn, mx := obj(kit["vNodeMinPositions"]), obj(kit["vNodeMaxPositions"])
 	st.Bounds = map[string]float64{"minX": num(mn["x"]), "minY": num(mn["y"]), "maxX": num(mx["x"]), "maxY": num(mx["y"])}
@@ -2750,6 +2804,9 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 	if kind == "affix" {
 		slots = slotsByItemType(ints(a["arAllowedItemLabels"]), int(num(a["dwFlags"]))&64 != 0)
 	}
+	if kind == "affix" && len(slots) == 0 { // không roll được trên slot nào của Rogue (vd Weapon Damage của Glaive, DR của Shield)
+		return
+	}
 	if kind == "temper" && len(slots) == 0 && extra != nil {
 		slots = labelsToSlots(temperGroupLabels[extra.Group])
 	}
@@ -3165,9 +3222,18 @@ func fillIconsFromMaxroll(out *Out) {
 			Power string `json:"power"`
 			Mod   uint32 `json:"mod"`
 		} `json:"skillTreeRewards"`
+		SkillTags map[string]struct {
+			Image uint32 `json:"image"`
+		} `json:"skillTags"`
 	}
 	if json.Unmarshal(raw, &mx) != nil {
 		return
+	}
+	// Root của cây skill Rogue theo thứ tự level (maxroll skillTreeTags[Rogue]) + icon tag
+	out.SkillTree.Roots = []TreeRoot{}
+	for _, t := range []string{"Basic", "Core", "Agility", "Subterfuge", "Imbuements", "Ultimate"} {
+		tag := "Skill_Primary_" + t
+		out.SkillTree.Roots = append(out.SkillTree.Roots, TreeRoot{Tag: tag, Name: t, Icon: mx.SkillTags[tag].Image})
 	}
 	n := 0
 	fill := func(id string, icon **uint32) {
@@ -3505,6 +3571,36 @@ func (b *Builder) buildTalisman(out *Out) {
 			delete(out.CharmSets, id)
 		}
 	}
+	// "+1 Set count to <bộ>" (Season 16): bản _IQM roll trên Amulet / Ring (label 26, 19) → kind "setcount";
+	// bản thường là dòng của charm Hellfire Torch (kèm +1 Unique Charm) → kind "torch"
+	setBySno := map[int]string{}
+	for id := range out.CharmSets {
+		if st := b.L.Load("base/meta/SetItemBonus/" + id + ".set.json"); st != nil {
+			setBySno[int(num(st["__snoID__"]))] = id
+		}
+	}
+	for _, id := range b.L.List("base/meta/Affix", "HellfireTorch_", ".aff.json") {
+		a := b.affix(id)
+		if a == nil || !b.classAllowed(a) {
+			continue
+		}
+		set := ""
+		for _, x := range arr(a["ptItemAffixAttributes"]) {
+			t := obj(obj(x)["tAttribute"])
+			if str(t["__eAttribute_name__"]) == "Set_Item_Count" {
+				set = setBySno[int(num(t["nParam"]))]
+			}
+		}
+		ds := b.L.STL("Affix_" + id)["Desc"]
+		if set == "" || ds == "" {
+			continue
+		}
+		af := &Affix{ID: id, Kind: "torch", Name: out.CharmSets[set].Name, Text: b.affixDesc(a, ds), Slots: []string{"Charm"}, Tags: []string{}, NoMod: true, Set: set}
+		if strings.HasSuffix(id, "_IQM") {
+			af.Kind, af.Slots = "setcount", []string{"Amulet", "Ring1", "Ring2"}
+		}
+		out.Affixes[id] = af
+	}
 	// Pool dòng random: charm (label 71) và seal (label 70)
 	byText := map[string]*Affix{}
 	for _, id := range b.L.List("base/meta/Affix", "Talisman_", ".aff.json") {
@@ -3539,6 +3635,23 @@ func (b *Builder) buildTalisman(out *Out) {
 			continue
 		}
 		af := &Affix{ID: id, Kind: kind, Name: b.affixName(id), Text: text, Slots: []string{slot}, Tags: []string{}, NoMod: ignoresBonuses(a), Int: intAttrs(a), GScale: bonusInFormula(a)}
+		if strings.HasPrefix(id, "Talisman_SealAffix_Set_") {
+			// bộ yêu cầu: Condition/X2_Talisman_Set_Rogue_05_Equipped.cnd → Talisman_Rogue_05
+			for _, c := range arr(a["arEnableCondition"]) {
+				if m := reSetCond.FindStringSubmatch(str(obj(c)["__targetFileName__"])); m != nil {
+					af.Set = "Talisman_" + m[1]
+				}
+			}
+			seen := map[string]bool{}
+			for _, l := range arr(a["arAllowedItemLabels"]) {
+				for _, sl := range horadricLabelSlots[int(num(l))] {
+					if !seen[sl] {
+						seen[sl] = true
+						af.HSlots = append(af.HSlots, sl)
+					}
+				}
+			}
+		}
 		byText[key] = af
 		out.Affixes[id] = af
 	}

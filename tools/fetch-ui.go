@@ -57,6 +57,7 @@ var uiFiles = map[string]string{
 	"paragon-bg.webp":        "background.29cc59b6.webp",
 	"board-bg.webp":          "board-background.824c6d84.webp",
 	"node-frames.webp":       "frames.df16b099.webp",
+	"tree-frames.webp":       "frames.2e77453f.webp",
 	"skill-frames.webp":      "skill-frames.a03cbd39.webp",
 	"popup-bg.webp":          "popup-bg.ffeec3da.webp",
 	"class-icons-32.webp":    "class32.89eb1642.webp",

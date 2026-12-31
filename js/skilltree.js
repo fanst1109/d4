@@ -1,5 +1,9 @@
-/* skilltree.js — tab "Skill Tree": vẽ cây skill bằng SVG từ toạ độ game,
- * click trái = +1 rank, click phải = -1 rank.
+/* skilltree.js — tab "Skill Tree": vẽ cây skill y như maxroll (div đặt tuyệt đối + CSS css/skilltree.css),
+ * click trái = +1 rank (Shift = +5), click phải = -1 rank (Shift = -5).
+ *
+ * Toạ độ: giống maxroll — left = x·0.1299629623 + 1277.46, top = y·0.2437424455 + 2558.42
+ * trên nền 2560×5120 (tree-rogue.webp). Đường nối: thẳng, hoặc góc bo (corner) theo paths
+ * (arCustomPathPositions của game). Root nối nhau bằng "large line" tô theo level.
  *
  * Luật cộng điểm:
  *  - Node chỉ học được khi nối (links) với node root hoặc node đã học.
@@ -131,110 +135,215 @@
   const s0 = (n) => n.power && P.data().skills[n.power];
   const modInfo = (n) => (s0(n) && (s0(n).mods || []).find((x) => x.key === n.mod)) || null;
 
-  let pz = null;
+
+  // ---------- toạ độ / pan-zoom (như maxroll .d4t-TreeGraph) ----------
+  const SX = 0.1299629623, OX = 1277.46, SY = 0.2437424455, OY = 2558.42;
+  const px = (x) => x * SX + OX, py = (y) => y * SY + OY;
+  let view = null; // { x, y, s } — giữ qua các lần render
+
+  // rank cộng thêm từ gear / talisman cho 1 skill ("+N to X Skills")
+  function addedRanks() {
+    let res;
+    try { res = P.calc.collect(P.variant(), P.data()); } catch (e) { return () => 0; }
+    const rb = (res.rankBonus || []).filter((r) => !r.off);
+    return (s) => rb.reduce((acc, r) => {
+      const t = r.target.replace(/ Skills$/, '');
+      return acc + (t === 'All' || t === s.name || (s.tags || []).includes(t) || s.category === t ? r.n : 0);
+    }, 0);
+  }
+
   P.renderSkillTree = function renderSkillTree(root) {
     const t = tree();
     if (!t || !t.nodes || !t.nodes.length) {
       root.replaceChildren(h('div.panel.muted', 'Data chưa có skill tree.'));
       return;
     }
-    const a = alloc();
+    const d = P.data(), a = alloc(), lvl = P.variant().level || 70;
     const ok = reachable(a);
-    const b = t.bounds || t.nodes.reduce((acc, n) => ({
-      minX: Math.min(acc.minX, n.x), minY: Math.min(acc.minY, n.y), maxX: Math.max(acc.maxX, n.x), maxY: Math.max(acc.maxY, n.y),
-    }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
-    const pad = 400;
-    // Toạ độ game: y lớn = lên trên → lật trục y
-    const X = (n) => n.x, Y = (n) => -n.y;
-    const vb = { x: b.minX - pad, y: -b.maxY - pad, w: b.maxX - b.minX + pad * 2, h: b.maxY - b.minY + pad * 2 };
+    const byId = new Map(t.nodes.map((n, i) => [i, n]));
+    const plus = addedRanks();
 
-    const lines = P.svg('g', { class: 'st-links' });
-    const seen = new Set();
-    t.nodes.forEach((n, i) => neighbors(i).forEach((j) => {
-      const key = i < j ? i + '-' + j : j + '-' + i;
-      if (seen.has(key)) return;
-      seen.add(key);
-      const m = t.nodes[j];
-      const lit = (k, nn) => a[k] > 0 || (ok.has(k) && (nn.kind === 'root' || isPass(nn)));
-      const on = lit(i, n) && lit(j, m);
-      lines.append(P.svg('line', { x1: X(n), y1: Y(n), x2: X(m), y2: Y(m), class: on ? 'on' : '' }));
-    }));
+    // trạng thái node (như maxroll): active / enabled / disabled / locked
+    const exclTaken = (n, i) => n.exclusiveGroup >= 0 && t.nodes.some((m, j) => j !== i && m.exclusiveGroup === n.exclusiveGroup && a[j] > 0);
+    const levelLocked = (n) => (n.reqLevel || 0) > Math.max(lvl, 2);
+    const active = (n, i) => {
+      if (n.kind === 'root') return !levelLocked(n);
+      // joint (như maxroll): sáng khi ≥ 2 node kề đang active
+      if (isPass(n)) return [...neighbors(i)].filter((j) => !isPass(byId.get(j)) && active(byId.get(j), j)).length >= 2;
+      return a[i] > 0;
+    };
+    const act = t.nodes.map((n, i) => active(n, i));
+    const enabled = t.nodes.map((n, i) => !act[i] && (isPass(n) ? ok.has(i) && !levelLocked(n) : n.kind !== 'root' && !canAdd(i)));
 
-    const nodes = P.svg('g', { class: 'st-nodes' });
+    const graph = h('div.d4t-TreeGraph.d4t-class-' + P.build.cls);
+    const at = (n) => ({ left: px(n.x).toFixed(1) + 'px', top: py(n.y).toFixed(1) + 'px' });
+    const locked = (n) => h('div.d4t-locked', h('div.d4t-lock'), h('div.d4t-points', n.reqLevel));
+
+    // root: sắp theo level → Basic, Core, Agility, Subterfuge, Imbuements, Ultimate
+    const roots = t.nodes.map((n, i) => [n, i]).filter(([n]) => n.kind === 'root').sort((x, y) => (x[0].reqLevel || 0) - (y[0].reqLevel || 0));
+    roots.forEach(([n, i], k) => {
+      const info = (t.roots || [])[k] || {};
+      const on = !levelLocked(n);
+      const el = h('div.d4t-node.d4t-node-root.d4t-v2' + (on ? '.d4t-active' : '') + (k === 5 ? '.d4t-ult' : ''), { style: at(n) },
+        on ? h('div.d4t-icon', { style: { backgroundImage: P.hasIcon(info.icon) ? `url(${P.iconUrl(info.icon)})` : '' } }) : locked(n));
+      P.tip(el, () => `<div class="tt-title">${P.esc(info.name || 'Nhánh')}</div>${n.reqLevel ? `<div class="tt-sub">Mở ở level ${n.reqLevel}</div>` : ''}`);
+      graph.append(el);
+    });
+
+    // node thường + joint
     t.nodes.forEach((n, i) => {
-      const r = n.kind === 'root' ? 150 : n.kind === 'cluster' ? 40 : n.kind === 'skill' ? 105 : n.kind === 'passive' ? 80 : 62;
-      const rank = a[i] || 0;
-      const avail = !rank && !isPass(n) && n.kind !== 'root' && !canAdd(i);
-      const cls = ['st-node', 'k-' + n.kind, rank || (ok.has(i) && (isPass(n) || n.kind === 'root')) ? 'on' : '', avail ? 'avail' : '', n.kind === 'root' && !isRoot(n) ? 'locked' : ''].join(' ');
-      const sk = s0(n);
-      const mi = n.kind === 'mod' ? modInfo(n) : null;
-      const ic = (h, sz, clip) => (h && P.hasIcon(h) ? P.svg('image', { class: 'st-ic', href: P.iconUrl(h), x: -sz / 2, y: -sz / 2, width: sz, height: sz, 'clip-path': clip }) : null);
-      let body;
-      if (n.kind === 'skill') { // như maxroll: ô vuông + icon skill
-        body = [P.svg('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: 10 }), ic(sk && sk.icon, r * 1.8)];
-      } else if (mi && mi.icon) { // mod Side*: tròn nhỏ, icon riêng
-        body = [P.svg('circle', { r }), ic(mi.icon, r * 1.7, 'circle(50%)')];
-      } else if (n.kind === 'mod') { // Upgrade A/B/C: icon skill cắt hình thoi + khung riêng của game
-        body = [P.svg('rect', { x: -r * 0.8, y: -r * 0.8, width: r * 1.6, height: r * 1.6, rx: 8, transform: 'rotate(45)' }),
-          ic(sk && sk.icon, r * 2.2, 'polygon(50% 4%, 96% 50%, 50% 96%, 4% 50%)'),
-          mi && P.hasIcon(mi.frame) ? P.svg('image', { class: 'st-frame', href: P.iconUrl(mi.frame), x: -r * 1.6, y: -r * 1.6, width: r * 3.2, height: r * 3.2 }) : null];
-      } else if (n.kind === 'rank') {
-        body = [P.svg('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: 12, transform: 'rotate(45)' })];
-      } else {
-        body = [P.svg('circle', { r })];
+      if (n.kind === 'root') return;
+      if (isPass(n)) {
+        graph.append(h('div.d4t-node.d4t-node-joint' + (act[i] ? '.d4t-active' : enabled[i] ? '.d4t-enabled' : ''), { style: at(n) }, levelLocked(n) ? locked(n) : null));
+        return;
       }
-      const g = P.svg('g', { class: cls, transform: `translate(${X(n)},${Y(n)})` },
-        body,
-        n.maxRank > 1 && n.kind !== 'root' ? P.svg('text', { class: 'st-rank', y: r + 70 }, `${rank}/${n.maxRank}`) : null,
-        n.kind === 'root' ? P.svg('text', { class: 'st-label', y: -r - 30 }, nodeName(n)) : null); // như maxroll: skill không có nhãn, tên ở tooltip
-      g.addEventListener('click', () => {
-        const why = canAdd(i);
-        if (why) { P.toast(why, 'warn'); return; }
-        a[i] = (a[i] || 0) + 1;
+      const sk = s0(n), mi = n.kind === 'mod' ? modInfo(n) : null;
+      const rank = a[i] || 0;
+      let cls, icon, frame = null;
+      if (n.kind === 'skill') { cls = 'd4t-node-skill-v2'; icon = sk && sk.icon; }
+      else if (mi && mi.frame) { cls = 'd4t-node-mod'; icon = sk && sk.icon; frame = mi.frame; } // Upgrade A/B/C: khung riêng
+      else { cls = 'd4t-node-mod-minor'; icon = (mi && mi.icon) || (sk && sk.icon); }
+      const dis = !act[i] && (exclTaken(n, i) || levelLocked(n));
+      const added = n.kind === 'skill' && sk ? plus(sk) : 0;
+      const L = rank + added;
+      const el = h('div', {
+        class: ['d4t-node', cls, act[i] ? 'd4t-active' : '', enabled[i] ? 'd4t-enabled' : '', dis ? 'd4t-disabled' : ''].join(' '),
+        'data-node-id': n.id, style: at(n),
+      },
+      h('div.d4t-icon', { style: { backgroundImage: P.hasIcon(icon) ? `url(${P.iconUrl(icon)})` : '' } }),
+      frame && P.hasIcon(frame) ? h('div.d4t-frame', { style: { backgroundImage: `url("${P.iconUrl(frame)}")` } }) : null,
+      (n.maxRank || 1) > 1 && L > 0 ? h('div.d4t-rank', `${rank}/${n.maxRank}`, added ? h('span.d4-color-blue', '+' + added) : null) : null,
+      levelLocked(n) ? locked(n) : null);
+      el.addEventListener('click', (e) => {
+        if (dragged) return;
+        let k = e.shiftKey ? 5 : 1, did = 0;
+        while (k-- > 0 && !canAdd(i)) { a[i] = (a[i] || 0) + 1; did++; }
+        if (!did) { P.toast(canAdd(i), 'warn'); return; }
         P.changed('skills');
       });
-      g.addEventListener('contextmenu', (e) => {
+      el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        const why = canRemove(i);
-        if (why) { P.toast(why, 'warn'); return; }
-        if (--a[i] <= 0) {
-          delete a[i];
-          // gỡ skill khỏi skill bar nếu không còn học
+        if (dragged) return;
+        let k = e.shiftKey ? 5 : 1, did = 0;
+        while (k-- > 0 && !canRemove(i)) {
+          if (--a[i] <= 0) delete a[i];
+          did++;
+        }
+        if (!did) { P.toast(canRemove(i), 'warn'); return; }
+        if (!(a[i] > 0)) { // gỡ skill khỏi skill bar nếu không còn học
           const left = new Set(P.skilltree.allocatedPowers());
           const bar = P.variant().skills.bar;
-          bar.forEach((id, k) => { if (id && !left.has(id)) bar[k] = null; });
+          bar.forEach((id, k2) => { if (id && !left.has(id)) bar[k2] = null; });
         }
         P.changed('skills');
       });
-      if (!isPass(n)) P.tip(g, () => nodeTooltip(i));
-      nodes.append(g);
+      P.tip(el, () => nodeTooltip(i));
+      graph.append(el);
     });
 
-    // Khung vòm của class (như maxroll): đặt ảnh sao cho vùng trong vòm bao trọn cây
-    const tw = b.maxX - b.minX, th = b.maxY - b.minY;
-    const IW = Math.max(tw / 0.27, th / 0.8) * 1.08;
-    const bgImg = P.svg('image', {
-      class: 'st-bgimg', href: 'assets/ui/tree-' + P.build.cls + '.webp',
-      x: (b.minX + b.maxX) / 2 - IW / 2, y: -(b.minY + b.maxY) / 2 - IW * 0.48, width: IW, height: IW,
+    // large line giữa các root liên tiếp, phần đã mở (theo level) tô đỏ
+    roots.forEach(([n], k) => {
+      if (!k) return;
+      const m = roots[k - 1][0];
+      const x1 = px(m.x), y1 = py(m.y), x2 = px(n.x), y2 = py(n.y);
+      const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1);
+      const i0 = m.reqLevel || 0, i1 = n.reqLevel || 0;
+      const fill = lvl > i0 || i0 >= i1 ? Math.min(1, i0 >= i1 ? 1 : (lvl - i0) / (i1 - i0)) : 0;
+      graph.append(h('div.d4t-large-line', { style: { left: x1.toFixed(1) + 'px', top: y1.toFixed(1) + 'px', width: len.toFixed(1) + 'px', transform: `rotate(${ang.toPrecision(6)}rad)` } },
+        fill > 0 ? h('div.d4t-fill', { style: { width: (fill * len).toFixed(1) + 'px' } }) : null));
     });
-    const svg = P.svg('svg', { class: 'st-svg' }, bgImg, lines, nodes);
+
+    // đường nối: thẳng hoặc góc bo (1 hoặc 2 corner) — như maxroll
+    const cornerCls = (x1, y1, dx, dy, cx, cy) => (dx * dy > 0 ? (cy - y1 > cx - x1 ? 'd4t-corner-tr' : 'd4t-corner-bl') : (cy + y1 > cx + x1 ? 'd4t-corner-br' : 'd4t-corner-tl'));
+    (t.connections || []).forEach(([i, j], ci) => {
+      const n = byId.get(i), m = byId.get(j);
+      if (!n || !m) return;
+      const lit = (k, nn) => (nn.kind === 'root' || isPass(nn) ? act[k] : a[k] > 0);
+      const on = lit(i, n) && lit(j, m);
+      const en = !on && ((lit(i, n) && enabled[j]) || (lit(j, m) && enabled[i]));
+      const state = on ? ' d4t-active' : en ? ' d4t-enabled' : '';
+      const x1 = px(n.x), y1 = py(n.y), x2 = px(m.x), y2 = py(m.y);
+      const corner = (ax, ay, cx, cy, bx, by) => h('div', {
+        class: 'd4t-corner d4t-v2 ' + cornerCls(ax, ay, bx - ax, by - ay, cx, cy) + state,
+        style: { left: Math.min(ax, bx).toFixed(1) + 'px', top: Math.min(ay, by).toFixed(1) + 'px', width: Math.abs(bx - ax).toFixed(1) + 'px', height: Math.abs(by - ay).toFixed(1) + 'px' },
+      });
+      const path = (t.paths || [])[ci] || [];
+      if (path.length === 1) {
+        graph.append(corner(x1, y1, px(path[0][0]), py(path[0][1]), x2, y2));
+      } else if (path.length === 2) {
+        const bx = px(path[0][0]), by = py(path[0][1]), lx = px(path[1][0]), ly = py(path[1][1]);
+        const mx = (bx + lx) / 2, my = (by + ly) / 2;
+        graph.append(corner(x1, y1, bx, by, mx, my), corner(mx, my, lx, ly, x2, y2));
+      } else {
+        const len = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1);
+        graph.append(h('div', { class: 'd4t-line d4t-v2' + state, style: { left: x1.toFixed(1) + 'px', top: y1.toFixed(1) + 'px', width: len.toFixed(1) + 'px', transform: `rotate(${ang.toPrecision(6)}rad)` } }));
+      }
+    });
+
+    // ---------- pan / zoom ----------
+    const scroll = h('div.d4t-PlannerTreeScroll', graph);
+    let dragged = false;
+    const apply = () => {
+      graph.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+      graph.style.setProperty('--scale', view.s);
+    };
+    // vùng có node (px maxroll)
+    const xs = t.nodes.map((n) => px(n.x)), ys = t.nodes.map((n) => py(n.y));
+    const box = { x0: Math.min(...xs) - 140, x1: Math.max(...xs) + 140, y0: Math.min(...ys) - 140, y1: Math.max(...ys) + 140 };
+    const fit = (all) => {
+      const W = scroll.clientWidth || 900, H = scroll.clientHeight || 620;
+      const s = all ? Math.min(W / (box.x1 - box.x0), H / (box.y1 - box.y0)) : Math.min(0.5, W / (box.x1 - box.x0));
+      view = { s, x: W / 2 - ((box.x0 + box.x1) / 2) * s, y: all ? H / 2 - ((box.y0 + box.y1) / 2) * s : 20 - box.y0 * s };
+      apply();
+    };
+    const zoomAt = (f, cx, cy) => {
+      const s = Math.max(0.12, Math.min(1.5, view.s * f));
+      view.x = cx - (cx - view.x) * (s / view.s);
+      view.y = cy - (cy - view.y) * (s / view.s);
+      view.s = s;
+      apply();
+    };
+    scroll.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = scroll.getBoundingClientRect();
+      zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    scroll.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.button !== 1) return;
+      const sx = e.clientX, sy = e.clientY, vx = view.x, vy = view.y;
+      dragged = false;
+      const move = (ev) => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (!dragged && Math.hypot(dx, dy) < 5) return;
+        dragged = true;
+        view.x = vx + dx; view.y = vy + dy;
+        apply();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        setTimeout(() => { dragged = false; }, 0);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+
     const max = maxPoints();
-    const prev = pz && pz.get();
+    const center = () => { const r = scroll.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
     root.replaceChildren(
       h('div.sec-sub',
-        h('span', 'Level: ', h('span.num-box', P.variant().level)),
+        h('span', 'Level: ', h('span.num-box', lvl)),
         h('span', 'Points: ', h('span.num-box.orange', spent())),
         h('span', 'Remaining: ', h('span.num-box' + (max && spent() >= max ? '.red' : ''), max ? max - spent() : '∞')),
         h('label.muted.sm', 'Giới hạn ', h('input.input.sm.num', { type: 'number', min: 0, value: max || '', placeholder: '∞', title: '0 hoặc trống = không giới hạn', onchange: (e) => { P.variant().skills.max = parseInt(e.target.value, 10) || 0; P.changed('skills'); } })),
         h('span.grow'),
         h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ điểm skill tree?')) { P.variant().skills.tree = {}; P.variant().skills.talents = {}; P.changed('skills'); } } }, 'Reset')),
-      // Không có panel Passive/Talent: bản 3.3 không có talent trong cây skill (maxroll cũng không)
-      h('div.tree-wrap', svg,
+      h('div.tree-wrap.st-wrap', scroll,
         h('div.zoom-ctl',
-          h('button.btn', { title: 'Phóng to', onclick: () => pz.zoom(1 / 1.3) }, '+'),
-          h('button.btn', { title: 'Thu nhỏ', onclick: () => pz.zoom(1.3) }, '−'),
-          h('button.btn', { title: 'Vừa khung', onclick: () => pz.reset() }, '⤢'))));
-    pz = P.panZoom(svg, vb);
-    if (prev && prev.w) pz.reset(prev);
+          h('button.btn', { title: 'Phóng to', onclick: () => zoomAt(1.3, ...center()) }, '+'),
+          h('button.btn', { title: 'Thu nhỏ', onclick: () => zoomAt(1 / 1.3, ...center()) }, '−'),
+          h('button.btn', { title: 'Về đầu cây', onclick: () => fit(false) }, '⌖'),
+          h('button.btn', { title: 'Xem toàn bộ cây', onclick: () => fit(true) }, '⤢'))));
+    if (view) apply(); else requestAnimationFrame(() => fit(false));
   };
 })(window.P);

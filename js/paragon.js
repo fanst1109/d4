@@ -7,7 +7,9 @@
  *  - parent: index board cha; dir: hướng gắn so với board cha ('up'|'right'|'down'|'left').
  *
  * Luật: ô chỉ cộng được khi kề (4 hướng, toạ độ toàn cục) ô đã cộng hoặc ô start.
- * Bỏ điểm không được làm đứt ô khác. Board con gắn qua gate của board cha.
+ * Chuột phải 1 ô: bỏ ô đó + mọi ô không còn nối về start (các ô phía sau phụ thuộc vào nó).
+ * Gắn board: chọn board → board hiện mờ ở gate, xoay ⟲ ⟳ rồi bấm ✓ để gắn (✕ huỷ), như maxroll.
+ * Xoay board có hoạt ảnh (FLIP: vẽ ở vị trí mới rồi animate từ vị trí cũ).
  */
 (function (P) {
   'use strict';
@@ -175,6 +177,13 @@
   }
 
   // ---------- thao tác ----------
+  // Board đang chờ gắn: { id, x, y, rot, parent, dir, gateIdx } — chưa nằm trong build
+  let pending = null;
+  let anim = null; // { b, cx, cy, step } — board vừa xoay, để animate
+  let refit = false; // vừa chọn / gắn board → fit lại khung nhìn
+
+  function boardCenter(b) { const W = boardDef(b).width; return [(b.x + W / 2) * CELL, (b.y + W / 2) * CELL]; }
+
   function attachBoard(bi, gateIdx) {
     const parent = pv().boards[bi];
     const dir = gateEdge(parent, gateIdx);
@@ -189,7 +198,8 @@
       for (let k = 0; k < 4; k++) {
         child.rot = k;
         if (placeChild(child, globalRC(parent, gateIdx), dir) && !overlaps(child)) {
-          pv().boards.push(child);
+          pending = child;   // chờ xác nhận
+          refit = true;
           P.changed('paragon');
           return;
         }
@@ -198,23 +208,40 @@
     });
   }
 
-  function rotateBoard(bi) {
-    const b = pv().boards[bi];
-    if (b.parent == null) return;
+  // Xoay 90° (step = 1 thuận, -1 ngược chiều kim đồng hồ) tới hướng đặt được gần nhất
+  function turn(b, step, skip) {
     const parent = pv().boards[b.parent];
-    const old = { x: b.x, y: b.y, rot: b.rot };
-    for (let t = 1; t <= 4; t++) {
-      b.rot = (old.rot + t) & 3;
-      if (placeChild(b, globalRC(parent, b.gateIdx), b.dir) && !overlaps(b, bi)) {
-        // board con của board này cần đặt lại → đơn giản: xoá điểm/board con nếu bị lệch
-        relayoutChildren(bi);
-        P.changed('paragon');
-        return;
+    const old = { x: b.x, y: b.y, rot: b.rot || 0 };
+    const [cx, cy] = boardCenter(b);
+    for (let t = 1; t <= 3; t++) {
+      b.rot = (old.rot + step * t + 8) & 3;
+      if (placeChild(b, globalRC(parent, b.gateIdx), b.dir) && !overlaps(b, skip)) {
+        anim = { b, cx, cy, step: step * t };
+        return true;
       }
     }
     Object.assign(b, old);
     P.toast('Không xoay được (bị chồng board khác)', 'warn');
+    return false;
   }
+
+  function rotateBoard(bi, step = 1) {
+    const b = pv().boards[bi];
+    if (b.parent == null) return;
+    if (!turn(b, step, bi)) return;
+    relayoutChildren(bi);
+    pruneDisconnected();
+    P.changed('paragon');
+  }
+
+  function confirmPending() {
+    if (!pending) return;
+    pv().boards.push(pending);
+    selectedBoard = pv().boards.length - 1;
+    pending = null;
+    P.changed('paragon');
+  }
+  function cancelPending() { pending = null; P.changed('paragon'); }
 
   function relayoutChildren(bi) {
     pv().boards.forEach((c, ci) => {
@@ -247,7 +274,12 @@
   function pruneDisconnected() {
     const boards = pv().boards;
     const ok = reachableSet(boards, buildGrid());
-    boards.forEach((b, bi) => { b.alloc = (b.alloc || []).filter((idx) => ok.has(bi + ':' + idx)); });
+    boards.forEach((b, bi) => {
+      b.alloc = (b.alloc || []).filter((idx) => ok.has(bi + ':' + idx));
+      const def = boardDef(b);
+      const sIdx = def ? def.cells.findIndex((k) => k && pdata().nodes[k] && pdata().nodes[k].rarity === 'socket') : -1;
+      if (b.glyph && sIdx >= 0 && !b.alloc.includes(sIdx)) b.glyph = null; // socket bị bỏ → gỡ glyph
+    });
   }
 
   function clickCell(bi, idx, grid) {
@@ -275,16 +307,15 @@
     P.changed('paragon');
   }
 
+  // Bỏ ô + mọi ô phía sau không còn nối về start
   function unclickCell(bi, idx) {
     const b = pv().boards[bi];
     if (!(b.alloc || []).includes(idx)) return;
-    const test = pv().boards.map((x, i) => i === bi ? { ...x, alloc: x.alloc.filter((k) => k !== idx) } : x);
-    const ok = reachableSet(test, buildGrid());
-    const broken = test.reduce((s, x, i) => s + (x.alloc || []).filter((k) => !ok.has(i + ':' + k)).length, 0);
-    if (broken) { P.toast('Bỏ ô này sẽ làm đứt ' + broken + ' ô khác', 'warn'); return; }
+    const before = spent();
     b.alloc = b.alloc.filter((k) => k !== idx);
-    const n = nodeAt(boardDef(b), idx);
-    if (n && n.rarity === 'socket') b.glyph = null;
+    pruneDisconnected();
+    const lost = before - spent() - 1;
+    if (lost > 0) P.toast(`Đã bỏ thêm ${lost} ô phía sau (không còn nối về start)`);
     P.changed('paragon');
   }
 
@@ -356,18 +387,24 @@
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const layer = P.svg('g');
-    boards.forEach((b, bi) => {
+    const groups = new Map(); // board → <g> (để animate khi xoay)
+    const draw = pending ? [...boards, pending] : boards;
+    draw.forEach((b, bi) => {
       const def = boardDef(b);
       if (!def) return;
       const W = def.width;
+      const isPending = b === pending;
       minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
       maxX = Math.max(maxX, b.x + W); maxY = Math.max(maxY, b.y + W);
-      layer.append(P.svg('rect', {
+      const bg = P.svg('g', { class: 'pb' + (isPending ? ' pending' : '') });
+      groups.set(b, bg);
+      layer.append(bg);
+      bg.append(P.svg('rect', {
         class: 'pb-bg' + (bi === selectedBoard ? ' sel' : ''), x: b.x * CELL, y: b.y * CELL, width: W * CELL, height: W * CELL, rx: 4,
         onclick: () => { selectedBoard = bi; P.changed('paragon-select'); },
       }));
-      layer.append(P.svg('image', { class: 'pb-img', href: 'assets/ui/board-bg.webp', x: b.x * CELL, y: b.y * CELL, width: W * CELL, height: W * CELL, preserveAspectRatio: 'none' }));
-      layer.append(P.svg('text', { class: 'pb-name', x: b.x * CELL + 10, y: b.y * CELL + 20 }, def.name + (b.glyph && pd.glyphs[b.glyph] ? ' — ' + pd.glyphs[b.glyph].name : '')));
+      bg.append(P.svg('image', { class: 'pb-img', href: 'assets/ui/board-bg.webp', x: b.x * CELL, y: b.y * CELL, width: W * CELL, height: W * CELL, preserveAspectRatio: 'none' }));
+      bg.append(P.svg('text', { class: 'pb-name', x: b.x * CELL + 10, y: b.y * CELL + 20 }, def.name + (b.glyph && pd.glyphs[b.glyph] ? ' — ' + pd.glyphs[b.glyph].name : '')));
       const alloc = new Set(b.alloc || []);
       def.cells.forEach((key, idx) => {
         if (!key) return;
@@ -375,7 +412,7 @@
         if (!n) return;
         const [y, x] = globalRC(b, idx);
         const on = alloc.has(idx) || isStart(n);
-        const avail = !on && hasAllocNeighbor(bi, idx, grid);
+        const avail = !on && !isPending && hasAllocNeighbor(bi, idx, grid);
         const big = n.rarity === 'legendary' || n.rarity === 'socket' || n.rarity === 'start';
         const pad = big ? 2 : n.rarity === 'normal' ? 7 : 5;
         const cls = ['pn', 'r-' + n.rarity, on ? 'on' : '', avail ? 'avail' : '', glyphCells.has(bi + ':' + idx) ? 'in-glyph' : ''].join(' ');
@@ -386,11 +423,29 @@
         const g = P.svg('g', { class: cls },
           P.svg('rect', { x: x * CELL + pad, y: y * CELL + pad, width: CELL - pad * 2, height: CELL - pad * 2, rx: n.rarity === 'socket' ? CELL : 3 }),
           P.hasIcon(ic) ? P.svg('image', { class: glyphIcon ? 'pn-glyph' : 'pn-ic', href: P.iconUrl(ic), x: x * CELL + ip, y: y * CELL + ip, width: CELL - ip * 2, height: CELL - ip * 2 }) : null);
-        g.addEventListener('click', () => { selectedBoard = bi; clickCell(bi, idx, grid); });
-        g.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx); });
+        if (!isPending) {
+          g.addEventListener('click', () => { selectedBoard = bi; clickCell(bi, idx, grid); });
+          g.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx); });
+        }
         P.tip(g, () => cellTooltip(b, idx));
-        layer.append(g);
+        bg.append(g);
       });
+      // board chờ gắn: nút ⟲ ⟳ ✓ ✕ giữa board (như maxroll)
+      if (isPending) {
+        const cx = (b.x + W / 2) * CELL, cy = (b.y + W / 2) * CELL;
+        const btn = (dx, label, cls, fn, title) => {
+          const g = P.svg('g', { class: 'pb-btn ' + cls, transform: `translate(${cx + dx},${cy})` },
+            P.svg('circle', { r: 34 }), P.svg('text', { 'text-anchor': 'middle', dy: '.35em' }, label));
+          g.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+          P.tip(g, () => `<div class="tt-sub">${title}</div>`);
+          return g;
+        };
+        layer.append(P.svg('g', { class: 'pb-ctl' },
+          btn(-130, '⟲', '', () => { if (turn(pending, -1)) P.changed('paragon'); }, 'Xoay ngược chiều kim đồng hồ'),
+          btn(-44, '⟳', '', () => { if (turn(pending, 1)) P.changed('paragon'); }, 'Xoay thuận chiều kim đồng hồ'),
+          btn(44, '✓', 'ok', confirmPending, 'Gắn board'),
+          btn(130, '✕', 'no', cancelPending, 'Huỷ')));
+      }
     });
 
     const svg = P.svg('svg', { class: 'pg-svg' }, layer);
@@ -398,6 +453,14 @@
 
     if (selectedBoard >= boards.length) selectedBoard = 0;
     const side = h('div.pg-side',
+      pending ? h('div.panel.pb-pending',
+        h('h4', 'Gắn board: ' + boardDef(pending).name),
+        h('div.muted.sm', 'Xoay cho đúng hướng rồi bấm Gắn. Board chưa vào build cho tới khi xác nhận.'),
+        h('div.pb-pending-btns',
+          h('button.btn', { onclick: () => { if (turn(pending, -1)) P.changed('paragon'); } }, '⟲'),
+          h('button.btn', { onclick: () => { if (turn(pending, 1)) P.changed('paragon'); } }, '⟳'),
+          h('button.btn.primary', { onclick: confirmPending }, '✓ Gắn'),
+          h('button.btn.ghost', { onclick: cancelPending }, 'Huỷ'))) : null,
       h('div.panel',
         h('h4', 'Điểm paragon'),
         h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } })),
@@ -411,7 +474,8 @@
             h('div.pb-row-main',
               h('b', def ? def.name : b.id),
               h('div.muted.sm', (b.alloc || []).length + ' điểm' + (g ? ' · ' + g.name : ''))),
-            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi); } }, '⟳') : null,
+            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay ngược 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, -1); } }, '⟲') : null,
+            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay thuận 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, 1); } }, '⟳') : null,
             h('button.btn.ghost.icon-btn', { title: 'Glyph', onclick: (e) => { e.stopPropagation(); pickGlyph(bi); } }, '◈'),
             bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoá board (và board con)', onclick: (e) => { e.stopPropagation(); if (confirm('Xoá board ' + (def ? def.name : '') + '?')) removeBoard(bi); } }, '✕') : null);
         })),
@@ -439,6 +503,18 @@
             h('button.btn', { title: 'Vừa khung', onclick: () => pz.reset() }, '⤢'))),
         side));
     pz = P.panZoom(svg, vb, { minW: 300, maxW: vb.w * 4 });
-    if (prev && prev.w && boards.length) pz.reset(prev);
+    if (prev && prev.w && boards.length && !refit) pz.reset(prev);
+    refit = false;
+    // hoạt ảnh xoay: vẽ ở vị trí mới, bắt đầu từ vị trí + góc cũ rồi chuyển về 0
+    if (anim && groups.get(anim.b)) {
+      const g = groups.get(anim.b);
+      const [nx, ny] = boardCenter(anim.b);
+      g.style.transformOrigin = `${nx}px ${ny}px`;
+      g.style.transition = 'none';
+      g.style.transform = `translate(${anim.cx - nx}px, ${anim.cy - ny}px) rotate(${-90 * anim.step}deg)`;
+      g.getBoundingClientRect();
+      requestAnimationFrame(() => { g.style.transition = 'transform .28s cubic-bezier(.2,.7,.2,1)'; g.style.transform = 'none'; });
+    }
+    anim = null;
   };
 })(window.P);

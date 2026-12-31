@@ -178,3 +178,9 @@ Slot ID chuẩn dùng trong UI và build:
   - `charmSets`: { name, members[5], bonuses [{ n, text }] }.
   - Pool dòng random là affix kind `charm` (label 71) và `seal` (label 70).
   - `gscale`: công thức gbid có `GetTotalAffixBonus()`, nên giá trị = Round(gốc × (1 + Greater)). Ví dụ +3 Cutthroat thành +4 khi Greater.
+- Affix kind `setcount` (bản `HellfireTorch_*_IQM`, roll trên Amulet / Ring) và `torch` (dòng của charm Hellfire Torch): đều là "+1 Set count to <bộ>", field `set` là id bộ charm. Charm lưu ở `c.torch`.
+- Horadric Aspect (Season 16, chỉ đồ Legendary, như maxroll): gear lưu id affix ở `g.horadric` (build cũ `g.setcount` tự đổi sang).
+  - Amulet / Ring: pool là affix kind `setcount` (+1 Set count).
+  - Giáp / vũ khí: pool là affix seal `Talisman_SealAffix_Set_<Class>_*` có field `hslots` (slot được roll, suy từ itemLabels: 14 giáp, 0 / 8 vũ khí) và `set` (từ `arEnableCondition` `X2_Talisman_Set_<Class>_NN_Equipped`). Dòng chỉ có tác dụng khi bộ `set` có ≥ 2 món (charm + Set count); dòng seal "Set" trên Horadric Seal cũng theo điều kiện này.
+- `skillTree.paths[i]`: góc bo của `connections[i]`, lấy từ `arCustomPathPositions`. Mảng rỗng nghĩa là đường thẳng.
+- `skillTree.roots`: các nhánh xếp theo level (Basic, Core, Agility, Subterfuge, Imbuements, Ultimate), mỗi nhánh có icon tag lấy từ maxroll `skillTags`.

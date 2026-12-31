@@ -47,15 +47,20 @@
   // ---------- bộ set ----------
   // Đếm số charm mỗi bộ (charm trùng tên vẫn tính, như maxroll). Seal "Reduces the number of Charms
   // needed for Set bonuses by 1" → mốc giảm 1 (tối thiểu 2).
-  function setState(t = T()) {
+  // Cộng thêm "+1 Set count to <bộ>": Horadric Aspect trên Amulet / Ring (g.horadric kind setcount) và dòng của Hellfire Torch (c.torch).
+  function setState(t = T(), gear = P.variant().gear) {
     const n = openSlots(t);
     const count = {}, have = {};
+    const plus = (id) => { const a = id && D().affixes[id]; if (a && a.set) count[a.set] = (count[a.set] || 0) + 1; };
     t.charms.slice(0, n).forEach((c) => {
       const cd = charmDef(c);
-      if (!cd || !cd.set) return;
+      if (!cd) return;
+      plus(c.torch);
+      if (!cd.set) return;
       count[cd.set] = (count[cd.set] || 0) + 1;
       (have[cd.set] = have[cd.set] || new Set()).add(cd.id);
     });
+    Object.values(gear || {}).forEach((g) => { const a = horadricOf(g); if (a && a.kind === 'setcount') plus(a.id); });
     const sd = sealDef(t);
     const reduce = sd && /number of Charms needed for Set bonuses by/i.test(P.plain(sd.desc)) ? 1 : 0;
     const need = (b) => Math.max(2, b.n - reduce);
@@ -83,6 +88,8 @@
     if (!cd) return '';
     const r = rarCls(cd.rarity);
     const lis = itemLines(cd, c).map((l) => `<li class="${l.cls}">${l.text}</li>`);
+    const torch = c.torch && D().affixes[c.torch];
+    if (torch) lis.push(`<li class="l-star l-power">${torch.text}</li>`);
     if (cd.desc) lis.push(`<li class="l-mythic l-power mythic">${cd.desc}</li>`);
     return `<div class="gtip tip-${r === 'set' ? 'set' : 'unique'}"><div class="gtip-head"><div>` +
       `<div class="gtip-title r-${r}-c">${P.esc(cd.name)}</div>` +
@@ -97,7 +104,9 @@
     const sd = x && D().seals[x.id];
     if (!sd) return '';
     const r = rarCls(sd.rarity);
-    const lis = [`<li class="l-affix">Unlocks ${sd.slots} Charm Slots</li>`, ...itemLines(sd, x).map((l) => `<li class="${l.cls}">${l.text}</li>`)];
+    const st = setState();
+    const off = (l) => { const a = l.id && D().affixes[l.id]; return a && a.set && a.kind === 'seal' && !setActive(a.set, st) ? ' l-off' : ''; };
+    const lis = [`<li class="l-affix">Unlocks ${sd.slots} Charm Slots</li>`, ...itemLines(sd, x).map((l) => `<li class="${l.cls}${off(l)}">${l.text}</li>`)];
     if (sd.desc) lis.push(`<li class="l-mythic l-power mythic">${sd.desc}</li>`);
     return `<div class="gtip tip-${r === 'legendary' ? 'legendary' : 'unique'}"><div class="gtip-head"><div>` +
       `<div class="gtip-title r-${r}-c">${P.esc(sd.name)}</div>` +
@@ -210,6 +219,10 @@
               ? combo((a) => { x.affixes.push({ id: a.id }); adding = null; commit(); draw(); })
               : h('div.ed-add', { onclick: () => { adding = 'new'; draw(); } }, 'Add Modifier'))
             : null),
+        !isSeal && /HellfireTorch/.test(def.id) ? h('div.ed-sec', h('div.ed-sec-head.orange', 'Set count (Hellfire Torch)'),
+          h('div.ed-row', { style: { padding: '8px 10px' } }, h('select.input.sm', { onchange: (e) => { x.torch = e.target.value || null; commit(); draw(); } },
+            h('option', { value: '' }, '— không —'),
+            Object.values(D().affixes).filter((a) => a.kind === 'torch').map((a) => h('option', { value: a.id, selected: a.id === x.torch }, P.plain(a.text)))))) : null,
         def.desc ? h('div.ed-sec', h('div.ed-sec-head.orange', isSeal ? 'Seal Power' : 'Unique Power'),
           h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: def.desc }))) : null,
         !isSeal && def.set ? h('div.ed-sec', h('div.ed-sec-head.teal', 'Set Bonus'),
@@ -277,9 +290,14 @@
     const out = [];
     const d = D();
     if (!t || !d || !d.seals) return out;
+    const st = setState(t, (v || P.variant()).gear);
     const sd = sealDef(t);
     if (sd) {
-      itemLines(sd, t.seal).forEach((l, j) => out.push({ key: `tal:seal:${j}`, label: sd.name, kind: 'line', html: l.text }));
+      // dòng seal "Set" chỉ có tác dụng khi bộ đó ≥ 2 món (arEnableCondition)
+      itemLines(sd, t.seal).forEach((l, j) => {
+        const a = l.id && d.affixes[l.id];
+        out.push({ key: `tal:seal:${j}`, label: sd.name, kind: 'line', html: l.text, off: !!(a && a.set && a.kind === 'seal' && !setActive(a.set, st)) });
+      });
       if (sd.desc) out.push({ key: 'tal:seal:p', label: sd.name, kind: 'power', html: sd.desc });
     }
     const n = openSlots(t);
@@ -289,7 +307,6 @@
       itemLines(cd, c).forEach((l, j) => out.push({ key: `tal:${i}:${j}`, label: cd.name, kind: 'line', html: l.text }));
       if (cd.desc) out.push({ key: `tal:${i}:p`, label: cd.name, kind: 'power', html: cd.desc });
     });
-    const st = setState(t);
     Object.entries(st.count).forEach(([sid, c]) => {
       const s = d.charmSets[sid];
       if (!s) return;
@@ -298,5 +315,13 @@
     return out;
   }
 
-  P.talisman = { panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf };
+  // Horadric Aspect của 1 món gear (Season 16, chỉ đồ Legendary) → affix hoặc null
+  const horadricOf = (g) => (g && g.kind === 'legendary' && g.horadric && D().affixes[g.horadric]) || null;
+  // Pool Horadric Aspect cho slot (như maxroll SP()): giáp / vũ khí → dòng seal "Set" theo label; Amulet / Ring → +1 Set count
+  const horadricPool = (slot) => Object.values(D().affixes).filter((a) => (a.hslots || []).includes(slot)
+    || (a.kind === 'setcount' && (a.slots || []).includes(slot)));
+  // dòng seal "Set" chỉ có tác dụng khi bộ đó đạt ≥ 2 món (arEnableCondition … _Equipped)
+  const setActive = (set, st = setState()) => !!set && (st.count[set] || 0) >= 2;
+
+  P.talisman = { panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf, horadricOf, horadricPool, setActive };
 })(window.P);

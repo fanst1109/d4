@@ -101,7 +101,8 @@ main_stat_multiplier = 1 + (main_stat * main_stat_rate)
 
 ```text
 # Bước 1: Trung bình sát thương vũ khí trực tiếp dùng để tung chiêu (bỏ qua chỉ số DPS hiển thị)
-# Lưu ý: Với Rogue dùng kỹ năng Marksman (Heartseeker) lấy từ Bow/Crossbow 2H; dùng Cutthroat/Agility (Dance of Knives, Flurry) lấy từ trung bình 2 vũ khí 1H (Dual-Wield).
+# Lưu ý: Với Rogue dùng kỹ năng Marksman (Heartseeker) lấy từ Bow/Crossbow 2H; dùng Cutthroat/Agility (Dance of Knives, Flurry) lấy TỔNG 2 vũ khí 1H (Dual-Wield):
+#   weapon_min = min_1 + min_2, weapon_max = max_1 + max_2 (như game / maxroll); weapon_base_aps = trung bình 2 vũ khí.
 weapon_avg_damage = (weapon_min + weapon_max) / 2
 
 # Bước 2: Hệ số kỹ năng theo Skill Rank

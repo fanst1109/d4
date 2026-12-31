@@ -1,0 +1,46 @@
+# CLAUDE.md
+
+Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, deploy GitHub Pages.
+
+## Luật bắt buộc
+
+1. **Giao diện phải Y NHƯ maxroll** (https://maxroll.gg/d4/planner/ld12qt02).
+   - Trước khi làm hay sửa một phần UI, mở trang maxroll bằng Playwright, chụp màn hình và đọc DOM / CSS / JS của họ. Sau đó dựng lại đúng cấu trúc, class, sprite và vị trí.
+   - Không tự thiết kế lại. Chỉ được làm khác maxroll khi user yêu cầu.
+   - Ảnh UI và font lấy từ CDN maxroll qua `tools/fetch-ui.go`, icon game qua `tools/fetch-icons.go`.
+2. **Số liệu khớp game / maxroll.**
+   - Data lấy từ datamine d4data 3.3.0.74415 (`tools/build-data.go`). Mọi giá trị lấy MAX.
+   - Chỉ có đồ Legendary và Mythic, không có Rare. Unique luôn tính ở bậc Mythic (power ×1.3).
+   - Đối chiếu với tooltip maxroll trước khi báo là xong.
+3. **Công thức damage theo `FORMULA.md`.**
+   - `FORMULA.md` là nguồn chính, user tự viết. Khi file đổi thì cập nhật `js/calc.js` theo.
+   - Mục có `TODO:` thì hỏi user, không tự đoán.
+   - Thấy FORMULA lệch với game / maxroll thì báo user, không tự sửa.
+4. **Validate bằng Playwright và có ảnh.**
+   - Chạy `D4_URL=<url local> npm test` (tests/validate.js). Ảnh lưu ở `.cache/screenshots/`.
+   - Chức năng mới phải có check trong test. Báo kết quả kèm ảnh.
+5. **Không lộ thông tin công ty / máy.**
+   - Không ghi đường dẫn local, URL local cụ thể, email hay tên công ty vào file được commit.
+   - Trước khi commit, chạy `git grep` để kiểm tra.
+   - `update.txt` là ghi chú riêng của user, không đưa vào git.
+6. **Git:** chỉ commit hoặc push khi user yêu cầu.
+
+## Cấu trúc
+
+- `index.html`: tải `css/*.css`, `data/rogue.js`, `js/*.js`. Có tham số `?v=` để phá cache: đổi số này mỗi khi sửa JS / CSS.
+- `js/`:
+  - `state.js`: build trong localStorage và link share.
+  - `app.js`: layout, các tab Equipment / Skills / Paragon, mục Stats.
+  - `gear.js`: paperdoll, dialog item, tooltip.
+  - `talisman.js`: seal + charm.
+  - `skilltree.js`: cây skill theo DOM của maxroll (`.d4t-TreeGraph`).
+  - `paragon.js`: board, glyph, gắn / xoay board.
+  - `calc.js`: công thức theo FORMULA.md.
+  - `stats.js`: sidebar như maxroll: card Calculations (dialog Effects / Skills, bật tắt nguồn) và card Stats (hover hiện nguồn).
+- `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.
+- `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data.
+- `.cache/` (không commit): datamine, data và JS maxroll, ảnh chụp test.
+
+## Giao tiếp
+
+User viết tiếng Việt, xưng "tao" và gọi Claude là "mày". Claude luôn xưng "tôi" và gọi user là "bạn".

@@ -1,5 +1,5 @@
 /* app.js — khung trang kiểu maxroll: hero, thanh class, card tab (Equipment | Skills | Paragon),
- * section Stats bên dưới + sidebar (Contents, Stats, Profile). Lưu / share / import.
+ * sidebar (Contents, Calculations, Stats, Profile) như maxroll. Lưu / share / import.
  * Không có Variant: mỗi build 1 bộ đồ (data vẫn giữ variants[0] cho tương thích bản cũ). */
 (function (P) {
   'use strict';
@@ -9,7 +9,6 @@
     { id: 'gear', title: 'Equipment', render: (el) => P.renderGear(el) },
     { id: 'skills', title: 'Skills', render: (el) => P.renderSkillTree(el) },
     { id: 'paragon', title: 'Paragon', render: (el) => P.renderParagon(el) },
-    { id: 'stats', title: 'Stats', render: (el) => P.renderStats(el) },
   ];
   const TABS = ['gear', 'skills', 'paragon'];          // chung 1 card, chọn bằng tab
   const TAB_KEY = 'd4planner.tab';
@@ -17,11 +16,11 @@
   const visible = (id) => !TABS.includes(id) || id === tab;
   // loại thay đổi → section cần vẽ lại (side = sidebar stats)
   const AFFECTS = {
-    gear: ['gear', 'stats', 'side'],
-    skills: ['skills', 'gear', 'stats', 'side'],
-    paragon: ['paragon', 'stats', 'side'],
+    gear: ['gear', 'side'],
+    skills: ['skills', 'gear', 'side'],
+    paragon: ['paragon', 'side'],
     'paragon-select': ['paragon'],
-    stats: ['stats', 'side'],
+    stats: ['side'],
   };
   const bodies = {};   // id section → element body
   let sideEl = null;
@@ -112,32 +111,12 @@
 
   // ---------- sidebar ----------
   function sidebar() {
-    const res = P.calc.run(P.variant());
-    const o = res.out, inp = res.inp;
-    const n0 = (x) => (Number.isFinite(x) ? Math.round(x).toLocaleString('en-US') : '∞');
     const toc = h('div.card',
       h('div.side-head', '☰ Contents'),
       h('nav.toc', SECTIONS.map((s, i) => h('a', {
         href: '#sec-' + s.id,
         onclick: (e) => { e.preventDefault(); if (TABS.includes(s.id)) setTab(s.id); P.$(TABS.includes(s.id) ? '#sec-build' : '#sec-' + s.id).scrollIntoView({ behavior: 'smooth', block: 'start' }); },
       }, h('span', String(i + 1).padStart(2, '0')), s.title))));
-    const stats = h('div.card',
-      h('div.side-head', '⚔ Stats'),
-      h('div.side-stats',
-        h('div.row', h('span', 'Game version'), h('span', (P.data() || { meta: {} }).meta.gameVersion || '—')),
-        h('div.row', h('span', 'Level'), h('span', P.variant().level)),
-        h('h5', 'Damage · ' + (res.sk ? res.sk.s.name : 'chưa chọn skill')),
-        h('div.row', h('span', '1 hit (không Crit)'), h('span', n0(o.non_crit_damage))),
-        h('div.row', h('span', '1 hit (Crit)'), h('span', n0(o.crit_damage))),
-        h('div.row', h('span', 'Expected DPS'), h('span', n0(o.expected_dps))),
-        h('h5', 'Chỉ số'),
-        h('div.row', h('span', 'Main Stat'), h('span', n0(inp.main_stat))),
-        h('div.row', h('span', 'Crit Chance'), h('span', (o.effective_crit_chance * 100).toFixed(1) + '%')),
-        h('div.row', h('span', 'Attack Speed'), h('span', '+' + (o.total_attack_speed_bonus * 100).toFixed(1) + '%')),
-        h('div.row', h('span', 'Maximum Life'), h('span', n0(inp.max_life))),
-        h('div.row', h('span', 'Armor'), h('span', n0(inp.total_armor))),
-        h('div.row', h('span', 'Effective HP'), h('span', n0(o.effective_hp))),
-        h('div.muted.sm', { style: { marginTop: '10px' } }, 'Theo FORMULA.md — chi tiết ở mục Stats.')));
     const profile = h('div.card',
       h('div.side-head', '◎ Profile'),
       h('div.side-actions',
@@ -148,7 +127,7 @@
       h('div.side-actions', { style: { paddingTop: 0 } },
         h('button.btn.sm', { onclick: () => P.store.exportFile() }, '⬇ Export JSON'),
         h('button.btn.sm', { onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import JSON')));
-    return [toc, stats, profile];
+    return [toc, P.calcCard(), P.sideStats(), profile];
   }
 
   // ---------- dialog ----------

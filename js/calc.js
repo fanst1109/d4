@@ -226,7 +226,8 @@
   function classifyLine(text, mainStat) {
     // "15%[x] Critical Strike Damage" (charm Virtue, transfig) = dạng "x15% Critical Strike Damage Multiplier"
     const t = P.plain(text).replace(/,/g, '').replace(/\s+/g, ' ').trim()
-      .replace(/^([\d.]+)%\[x\] (.+ Damage)$/, 'x$1% $2 Multiplier');
+      .replace(/^\+?([\d.]+)%\[x\] (.+ Damage)$/, 'x$1% $2 Multiplier')
+      .replace(/^\+?([\d.]+)%\[x\] (.+)$/, 'x$1% $2'); // "+10%[x] Damage to Close Enemies" (seal / Horadric)
     const n = firstNumber(t);
     const pct = n / 100;
     let m;
@@ -245,6 +246,14 @@
     if (/^x[\d.]+% Damage Over Time Multiplier$/.test(t)) return [{ bucket: 'gear_dot_mult_list', value: pct, cond: 'dot' }];
     if (/^x[\d.]+% All Damage Multiplier$/.test(t)) return [{ bucket: 'gear_elem_mult_list', value: pct }];
     if ((m = t.match(/^x[\d.]+% (\w+) Damage Multiplier$/)) || (m = t.match(/^[\d.]+%\[x\] (\w+) Damage$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: 'type:' + m[1] }];
+    // [x] theo tag skill / điều kiện (seal, Horadric): FORMULA không có rổ gear riêng → misc; nguồn talisman đổi sang charm_mult_list
+    if ((m = t.match(/^x[\d.]+% ([A-Z][\w -]+?) (Skill )?Damage Multiplier$/)) && TAGS.includes(m[1])) return [{ bucket: 'misc_mult_list', value: pct, cond: 'tag:' + m[1] }];
+    if (/^x[\d.]+% Damage (to|vs\.?) Close/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'close' }];
+    if (/^x[\d.]+% Damage (to|vs\.?) Distant/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'distant' }];
+    if (/^x[\d.]+% Damage (to|vs\.?) Crowd Controlled/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'cc' }];
+    if (/^x[\d.]+% Damage (to|vs\.?) Elites/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'elite' }];
+    if (/^x[\d.]+% Damage (to|vs\.?) Healthy/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'healthy' }];
+    if (/^x[\d.]+% Damage (to|vs\.?) Injured/i.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'injured' }];
     // per Overpower stack
     if (/Damage Per Overpower Stack/i.test(t)) return [{ bucket: 'overpower_add', value: pct }];
     // rổ additive [+]
@@ -366,6 +375,22 @@
     return { slot, type: itemType(slot, g, data), min, max, aps: wt.speed };
   }
 
+  // Thuộc tính gốc của item (như maxroll Jl()): giáp → Armor, trang sức → All Resist, vũ khí → damage + tốc độ.
+  // Item Power 900: Armor 10018 × tỉ lệ slot, Ring 173, Amulet 230; tất cả × (1 + Quality%).
+  const speedLabel = (x) => (x < 0.85 ? '(Very Slow)' : x < 0.95 ? '(Slow)' : x > 1.15 ? '(Very Fast)' : x > 1.05 ? '(Fast)' : '');
+  function baseStats(slot, g, data) {
+    data = data || P.data();
+    if (!g) return {};
+    const k = 1 + itemQuality(g, data) / 100;
+    const bt = itemType(slot, g, data) || '';
+    const w = weaponOf(slot, g, data);
+    if (w) return { damage: { min: w.min, max: w.max, speed: w.aps, dps: ((w.min + w.max) / 2) * w.aps, label: speedLabel(w.aps) } };
+    if (/Ring/.test(slot)) return { resist: Math.round(173 * k) };
+    if (slot === 'Amulet') return { resist: Math.round(230 * k) };
+    const pct = ARMOR_SLOT[slot] || (/Chest/.test(bt) ? 0.28 : 0);
+    return pct ? { armor: Math.round(10018 * k * pct) } : {};
+  }
+
   // ======================================================================
   // collect(v): gom mọi nguồn → sources [{ key, src, label, text, bucket, value, cond, on }]
   // ======================================================================
@@ -397,14 +422,17 @@
     return { id, s, rank, pct, pctFrom, tags };
   }
 
-  function collect(v, data) {
+  function collect(v, data, over) {
     data = data || P.data();
-    const ctx = Object.assign(defaultCtx(), v.calc || {});
+    const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
     const cls = P.build.cls;
     const main = MAIN_STAT[cls] || 'dex';
     const src = [];
     const add = (o) => src.push(o);
-    if (!data) return { src, ctx };
+    // raw: MỌI dòng chỉ số (kể cả dòng không vào rổ damage: kháng, Move Speed, CDR…) → bảng Stats bên phải
+    const raw = [];
+    const rawAdd = (src2, label, text) => String(text || '').split(/<br\s*\/?>/i).forEach((t) => { t = P.plain(t).trim(); if (t) raw.push({ src: src2, label, text: t }); });
+    if (!data) return { src, ctx, raw };
 
     // base §2
     const bs = BASE_STATS[cls] || {};
@@ -413,13 +441,21 @@
 
     const sk = skillInfo(v, data, ctx);
     const rankBonus = [];
+    // "+3 to Cutthroat Skills" (gear / charm) hoặc "+3 Ultimate Skills" (seal / Horadric)
+    const rankOf = (txt) => { const m = txt.match(/^\+?(\d+) to (.+?)(?: Skills)?$/) || txt.match(/^\+?(\d+) (.+?) Skills$/); return m ? { n: +m[1], target: m[2] } : null; };
+    const setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
+    // nguồn Talisman (seal / charm / Horadric Aspect): mọi dòng [x] vào rổ Set Charm / Talisman (FORMULA §1)
+    const toCharm = (c) => (/_mult_list$/.test(c.bucket) ? { ...c, bucket: 'charm_mult_list' } : c);
 
     // gear
     for (const [slot, g] of Object.entries(v.gear || {})) {
       if (!g) continue;
       const sn = P.SLOT_LABEL[slot] || slot;
       const il = itemLines(slot, g, data);
+      const bst = baseStats(slot, g, data);
+      if (bst.resist) rawAdd('Base', sn, `+${bst.resist} Resistance to All Elements`);
       [['Gear', il.affixes], ['Tempering', il.tempers], ['Transfiguration', il.transfig]].forEach(([s, arr]) => arr.forEach((l, i) => {
+        rawAdd(s, sn, l.text);
         const txt = P.plain(l.text);
         const rk = txt.match(/^\+?(\d+) to (.+?)( Skills)?$/);
         if (rk) { rankBonus.push({ key: `${slot}:${s}:${i}`, src: s, label: sn, text: txt, n: +rk[1], target: rk[2] }); return; }
@@ -445,8 +481,20 @@
         const gem = id && (data.gems || {})[id];
         const t = gem && gem.effects[slotGroup(slot)];
         if (!t) return;
+        rawAdd('Gem', sn, t);
         classifyLine(t, main).forEach((c, j) => add({ key: `${slot}:gem:${i}:${j}`, src: 'Gem', label: sn + ': ' + gem.name, text: P.plain(t), ...c }));
       });
+      // Horadric Aspect (Season 16): dòng seal "Set" — chỉ tính khi bộ đó ≥ 2 món; "+1 Set count" tính ở talisman.setState
+      const hz = P.talisman && P.talisman.horadricOf(g);
+      if (hz && hz.kind !== 'setcount') {
+        const live = P.talisman.setActive(hz.set, setSt);
+        const part = String(hz.text).split(/<br\s*\/?>/i).pop();
+        const txt = plainBr(part), lab = sn + ': ' + plainBr(String(hz.text).split(/<br\s*\/?>/i)[0]).replace(/:$/, '') + (live ? '' : ' (bộ chưa đủ 2 món)');
+        if (live) rawAdd('Horadric', sn, part);
+        const rk = rankOf(txt);
+        if (rk) rankBonus.push({ key: `${slot}:horadric`, src: 'Horadric', label: lab, text: txt, ...rk, off: !live });
+        else classifyLine(part, main).map(toCharm).forEach((c, j) => add({ key: `${slot}:horadric:${j}`, src: 'Horadric', label: lab, text: txt, ...c, cond: live ? c.cond : 'other' }));
+      }
     }
 
     // talisman: dòng seal / charm như dòng gear; power + bonus set [x] → charm_mult_list (§1 Set Charm / Talisman)
@@ -456,10 +504,14 @@
         classifyPower(t.html, 'charm_mult_list', 1).forEach((c, j) => add({ key: `${t.key}:${j}`, src: 'Talisman', label: t.label, text: txt, ...c }));
         return;
       }
-      const rk = txt.match(/^\+?(\d+) to (.+?)( Skills)?$/);
-      if (rk) { rankBonus.push({ key: t.key, src: 'Talisman', label: t.label, text: txt, n: +rk[1], target: rk[2] }); return; }
-      String(t.html).split(/<br\s*\/?>/i).forEach((part, pi) => classifyLine(part, main)
-        .forEach((c, j) => add({ key: `${t.key}:${pi}:${j}`, src: 'Talisman', label: t.label, text: plainBr(part), ...c })));
+      const rk = rankOf(txt);
+      if (rk) { rankBonus.push({ key: t.key, src: 'Talisman', label: t.label, text: txt, ...rk }); return; }
+      if (!t.off) rawAdd('Talisman', t.label, String(t.html).split(/<br\s*\/?>/i).pop());
+      String(t.html).split(/<br\s*\/?>/i).forEach((part, pi) => {
+        const r2 = rankOf(plainBr(part)); // seal "Set": "<bộ>:<br>+3 Ultimate Skills"
+        if (r2) { rankBonus.push({ key: `${t.key}:${pi}`, src: 'Talisman', label: t.label, text: plainBr(part), ...r2, off: t.off }); return; }
+        classifyLine(part, main).map(toCharm).forEach((c, j) => add({ key: `${t.key}:${pi}:${j}`, src: 'Talisman', label: t.label + (t.off ? ' (bộ chưa đủ 2 món)' : ''), text: plainBr(part), ...c, cond: t.off ? 'other' : c.cond }));
+      });
     });
 
     // paragon §6.4
@@ -473,6 +525,7 @@
           if (!n) return;
           (n.stats || []).forEach((st, j) => {
             const key = `pg:${bi}:${idx}:${j}`;
+            rawAdd('Paragon', 'Paragon', st.text);
             const sm = (st.attr || '').match(/^(Strength|Dexterity|Intelligence|Willpower)_Core$/);
             if (sm) { if (STAT_NAME[main] === sm[1]) add({ key, src: 'Paragon', label: def.name + ': ' + n.name, text: P.plain(st.text), bucket: 'main_stat', value: +st.value || 0 }); return; }
             classifyLine(st.text, main).forEach((c) => add({ key, src: 'Paragon', label: def.name + ': ' + n.name, text: P.plain(st.text), ...c }));
@@ -510,7 +563,7 @@
       add({ key: 'rank:tree', src: 'Skill tree', label: 'Điểm đã cộng', bucket: 'skill_rank', value: sk.rank });
       rankBonus.forEach((r) => {
         const hit = r.target === 'All' || r.target === sk.s.name || sk.tags.includes(r.target) || sk.tags.includes(r.target.replace(/ Skills$/, ''));
-        add({ key: r.key, src: r.src, label: r.label, text: r.text, bucket: 'skill_rank', value: r.n, cond: hit ? null : 'other' });
+        add({ key: r.key, src: r.src, label: r.label, text: r.text, bucket: 'skill_rank', value: r.n, cond: hit && !r.off ? null : 'other' });
       });
     }
 
@@ -533,26 +586,29 @@
       s.on = s.manual ? true : ctx.off[s.key] ? false : ctx.on[s.key] ? true : auto;
       s.auto = auto;
     });
-    return { src, ctx, sk, dtype };
+    return { src, ctx, sk, dtype, rankBonus, raw };
   }
 
   // run(v): nguồn → input của formula() → kết quả
-  function run(v) {
+  function run(v, over) {
     v = v || P.variant();
     const data = P.data();
-    const { src, ctx, sk, dtype } = collect(v, data);
+    const { src, ctx, sk, dtype, raw } = collect(v, data, over);
     const on = src.filter((s) => s.on);
     const list = (b, cond) => on.filter((s) => s.bucket === b && (cond ? cond(s) : true)).map((s) => s.value);
     const total = (b) => sum(list(b));
-    // vũ khí dùng để tung chiêu (§4 bước 1): Marksman → tầm xa; còn lại → trung bình 2 vũ khí 1H
+    // vũ khí dùng để tung chiêu (§4 bước 1): Marksman → tầm xa; còn lại → 2 vũ khí 1H (dual wield).
+    // Như game / maxroll (weaponDamage): sát thương = CỘNG trung bình của từng vũ khí skill dùng,
+    // tốc độ đánh = trung bình 2 vũ khí.
     const ws = data ? ['Ranged', 'Weapon1', 'Weapon2'].map((s) => v.gear[s] && weaponOf(s, v.gear[s], data)).filter(Boolean) : [];
     const ranged = ws.filter((w) => w.slot === 'Ranged'), melee = ws.filter((w) => w.slot !== 'Ranged');
     let use = sk && sk.tags.includes('Marksman') ? ranged : melee;
     if (!use.length) use = ranged.length ? ranged : melee;
-    const avg = (f) => (use.length ? use.reduce((s, w) => s + f(w), 0) / use.length : 0);
+    const add = (f) => use.reduce((s, w) => s + f(w), 0);
+    const avg = (f) => (use.length ? add(f) / use.length : 0);
     const inp = {
       class: P.build.cls,
-      weapon_min: avg((w) => w.min), weapon_max: avg((w) => w.max), weapon_base_aps: avg((w) => w.aps),
+      weapon_min: add((w) => w.min), weapon_max: add((w) => w.max), weapon_base_aps: avg((w) => w.aps),
       as_bucket_1_list: list('as_bucket_1_list'), as_bucket_2_list: list('as_bucket_2_list'),
       base_skill_pct: ctx.pct != null && ctx.pct !== '' ? ctx.pct / 100 : (sk ? sk.pct : 0),
       skill_rank: ctx.rank != null && ctx.rank !== '' ? +ctx.rank : Math.max(1, total('skill_rank')),
@@ -576,13 +632,13 @@
       out.expected_hit_damage = out.non_crit_damage * (1 - out.effective_crit_chance) + out.crit_damage * out.effective_crit_chance;
       out.expected_dps = out.expected_hit_damage * out.actual_aps;
     }
-    return { src, ctx, sk, dtype, weapons: use, inp, out };
+    return { src, ctx, sk, dtype, raw, weapons: use, inp, out };
   }
 
   P.calc = {
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx,
     formula, classifyLine, classifyPower, collect, run,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber,
-    aspectFactor, scaleAspectDesc, weaponOf,
+    aspectFactor, scaleAspectDesc, weaponOf, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT,
   };
 })(window.P);

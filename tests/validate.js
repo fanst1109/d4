@@ -27,8 +27,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Trang load, có data', await page.evaluate(() => !!P.data()), await page.evaluate(() => P.data() && P.data().meta.gameVersion));
   const secTabs = await page.locator('.sec-tab').allTextContents();
   const secs = await page.locator('.sec-title').allTextContents();
-  check('Tab Equipment | Skills | Paragon cùng hàng, Stats riêng, không còn Variant',
-    secTabs.join(',') === 'Equipment,Skills,Paragon' && secs.join(',') === 'Stats' && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
+  check('Tab Equipment | Skills | Paragon cùng hàng, Stats ở sidebar (không còn section riêng), không còn Variant',
+    secTabs.join(',') === 'Equipment,Skills,Paragon' && secs.length === 0 && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
   const myth = await page.evaluate(() => { const u = Object.values(P.data().uniques).find((x) => x.name === 'Crown of Lucion'); return P.plain(u.desc); });
   check('Power unique ở bậc Mythic ×1.3 (Crown of Lucion 9.8%[x] như maxroll)', /9\.8%\[x\]/.test(myth), myth.slice(0, 90));
   const thorns = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && /Thorns/.test(a.text)).map((a) => P.plain(a.text)));
@@ -113,11 +113,31 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await wait();
   // socket 1: condition rune, socket 2: effect rune → runeword
   const runeIds = await page.evaluate(() => { const r = Object.values(P.data().runes); return [r.find((x) => x.kind === 'condition').id, r.find((x) => x.kind === 'effect').id]; });
-  check('Socket có Rune (condition + effect)', (await page.locator('.ed-socket select').first().locator('optgroup').count()) === 3);
-  await page.locator('.ed-socket select').nth(0).selectOption(runeIds[0]);
+  // Sockets như maxroll: "2 Sockets", dòng "Empty Socket", bấm mở danh sách chia nhóm Ritual / Invocation Runes + từng loại gem
+  check('Sockets dạng maxroll ("2 Sockets", dòng Empty Socket, không dùng <select>)', (await page.locator('.ed-sockets .sock-num').textContent()) === '2'
+    && (await page.locator('.ed-socket.empty').count()) === 2 && (await page.locator('.ed-socket select').count()) === 0);
+  await page.locator('.ed-socket').nth(0).click();
+  const sockGroups = await page.locator('.ed-sockets .cbx-group').allTextContents();
+  check('Danh sách socket chia nhóm như maxroll', JSON.stringify(sockGroups) === JSON.stringify(['Ritual Runes', 'Invocation Runes', 'Amethyst', 'Emerald', 'Ruby', 'Topaz', 'Sapphire', 'Diamond', 'Skull']), sockGroups.join(', '));
+  await page.locator(`.sock-opt:has(.nm:text-is("${await page.evaluate((id) => P.data().runes[id].name, runeIds[0])}"))`).first().click();
   await wait();
-  await page.locator('.ed-socket select').nth(1).selectOption(runeIds[1]);
+  await page.locator('.ed-socket').nth(1).click();
+  await page.locator(`.sock-opt:has(.nm:text-is("${await page.evaluate((id) => P.data().runes[id].name, runeIds[1])}"))`).first().click();
   await wait();
+  // chỉnh số socket: click phải −1 rồi click +1
+  await page.locator('.ed-sockets .sock-num').click({ button: 'right' });
+  const n1 = await page.evaluate(() => P.variant().gear.Chest.gems.length);
+  await page.locator('.ed-sockets .sock-num').click();
+  const n2 = await page.evaluate(() => P.variant().gear.Chest.gems.length);
+  check('Chỉnh số socket 2 → 1 → 2', n1 === 1 && n2 === 2, n1 + ' → ' + n2);
+  await page.locator('.ed-socket').nth(1).click();
+  await page.locator(`.sock-opt:has(.nm:text-is("${await page.evaluate((id) => P.data().runes[id].name, runeIds[1])}"))`).first().click();
+  await wait();
+  // Horadric Aspect trên Chest legendary (như maxroll): mục riêng, chọn qua combo
+  await page.locator('[data-sec=horadric] .ed-add').click();
+  await page.locator('[data-sec=horadric] .cbx-opt').first().click();
+  await wait();
+  check('Horadric Aspect chọn được trên Chest (Legendary)', !!(await page.evaluate(() => P.variant().gear.Chest.horadric)));
   check('Ghép runeword', (await page.locator('.ed-rw').count()) === 1);
   await page.screenshot({ path: OUT + '/2-item-editor.png' });
   const g = await page.evaluate(() => P.variant().gear.Chest);
@@ -153,7 +173,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('.slot[data-slot=Chest]').hover();
   await wait(250);
   const tip = await page.evaluate(() => { const t = document.querySelector('.tooltip.show .gtip'); return t && { affix: t.querySelectorAll('li.l-affix,li.l-greater,li.l-crit,li.l-greater-crit').length, temper: t.querySelectorAll('li.l-tempered').length, transfig: t.querySelectorAll('li.l-cube').length, power: t.querySelectorAll('li.l-power').length, socket: t.querySelectorAll('.gtip-socket').length, rw: !!t.querySelector('.rw-name'), q: /25 Quality/.test(t.textContent) }; });
-  check('Tooltip tách dòng: affix / tempered / transfig / aspect / socket', tip && tip.affix === 2 && tip.temper === 1 && tip.transfig === 1 && tip.power === 1 && tip.socket >= 1 && tip.rw && tip.q, JSON.stringify(tip));
+  check('Tooltip tách dòng: affix / tempered / transfig / aspect + Horadric / socket', tip && tip.affix === 2 && tip.temper === 1 && tip.transfig === 1 && tip.power === 2 && tip.socket >= 1 && tip.rw && tip.q, JSON.stringify(tip));
+  const tipArmor = await page.evaluate(() => { const t = document.querySelector('.tooltip.show .gtip-armor'); return t && t.textContent; });
+  check('Tooltip giáp có dòng Armor gốc như maxroll', /^[\d,]+ Armor$/.test(tipArmor || ''), tipArmor);
   await page.screenshot({ path: OUT + '/3-tooltip.png' });
   await page.mouse.move(5, 5);
   await page.locator('#sec-gear').screenshot({ path: OUT + '/1-equipment.png' });
@@ -183,6 +205,36 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Tooltip charm có bộ set (3/5), bonus (2)(3) bật', /Legacy of the Sightless \(3\/5\)/.test(ct) && (await page.evaluate(() => (P.talisman.charmTooltip(P.variant().talisman.charms[0]).match(/set-b set-on/g) || []).length)) === 2, ct.match(/Legacy of the Sightless \(\d\/5\)/));
   const talSrc = await page.evaluate(() => P.calc.run().src.filter((x) => x.src === 'Talisman').map((x) => x.bucket + ':' + x.value));
   check('Talisman vào tính toán (set bonus [x] → charm_mult_list, skill rank)', talSrc.some((x) => x.startsWith('charm_mult_list:0.6')) && talSrc.some((x) => x.startsWith('skill_rank:4')), talSrc.join(' '));
+  // Season 16 — Horadric Aspect (như maxroll): Amulet / Ring = +1 Set count; giáp / vũ khí = dòng seal "Set"
+  const hz = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), T = P.talisman;
+    const pool = (s) => T.horadricPool(s).map((a) => a.kind);
+    const aff = Object.values(d.affixes).find((x) => x.kind === 'setcount' && x.set === 'Talisman_Rogue_05');
+    const amu = Object.values(d.bases).find((x) => x.itemType === 'Amulet');
+    const before = T.setState().count.Talisman_Rogue_05;
+    v.gear.Amulet = Object.assign(v.gear.Amulet && v.gear.Amulet.kind === 'legendary' ? v.gear.Amulet : Object.assign(P.newGear('legendary'), { base: amu.id, gems: [null] }), { horadric: aff && aff.id });
+    const after = T.setState().count.Talisman_Rogue_05;
+    const life = d.affixes.Talisman_SealAffix_Set_Rogue_05_MaximimLife;
+    return { amu: pool('Amulet').length, helm: pool('Helm').length, wpn: pool('Weapon1').length, gloves: pool('Gloves').length,
+      before, after, life: P.plain(life.text), lifeSet: life.set };
+  });
+  check('Horadric Aspect: Amulet 5 dòng +1 Set count · giáp 9 · vũ khí 21 dòng seal Set (như maxroll)', hz.amu === 5 && hz.helm === 9 && hz.wpn === 21 && hz.gloves === 9, JSON.stringify(hz));
+  check('Horadric +1 Set count trên Amulet cộng vào bộ charm', hz.after === hz.before + 1, hz.before + ' → ' + hz.after);
+  check('Giá trị dòng seal Set khớp maxroll (Max Life tối đa 8%, không còn +0)', /\+8% Maximum Life/.test(hz.life) && hz.lifeSet === 'Talisman_Rogue_05', hz.life);
+  // dòng Horadric trên giáp: chỉ tính khi bộ ≥ 2 món
+  const hzCalc = await page.evaluate(() => {
+    const d = P.data(), v = P.variant();
+    const helm = Object.values(d.bases).find((x) => x.itemType === 'Helm');
+    v.gear.Helm = Object.assign(P.newGear('legendary'), { base: helm.id, gems: [null, null], horadric: 'Talisman_SealAffix_Set_Rogue_05_UltimateSkillDamage' });
+    const on = P.calc.collect(v, d).src.filter((x) => x.src === 'Horadric').map((x) => x.cond !== 'other');
+    const keep = v.talisman.charms.slice();
+    v.talisman.charms = v.talisman.charms.map(() => null);
+    const off = P.calc.collect(v, d).src.filter((x) => x.src === 'Horadric').map((x) => x.cond !== 'other');
+    v.talisman.charms = keep;
+    return { on, off, active: P.talisman.setActive('Talisman_Rogue_05') };
+  });
+  check('Horadric Aspect trên giáp: tính khi bộ ≥ 2 món, tắt khi bộ chưa đủ', hzCalc.active && hzCalc.on.length > 0 && hzCalc.on.every((x) => x) && hzCalc.off.length > 0 && hzCalc.off.every((x) => !x), JSON.stringify(hzCalc));
+  await page.evaluate(() => P.changed('gear'));
   await page.locator('.tal-charm').nth(0).hover();
   await wait(250);
   await page.screenshot({ path: OUT + '/7-talisman-tip.png' });
@@ -201,8 +253,18 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Không còn panel Passive/Talent', (await page.locator('#sec-skills .talent, #sec-skills .pg-side').count()) === 0);
   await wait(300);
-  const stIcons = await page.locator('.st-ic').count();
+  const stIcons = await page.evaluate(() => [...document.querySelectorAll('#sec-skills .d4t-node-skill-v2 .d4t-icon, #sec-skills .d4t-node-mod .d4t-icon, #sec-skills .d4t-node-mod-minor .d4t-icon')].filter((e) => /url\(/.test(e.style.backgroundImage)).length);
   check('Icon skill + node nâng cấp trên cây', stIcons === 24 + 168, stIcons + '/192 (24 skill + 168 nâng cấp)');
+  const stLook = await page.evaluate(() => ({
+    roots: [...document.querySelectorAll('#sec-skills .d4t-node-root .d4t-icon')].filter((e) => /url\(/.test(e.style.backgroundImage)).length,
+    joints: document.querySelectorAll('#sec-skills .d4t-node-joint').length,
+    lines: document.querySelectorAll('#sec-skills .d4t-line').length, corners: document.querySelectorAll('#sec-skills .d4t-corner').length,
+    large: document.querySelectorAll('#sec-skills .d4t-large-line').length,
+    flurry: (document.querySelector('#sec-skills [data-node-id="1"]') || {}).style?.left,
+    activeLines: document.querySelectorAll('#sec-skills .d4t-line.d4t-active, #sec-skills .d4t-corner.d4t-active').length,
+  }));
+  // số liệu khớp DOM maxroll: 6 root, 72 joint, 212 line + 60 corner, 5 large line; Flurry ở left 771.7px
+  check('Skill tree dựng như maxroll (root / joint / line / corner / large line, toạ độ)', stLook.roots === 6 && stLook.joints === 72 && stLook.lines === 212 && stLook.corners === 60 && stLook.large === 5 && stLook.flurry === '771.7px' && stLook.activeLines > 5, JSON.stringify(stLook));
   const sideIc = await page.evaluate(() => P.data().skillTree.nodes.filter((n) => n.kind === 'mod' && /^Side/.test(n.mod)).every((n) => { const m = P.data().skills[n.power].mods.find((x) => x.key === n.mod); return m && P.hasIcon(m.icon); }));
   check('Mod Side* có icon riêng', sideIc);
   check('Node nâng cấp chỉ 1 điểm (như maxroll)', await page.evaluate(() => P.data().skillTree.nodes.filter((n) => n.kind === 'mod').every((n) => n.maxRank === 1)));
@@ -243,9 +305,29 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     document.querySelectorAll('.pn')[n].dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
   await page.locator('.pick-item').first().click();
+  await wait(300);
+  const pend = await page.evaluate(() => ({ n: P.variant().paragon.boards.length, ctl: document.querySelectorAll('.pb.pending, .pb-ctl .pb-btn').length }));
+  check('Chọn board → hiện mờ ở gate, chờ xác nhận (chưa vào build)', pend.n === 1 && pend.ctl === 5, JSON.stringify(pend));
+  await page.locator('.pb-ctl .pb-btn').nth(1).click(); // xoay thuận
+  await wait(60);
+  const animOn = await page.evaluate(() => { const g = document.querySelector('.pb.pending'); return !!g && /rotate|matrix/.test(g.style.transform + getComputedStyle(g).transform); });
+  check('Xoay board có hoạt ảnh', animOn);
   await wait(400);
+  await page.locator('.pb-ctl .pb-btn.ok').click();
+  await wait(300);
   const boards = await page.evaluate(() => P.variant().paragon.boards.length);
-  check('Gắn board qua gate', boards === 2, boards + ' board');
+  check('Bấm ✓ → gắn board qua gate', boards === 2, boards + ' board');
+  // chuột phải ô giữa đường → bỏ luôn các ô phía sau
+  const cut = await page.evaluate(() => {
+    const b = P.variant().paragon.boards[0], before = b.alloc.length;
+    const pd = P.data().paragon, def = pd.boards[b.id];
+    const nodes = def.cells.map((k, i) => k && pd.nodes[k] ? i : -1).filter((i) => i >= 0);
+    const first = b.alloc[0];
+    const el = document.querySelectorAll('#sec-paragon .pn')[nodes.indexOf(first)];
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    return { before, after: P.variant().paragon.boards[0].alloc.length };
+  });
+  check('Chuột phải 1 ô → bỏ ô đó + các ô phía sau không còn nối', cut.after < cut.before - 1, JSON.stringify(cut));
   await page.locator('#sec-paragon .zoom-ctl .btn').nth(2).click();
   await wait(150);
   await page.locator('#sec-paragon').screenshot({ path: OUT + '/5-paragon.png' });
@@ -261,14 +343,61 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const bad8 = Object.entries(want).filter(([k, x]) => Math.abs(f8[k] - x) / x > 5e-4).map(([k, x]) => `${k}: ${f8[k]} ≠ ${x}`);
   check('FORMULA.md §8 — ví dụ kiểm tra khớp (sai số ≤ 0.05%)', bad8.length === 0, bad8.join(' | ') || `non_crit ${f8.non_crit_damage.toFixed(2)}, dps ${f8.expected_dps.toFixed(2)}`);
   const wpn = await page.evaluate(() => { const d = P.data(); return ['Bow', 'Dagger'].map((t) => { const b = Object.values(d.bases).find((x) => x.itemType === t); const w = P.calc.weaponOf(t === 'Bow' ? 'Ranged' : 'Weapon1', { kind: 'legendary', base: b.id, quality: 25, affixes: [], tempers: [], transfig: [] }, d); return [w.min, w.max, w.aps]; }); });
+  const bst = await page.evaluate(() => {
+    const d = P.data(), mk = (t) => ({ kind: 'legendary', base: Object.values(d.bases).find((x) => x.itemType === t).id, quality: 25, affixes: [], tempers: [], transfig: [] });
+    return [P.calc.baseStats('Chest', mk('Chest')).armor,
+      P.calc.baseStats('Amulet', mk('Amulet')).resist, P.calc.baseStats('Ring1', mk('Ring')).resist, Math.round(P.calc.baseStats('Ranged', mk('Bow')).damage.dps)];
+  });
+  check('Thuộc tính gốc item Q25 khớp maxroll (Chest 3,506 Armor · Amulet 288 / Ring 216 All Resist · Bow 4,145 DPS)', JSON.stringify(bst) === '[3506,288,216,4145]', JSON.stringify(bst));
+  const glaive = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && (!a.slots.length || (/Weapon Damage$/.test(P.plain(a.text)) && a.slots.some((s) => /Helm|Chest|Gloves|Pants|Boots|Amulet|Ring/.test(s))))).map((a) => a.id));
+  check('Không còn affix roll được mọi slot (vd Weapon Damage của Glaive trên giáp)', glaive.length === 0, glaive.join(', '));
   check('Sát thương vũ khí gốc Q25 khớp maxroll (Bow 3,140–4,396 · Dagger 1,440–2,016)', JSON.stringify(wpn) === '[[3140,4396,1.1],[1440,2016,1.2]]', JSON.stringify(wpn));
+  const dw = await page.evaluate(() => {
+    const d = P.data(), v = structuredClone(P.variant()), b = Object.values(d.bases).find((x) => x.itemType === 'Dagger');
+    const g = () => ({ kind: 'legendary', base: b.id, quality: 25, affixes: [], tempers: [], transfig: [] });
+    v.gear = { Weapon1: g(), Weapon2: g() };
+    const r = P.calc.run(v);
+    return [r.inp.weapon_min, r.inp.weapon_max, r.inp.weapon_base_aps];
+  });
+  check('Dual wield: weapon damage = TỔNG 2 vũ khí, APS = trung bình (như maxroll)', JSON.stringify(dw) === '[2880,4032,1.2]', JSON.stringify(dw));
   const dmg = await page.evaluate(() => { const r = P.calc.run(); return { skill: r.sk && r.sk.s.name, nc: r.out.non_crit_damage, dps: r.out.expected_dps, ehp: r.out.effective_hp, n: r.src.length }; });
   check('Build mẫu ra damage / DPS / EHP', dmg.nc > 0 && dmg.dps > 0 && dmg.ehp > 0 && dmg.n > 10, JSON.stringify(dmg));
-  await page.locator('#sec-stats').screenshot({ path: OUT + '/6-stats.png' });
 
-  // ---- Stats + toàn trang ----
-  const sideRows = await page.locator('.side-stats .row').count();
-  check('Sidebar Stats có số liệu', sideRows > 3, sideRows + ' dòng');
+  // ---- Sidebar như maxroll: Calculations + Stats (hover → nguồn) ----
+  check('Không còn section "Nguồn theo rổ" / Stats cuối trang', (await page.locator('#sec-stats').count()) === 0 && !(await page.locator('body').textContent()).includes('Nguồn theo rổ'));
+  const stSecs = await page.locator('.stats-card .st-sec h3').allTextContents();
+  check('Bảng Stats chia mục như maxroll', JSON.stringify(stSecs.slice(0, 4)) === JSON.stringify(['Core Stats', 'Resistances', 'Offensive', 'Defensive']), stSecs.join(', '));
+  const resRow = await page.evaluate(() => [...document.querySelectorAll('.stats-card li')].filter((l) => / Resistance$/.test(l.firstChild.textContent)).map((l) => l.textContent));
+  check('Resistances có 6 hệ (gồm All Resist của trang sức)', resRow.length === 6, resRow.join(' | '));
+  await page.locator('.stats-card li', { hasText: 'Maximum Life' }).first().hover();
+  await wait(200);
+  const lifeTip = await page.evaluate(() => { const t = document.querySelector('.tooltip.show .hero-tip'); return t && t.textContent; });
+  check('Hover dòng Stats → tooltip liệt kê nguồn (Sum / từng món)', !!lifeTip && /Sum/.test(lifeTip) && /Base/.test(lifeTip), (lifeTip || '').slice(0, 120));
+  await page.locator('.stats-card').screenshot({ path: OUT + '/6-stats.png' });
+  await page.screenshot({ path: OUT + '/6-stats-tip.png' });
+  await page.mouse.move(5, 5);
+  // Calculations → dialog Effects / Skills
+  await page.locator('.calc-btns .btn', { hasText: 'Skills' }).click();
+  await wait(200);
+  const tree = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.calc-dlg .dlg-tab')].map((b) => b.textContent), slots: document.querySelectorAll('.calc-dlg .sk-slot').length,
+    lines: [...document.querySelectorAll('.calc-dlg .sk-tree > .sk-line > .sk-head .sk-label')].map((x) => x.textContent) }));
+  check('Calculations → tab Skills: danh sách skill + cây Damage / Critical / DPS', tree.tabs.join() === 'Effects,Skills' && tree.slots >= 2 && tree.lines.join() === 'Damage,Critical Damage,Expected DPS', JSON.stringify(tree));
+  // mở Main Stat → tắt 1 nguồn → damage đổi
+  const dmgBefore = await page.locator('.calc-dlg .sk-line[data-id=dmg] > .sk-head .sk-value').textContent();
+  await page.locator('.calc-dlg .sk-line[data-id=main] > .sk-head .sk-toggle').click();
+  const chk = page.locator('.calc-dlg .sk-line[data-id=main] .sk-check:checked').last();
+  const hasChk = await chk.count();
+  if (hasChk) { await chk.click(); await wait(150); }
+  const dmgAfter = await page.locator('.calc-dlg .sk-line[data-id=dmg] > .sk-head .sk-value').textContent();
+  check('Bật / tắt từng nguồn trong cây → damage tính lại', hasChk && dmgBefore !== dmgAfter, dmgBefore + ' → ' + dmgAfter);
+  if (hasChk) { await page.locator('.calc-dlg .sk-line[data-id=main] .sk-check:not(:checked)').first().click(); await wait(150); }
+  await page.locator('.calc-dlg').screenshot({ path: OUT + '/8-calc-skills.png' });
+  await page.locator('.calc-dlg .dlg-tab[data-tab=effects]').click();
+  await wait(150);
+  const groups = await page.locator('.calc-dlg .set-title').allTextContents();
+  check('Tab Effects: nhóm Player / Distance / Enemy / Nhập tay', groups.length === 4 && /Enemy/i.test(groups.join()), groups.join(', '));
+  await page.locator('.calc-dlg').screenshot({ path: OUT + '/8-calc-effects.png' });
+  await page.locator('.calc-dlg .dlg-x').click();
   await page.screenshot({ path: OUT + '/0-page.png', fullPage: true });
 
   // ---- Share link roundtrip ----

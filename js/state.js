@@ -107,6 +107,8 @@
         const ng = Object.assign(P.newGear(g.kind), g);
         delete ng.masterwork; delete ng.implicits; // bản cũ: Masterwork 0/12, implicit
         ng.tempers = (ng.tempers || []).slice(0, P.SLOT_TEMPERS);
+        if (ng.setcount) { ng.horadric = ng.horadric || ng.setcount; delete ng.setcount; } // bản cũ: Horadric chỉ trên trang sức
+        if (ng.kind !== 'legendary') delete ng.horadric; // như maxroll: Unique / Mythic không có Horadric Aspect
         nv.gear[slot] = ng;
       }
       nv.extras = (nv.extras || []).filter((e) => !e.stat || e.bucket); // bản cũ: stat mẫu → bỏ

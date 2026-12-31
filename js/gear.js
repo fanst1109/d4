@@ -98,17 +98,27 @@
     const rc = it.rarity === 'unique' ? 'r-unique-c' : 'r-legendary-c';
     const out = [`<div class="gtip tip-${it.rarity}"><div class="gtip-head"><div>`,
       `<div class="gtip-title ${rc}">${P.esc(it.name)}</div>`,
-      `<div class="gtip-sub ${rc}">Ancestral ${P.esc(it.sub)}</div>`,
+      `<div class="gtip-sub ${rc}">Ancestral ${P.talisman.horadricOf(g) ? 'Horadric ' : ''}${P.esc(it.sub)}</div>`,
       '<div class="gtip-ip">900 Item Power</div>',
       `<div class="gtip-ip">${P.calc.itemQuality(g, D())} Quality</div>`,
       `</div><div class="gtip-img" style="background-image:${img(it.icon)}"></div></div>`,
       '<div class="gtip-sep left"></div>'];
+    // thuộc tính gốc (như maxroll): DPS + damage/hit + tốc độ · Armor · All Resist
+    const bs = P.calc.baseStats(slot, g, D());
+    const n0 = (x, d = 0) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    if (bs.damage) out.push(`<div class="gtip-dps">${n0(Math.round(bs.damage.dps))} Damage Per Second</div>`,
+      `<ul class="gtip-damage"><li>[${n0(bs.damage.min)} - ${n0(bs.damage.max)}] Damage per Hit</li><li>${n0(bs.damage.speed, 2)} Attacks per Second ${bs.damage.label}</li></ul>`);
+    if (bs.armor) out.push(`<div class="gtip-armor">${n0(bs.armor)} Armor</div>`);
+    if (bs.resist) out.push(`<div class="gtip-armor">${n0(bs.resist)} All Resist</div>`);
     const lis = [];
     const il = P.calc.itemLines(slot, g, D());
     [...il.affixes, ...il.tempers, ...il.transfig].forEach((l) => lis.push(lineLi(l)));
     if (g.kind === 'unique' && it.u.desc) lis.push(`<li class="l-mythic l-power mythic">${it.u.desc}</li>`);
     // aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (FORMULA.md §6.1)
     if (g.kind === 'legendary' && it.a) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);
+    // Horadric Aspect (Season 16): dòng seal "Set" (chỉ có tác dụng khi bộ ≥ 2 món) hoặc "+1 Set count" (Amulet / Ring)
+    const hz = P.talisman.horadricOf(g);
+    if (hz) lis.push(`<li class="l-star l-power${hz.set && hz.kind !== 'setcount' && !P.talisman.setActive(hz.set) ? ' l-off' : ''}">${hz.text}</li>`);
     if (lis.length) out.push('<ul>' + lis.join('') + '</ul>');
     const grp = P.calc.slotGroup(slot);
     const rw = runeword(g);
@@ -225,7 +235,8 @@
     function pickItem(kind, id) {
       const prev = g;
       const ng = P.newGear(kind);
-      if (prev) ['affixes', 'tempers', 'transfig', 'gems', 'quality'].forEach((k) => { ng[k] = prev[k]; });
+      if (prev) ['affixes', 'tempers', 'transfig', 'gems', 'quality', 'horadric'].forEach((k) => { ng[k] = prev[k]; });
+      if (kind === 'unique') delete ng.horadric; // Unique / Mythic không có Horadric Aspect
       if (kind === 'unique') {
         ng.unique = id;
         ng.affixes = []; ng.custom = false; // unique: mặc định các dòng cố định của item
@@ -235,8 +246,7 @@
         if (prev && prev.kind === 'unique') ng.affixes = [];
       }
       const n = P.SLOT_SOCKETS[slot] || 0;
-      ng.gems = (ng.gems || []).slice(0, n);
-      while (ng.gems.length < n) ng.gems.push(null);
+      ng.gems = prev ? (ng.gems || []).slice(0, n) : Array(n).fill(null); // món mới: đủ socket (như maxroll)
       g = ng;
       commit();
       tab = 'edit';
@@ -381,25 +391,99 @@
         !pool.length ? h('div.muted.sm', { style: { padding: '8px 10px' } }, 'Không có lựa chọn cho slot này.') : null);
     }
 
-    // ô socket: gem + rune (condition / effect), nhóm như maxroll
-    function socketSelect(id, i, grp) {
+    // Danh sách cho 1 socket (như maxroll): Ritual Runes · Invocation Runes · gem theo loại
+    const GEM_ORDER = ['Amethyst', 'Emerald', 'Ruby', 'Topaz', 'Sapphire', 'Diamond', 'Skull'];
+    function socketPanel(i, grp, onClose) {
       const d = D();
+      let q = '';
+      const list = h('div.cbx-list');
       const runes = Object.values(d.runes || {}).sort((a, b) => a.rarity - b.rarity || a.name.localeCompare(b.name));
-      const rOpt = (r) => h('option', { value: r.id, selected: r.id === id },
-        `${r.name}${r.seasonal ? ' (Season)' : ''} — ${P.plain(r.desc)}${r.kind === 'condition' ? ` (+${r.offering} Offering)` : ` (${r.offering} Offering)`}`);
-      return h('select.input.sm', { onchange: (e) => { g.gems[i] = e.target.value || null; commit(); draw(); } },
-        h('option', { value: '' }, 'Empty Socket'),
-        h('optgroup', { label: 'Gems' }, Object.values(d.gems || {}).map((gm) => h('option', { value: gm.id, selected: gm.id === id }, gm.name + ' — ' + P.plain(gm.effects[grp] || '')))),
-        h('optgroup', { label: 'Condition Runes (tạo Offering)' }, runes.filter((r) => r.kind === 'condition').map(rOpt)),
-        h('optgroup', { label: 'Effect Runes (tiêu Offering)' }, runes.filter((r) => r.kind === 'effect').map(rOpt)));
+      const gems = Object.values(d.gems || {});
+      const groups = [
+        ['Ritual Runes', runes.filter((r) => r.kind === 'condition')],
+        ['Invocation Runes', runes.filter((r) => r.kind === 'effect')],
+        ...GEM_ORDER.map((t) => [t, gems.filter((gm) => gm.id.includes(t))]),
+      ];
+      const rcls = (r) => (r.rarity >= 3 ? 'r-unique-c' : r.rarity >= 2 ? 'r-legendary-c' : r.rarity >= 1 ? 'r-rare-c' : '');
+      const descOf = (x) => (x.effects ? x.effects[grp] || '' : `<span class="${x.kind === 'condition' ? 'c-runecond' : 'c-runeeff'}">${P.plain(x.desc)}</span>`);
+      const draw = () => {
+        const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+        const rows = [];
+        groups.forEach(([title, xs]) => {
+          const hit = xs.filter((x) => words.every((w) => (x.name + ' ' + P.plain(descOf(x))).toLowerCase().includes(w)));
+          if (!hit.length) return;
+          rows.push(h('div.cbx-group', title));
+          hit.forEach((x) => rows.push(h('div.cbx-opt.sock-opt' + (g.gems[i] === x.id ? '.on' : ''), { onclick: () => { g.gems[i] = x.id; onClose(); commit(); draw2(); } },
+            h('span.sock-ic', { style: bg(x.icon) }),
+            h('span.nm.' + (x.effects ? 'r-common-c' : rcls(x) || 'r-common-c'), x.name),
+            h('span.ds', { html: descOf(x) }))));
+        });
+        list.replaceChildren(...(rows.length ? rows : [h('div.cbx-empty', 'Không có lựa chọn phù hợp')]));
+      };
+      const input = h('input.input', { type: 'search', placeholder: 'Tìm…', oninput: (e) => { q = e.target.value; draw(); },
+        onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); draw2(); } } });
+      draw();
+      setTimeout(() => input.focus(), 0);
+      return h('div.cbx-panel', input, list);
+    }
+    const draw2 = () => draw();
+
+    // Mục Sockets như maxroll: "N Sockets" (chỉnh 0…max), mỗi socket 1 dòng, bấm để chọn gem / rune
+    function socketSection(n, grp) {
+      const rw = runeword(g);
+      const setCount = (k) => {
+        k = Math.max(0, Math.min(n, k));
+        g.gems = g.gems.slice(0, k);
+        while (g.gems.length < k) g.gems.push(null);
+        commit(); draw();
+      };
+      return h('div.ed-sec.ed-sockets',
+        // như maxroll (HoverNumber): số socket chỉnh bằng click trái +1, click phải / cuộn −1
+        h('div.ed-sec-head.grey',
+          h('span.sock-num', {
+            title: `Số socket 0–${n}: click +1 · click phải −1 · cuộn chuột`,
+            onclick: () => setCount(g.gems.length >= n ? 0 : g.gems.length + 1),
+            oncontextmenu: (e) => { e.preventDefault(); setCount(g.gems.length - 1); },
+            onwheel: (e) => { e.preventDefault(); setCount(g.gems.length + (e.deltaY < 0 ? 1 : -1)); },
+          }, g.gems.length),
+          'Sockets'),
+        g.gems.map((id, i) => {
+          const so = sockOf(id);
+          const key = 'sock' + i;
+          const row = h('div.ed-socket' + (so ? '' : '.empty') + (openSec === key ? '.open' : ''), { onclick: () => { openSec = openSec === key ? null : key; draw(); } },
+            h('span.s' + (so ? '.full' : ''), { style: so ? bg(so.icon) : {} }),
+            so
+              ? h('div.sock-txt', h('span.nm.' + (gemOf(id) ? 'r-common-c' : 'r-legendary-c'), so.name), ' ',
+                h('span', { html: gemOf(id) ? (so.effects[grp] || '') : so.desc }))
+              : h('div.sock-txt.muted', 'Empty Socket'),
+            so ? h('button.x', { title: 'Bỏ', onclick: (e) => { e.stopPropagation(); g.gems[i] = null; commit(); draw(); } }, '✕') : null,
+            h('span.chev', openSec === key ? '▴' : '▾'));
+          return [row, openSec === key ? socketPanel(i, grp, () => { openSec = null; }) : null];
+        }),
+        rw ? h('div.ed-rw', h('b', `${rw.c.name}${rw.e.name}`), ` — ${rw.c.phrase || ''} ${rw.e.phrase || ''} · Offering ${rw.c.offering}/${rw.e.offering} (kích hoạt ${rw.times} lần)`) : null);
+    }
+
+    // Horadric Aspect (Season 16, chỉ đồ Legendary) — như maxroll C7()
+    function horadricSection() {
+      const pool = P.talisman.horadricPool(slot);
+      if (g.kind !== 'legendary' || !pool.length) return null;
+      const hz = P.talisman.horadricOf(g);
+      const active = hz && (hz.kind === 'setcount' || P.talisman.setActive(hz.set));
+      return h('div.ed-sec', { dataset: { sec: 'horadric' } }, h('div.ed-sec-head.orange', 'Horadric Aspect'),
+        hz ? h('div.ed-line.power' + (active ? '' : '.off'), { title: hz.kind === 'setcount' ? '' : active ? 'Bộ đang có ≥ 2 món: dòng này có tác dụng' : 'Chỉ có tác dụng khi bộ này có ≥ 2 món' },
+          h('span.bul.star'), h('div.txt', { html: hz.text }),
+          h('div.ctl', h('button.x', { title: 'Bỏ', onclick: () => { delete g.horadric; commit(); draw(); } }, '✕'))) : null,
+        !hz ? (openSec === 'horadric'
+          ? h('div.cbx-horadric', comboPanel({ pool: pool.map((a) => ({ ...a, name: (a.name || '').replace(/^of /, 'Of ') })), taken: new Set(), onPick: (a) => { g.horadric = a.id; openSec = null; commit(); draw(); } },
+            () => { openSec = null; draw(); }))
+          : h('div.ed-add', { onclick: () => { openSec = 'horadric'; draw(); } }, 'Add Modifier')) : null);
     }
 
     function editTab() {
       const it = info(g, slot);
       const n = P.SLOT_SOCKETS[slot] || 0;
-      g.gems = g.gems || [];
-      while (g.gems.length < n) g.gems.push(null);
-      g.gems.length = n;
+      if (!Array.isArray(g.gems)) g.gems = Array(n).fill(null);
+      if (g.gems.length > n) g.gems.length = n;
       const options = [
         ...basesFor(slot).filter((b) => b.itemType === it.type).map((b) => ['legendary', b.id, b.name]),
         ...uniquesFor(slot).filter((u) => u.itemType === it.type).map((u) => ['unique', u.id, u.name + ' (Mythic)']),
@@ -407,7 +491,6 @@
       const cur = g.kind === 'unique' ? g.unique : g.base;
       const grp = P.calc.slotGroup(slot);
       const qBonus = P.calc.itemQuality(g, D()) - (g.quality ?? P.calc.MAX_QUALITY);
-      const rw = runeword(g);
 
       return h('div.ed',
         h('div.ed-top',
@@ -448,14 +531,9 @@
           : h('div.ed-sec', h('div.ed-sec-head.orange', 'Unique Power'),
             h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: it.u.desc || '' }))),
 
-        n ? h('div.ed-sec', h('div.ed-sec-head.grey', 'Sockets', h('span.count-pill', n)),
-          g.gems.map((id, i) => {
-            const so = sockOf(id);
-            return h('div.ed-socket',
-              h('span.s' + (so ? '.full' : ''), { style: so ? bg(so.icon) : {} }),
-              socketSelect(id, i, grp));
-          }),
-          rw ? h('div.ed-rw', h('b', `${rw.c.name}${rw.e.name}`), ` — ${rw.c.phrase || ''} ${rw.e.phrase || ''} · Offering ${rw.c.offering}/${rw.e.offering} (kích hoạt ${rw.times} lần)`) : null) : null);
+        horadricSection(),
+
+        n ? socketSection(n, grp) : null);
     }
 
     function draw() {
