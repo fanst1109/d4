@@ -9,7 +9,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
    - Không tự thiết kế lại. Chỉ được làm khác maxroll khi user yêu cầu.
    - Ảnh UI và font lấy từ CDN maxroll qua `tools/fetch-ui.go`, icon game qua `tools/fetch-icons.go`.
 2. **Số liệu khớp game / maxroll.**
-   - Data lấy từ datamine d4data 3.3.0.74415 (`tools/build-data.go`). Mọi giá trị lấy MAX, trừ khi user tự nhập số cho dòng Modifier / Transfiguration của đồ Legendary (`Line.roll`, trong khoảng `min` – MAX của affix; dòng Greater, Tempering và Mythic luôn MAX).
+   - Data lấy từ datamine d4data 3.3.0.74415 (`tools/build-data.go`). Mọi giá trị lấy MAX, trừ khi user tự nhập số cho dòng Modifier của đồ Legendary hoặc dòng Transfiguration của mọi món, kể cả Mythic (`Line.roll`, trong khoảng `min` – MAX của affix; dòng Greater, Tempering và Modifier của Mythic luôn MAX).
    - Chỉ có đồ Legendary và Mythic, không có Rare. Unique luôn tính ở bậc Mythic (power ×1.3).
    - Paragon tối đa **346** điểm (không phải 328).
    - Đối chiếu với tooltip maxroll trước khi báo là xong.

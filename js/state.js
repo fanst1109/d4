@@ -25,7 +25,7 @@
  *   gems:      [ gemId | runeId | null ],  // socket: gem (data.gems) hoặc rune (data.runes)
  *   quality:   0..25                       // Masterwork / Quality (maxroll 3.3), mặc định 25
  * }
- * Line = { id, greater?, upgrade?, roll? (số gốc user nhập, chỉ đồ Legendary; không có = MAX) } — text + giá trị lấy từ data (max) rồi nhân
+ * Line = { id, greater?, upgrade?, roll? (số gốc user nhập, Modifier của Legendary, Transfiguration của mọi món; không có = MAX) } — text + giá trị lấy từ data (max) rồi nhân
  *        Greater / Quality / 2H trong P.calc.itemLines()
  */
 (function (P) {

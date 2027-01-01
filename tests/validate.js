@@ -2213,12 +2213,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     o.calc = +mult().toFixed(3) === +(val(g) / 100).toFixed(3) && val(g) < val({ ...g, affixes: g.affixes.map(({ roll: r, ...x }) => x) });
     o.greater = val({ ...g, affixes: g.affixes.map((x) => ({ ...x, greater: true })) }) === val({ ...g, affixes: g.affixes.map((x) => ({ id: x.id, greater: true })) });
     o.mythic = (() => { const u = Object.values(D.uniques).find((x) => x.slots.includes('Ring1')), m = { ...P.newGear('unique'), unique: u.id, custom: true, affixes: g.affixes.map((x) => ({ ...x, roll: 1 })) }; return P.calc.itemLines('Ring1', m, D).affixes.every((x) => !x.range) && val(m) === val({ ...m, affixes: m.affixes.map((x) => ({ id: x.id, greater: x.greater })) }); })();
+    { const u = Object.values(D.uniques).find((x) => x.slots.includes('Ring1')); P.variant().gear.Ring1 = { ...P.newGear('unique'), unique: u.id, transfig: [{ id: g.transfig[0].id }] }; }
+    document.querySelector('.dlg-x').click(); P.changed('all'); P.itemDialog('Ring1');
     return o;
   }));
+  const tfSecs = await page.locator('.hover-num').evaluateAll((e) => e.map((x) => x.closest('.ed-sec').dataset.sec).join());
+  await rollIn('transfig', 0, 5);
+  roll.mythicTf = [tfSecs, await page.evaluate(() => { const g = P.variant().gear.Ring1; return P.calc.itemQuality(g, P.data()) + ' ' + P.normalizeBuild(JSON.parse(JSON.stringify(P.build))).variants[0].gear.Ring1.transfig[0].roll; })].join(' ');
   await page.evaluate(() => { const x = document.querySelector('.dlg-x'); if (x) x.click(); P.setBuild(JSON.parse(window.__keep)); });
-  check('Legendary: nhập số Modifier / Transfiguration trong khoảng min–max như maxroll; dòng Greater và Mythic luôn MAX; vào damage, lưu lại được',
+  check('Legendary: nhập số Modifier / Transfiguration trong khoảng min–max như maxroll; dòng Greater và Modifier của Mythic luôn MAX, Transfiguration của Mythic nhập được; vào damage, lưu lại được',
     roll.n === 3 && /^\d+–\d+$/.test(roll.tip) && /^\+?145 Dex/.test(roll.set) && /12(\.0)?% All Damage/.test(roll.set) && roll.low !== roll.set && roll.high.split(' | ')[0] === roll.max.split(' | ')[0] && /Q40$/.test(roll.max) && /Q30$/.test(roll.quality)
-    && roll.save && roll.calc && roll.greater && roll.mythic, JSON.stringify(roll));
+    && roll.save && roll.calc && roll.greater && roll.mythic && roll.mythicTf === 'transfig 30 5', JSON.stringify(roll));
   // ---- Công thức viết tay khớp data của mọi class (không đọc sai số, không có tên đã mất) ----
   const scan = (() => { try { return require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, '../tools/check-version.js'), ...(process.env.D4_DATA ? [process.env.D4_DATA] : [])], { encoding: 'utf8' }); } catch (e) { return 'LỖI ' + (e.stdout || e.message); } })();
   check('Công thức viết tay của 8 class khớp data: không NaN, không có tên đã mất', /OK: mọi công thức/.test(scan), scan.split('\n').filter((x) => /LỖI|^    - /.test(x)).slice(0, 8).join(' | '));

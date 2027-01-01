@@ -194,9 +194,9 @@
     return { html: out, value: first == null ? 0 : first };
   }
 
-  // Số gốc user nhập cho dòng của đồ Legendary (Line.roll), trong khoảng min – MAX của affix; null = MAX.
-  // Như maxroll: dòng Greater (và Tempering) luôn MAX. Mythic Unique luôn MAX (user chốt).
-  const canRoll = (g, l, def, kind) => !!def && def.min != null && g.kind === 'legendary' && kind !== 'temper' && !(l.greater && kind === 'affix');
+  // Số gốc user nhập (Line.roll): Modifier + Transfiguration của đồ Legendary, riêng Mythic chỉ Transfiguration, trong khoảng min – MAX của affix; null = MAX.
+  // Như maxroll: dòng Greater (và Tempering) luôn MAX. Modifier của Mythic luôn MAX (user chốt).
+  const canRoll = (g, l, def, kind) => !!def && def.min != null && (g.kind === 'legendary' || kind === 'transfig') && kind !== 'temper' && !(l.greater && kind === 'affix');
   function rollOf(g, l, def, kind) {
     if (!canRoll(g, l, def, kind) || !Number.isFinite(l.roll)) return null;
     const max = Math.abs(firstNumber(def.text)), r = Math.max(def.min, l.roll);

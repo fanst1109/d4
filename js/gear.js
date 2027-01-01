@@ -679,7 +679,7 @@
         h('div.dlg-body', body),
         dmgDelta(),
         h('div.dlg-foot',
-          h('span.muted.sm', (g && g.kind === 'legendary' && tab === 'edit' ? 'Mặc định max, rê vào số để chỉnh' : 'Giá trị luôn max') + ' · ★ Greater +25% · ◆ Masterwork +50% · Quality +1%/điểm'),
+          h('span.muted.sm', (!g || tab !== 'edit' ? 'Giá trị luôn max' : g.kind === 'legendary' ? 'Mặc định max, rê vào số để chỉnh' : 'Giá trị luôn max, riêng Transfiguration chỉnh được') + ' · ★ Greater +25% · ◆ Masterwork +50% · Quality +1%/điểm'),
           h('span.grow'),
           h('button.btn.primary', { onclick: close }, '✓ Done')));
       const ed = dlg.querySelector('.ed');
