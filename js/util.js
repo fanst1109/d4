@@ -103,7 +103,7 @@ window.P = window.P || {};
     const pad = 14;
     let x = e.clientX + pad, y = e.clientY + pad;
     const r = t.getBoundingClientRect();
-    if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+    if (x + r.width > innerWidth - 8) x = Math.max(4, e.clientX - r.width - pad);
     if (y + r.height > innerHeight - 8) y = Math.max(8, innerHeight - r.height - 8);
     t.style.left = x + 'px';
     t.style.top = y + 'px';

@@ -1112,7 +1112,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .tooltip .vi { font-family: 'Source Sans 3', sans-serif; font-size: .88em; line-height: 1.4; }
 .tooltip .vi .vi { font-size: 1em; }
 /* tooltip của Damage Modifiers: cùng font, cỡ với tooltip skill (.sktip) */
-.gtip.hero-tip.dm-tip { width: 400px; font-size: 16px; }
+.gtip.hero-tip.dm-tip { width: 400px; max-width: calc(100vw - 16px); box-sizing: border-box; font-size: 16px; }
 .dm-table .dm-foot td { color: #dba864; font-weight: 600; border-bottom: 1px solid #333; }
 .dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }
 .dm-table .dm-total .dm-note { color: var(--grey-3); font-size: 12px; font-weight: 400; margin-left: 4px; }
@@ -1363,7 +1363,12 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 @keyframes go-flash { 0%, 60% { box-shadow: 0 0 0 3px #ffb347, 0 0 18px 6px rgba(255, 179, 71, .7); } 100% { box-shadow: 0 0 0 3px transparent, 0 0 18px 6px transparent; } }
 .go-flash { animation: go-flash 2.5s ease-out; border-radius: 4px; }
 .d4t-node.go-flash { z-index: 5; }
-@media (pointer: coarse) { .go-btn { width: 36px; height: 36px; } }
+/* Calculations: kẻ dưới + sáng cả dòng khi rê, để biết nút ↗ của dòng nào */
+.sk-tree .sk-head { min-height: 26px; border-bottom: 1px solid #29292e; }
+.sk-tree .sk-head:hover { background: #222228; }
+.sk-tree .sk-head:hover > .go-btn { border-color: #dba864; color: #dba864; }
+.sk-head > .go-btn { flex: none; width: 20px; height: 20px; margin-left: auto; font-size: 12px; }
+@media (pointer: coarse) { .go-btn { width: 36px; height: 36px; } .sk-head > .go-btn { width: 32px; height: 28px; } }
 
 /* Build chung có bản mới hơn (js/app.js syncBar) */
 .sync-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--line); background: rgba(219, 168, 100, .12); color: #fff; font-size: 14px; }

@@ -286,6 +286,8 @@
   // ======================================================================
   const GEAR_B = [['gear_crit_mult_list', 'Critical Strike Damage', 'chỉ đòn Crit'], ['gear_vuln_mult_list', 'Vulnerable Damage', 'khi quái Vulnerable'],
     ['gear_dot_mult_list', 'Damage Over Time', 'chỉ sát thương DoT'], ['gear_elem_mult_list', 'Elemental / All Damage', '']];
+  const VULN_TXT = 'Quái Vulnerable nhận thêm 20%[x] sát thương: áp cho mọi phần, cả Imbuement. Đã nhân vào sát thương cuối';
+  const CRIT_TXT = 'Đòn Crit gây thêm 50%[x] sát thương. Build đánh trực tiếp: mọi đòn trực tiếp tính Crit. Build DoT (Overtime lớn hơn sát thương trực tiếp): không đòn nào tính Crit. Overtime không bao giờ Crit';
   const IND_B = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
   // gộp nguồn trùng (cùng nguồn + tên + rổ + điều kiện + trạng thái bật), vd 22 node "Start: Dexterity" → 1 dòng "×22":
   // rổ cộng → cộng dồn; rổ nhân riêng (IND_B) → nhân dồn. g.members = các nguồn gốc (bật / tắt cả nhóm)
@@ -317,14 +319,19 @@
   }
   // phần sát thương ngoài đòn đánh: Overtime (DoT) hoặc vụ nổ infection của Shadow Imbuement (sát thương trực tiếp)
   const kindOf = (x) => x.kindName || (x.burst ? 'Nổ' : 'Overtime');
+  // tooltip 1 dòng bonus (Damage Modifiers, Calculations): tên + giá trị, mô tả, danh sách nguồn
+  const srcLi = (s, pre, fmt) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${fmt(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
+  const dmTip = (title, value, desc, items, pre, fmt = pct) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(title)}${value ? `: <span class="d4-color-number">${value}</span>` : ''}</span>` +
+    (desc ? `<ul class="hero-desc"><li>${desc}</li></ul>` : '') + (items.length ? `<div class="gtip-sep"></div><ul class="hero-src">${groupSrc(items).map((s) => srcLi(s, pre, fmt)).join('')}</ul>` : '') + '</div>';
+  const brText = (x) => P.plain(String(x).replace(/(<br\s*\/?>)+/gi, '. ')).replace(/([.:;!?])\. /g, '$1 ');
+  const tipText = (s) => esc(String(s || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
+  const tipGray = (s) => `<span class="d4-color-lightgray">${s}</span>`;
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
     if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of, as: bk.id }); // clone: nguồn của skill nó bắt chước + bonus theo tag của chính nó
     const { out } = res;
     const nameOf = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
-    const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
-    const tip = (title, value, desc, items, pre) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(title)}${value ? `: <span class="d4-color-number">${value}</span>` : ''}</span>` +
-      (desc ? `<ul class="hero-desc"><li>${desc}</li></ul>` : '') + (items.length ? `<div class="gtip-sep"></div><ul class="hero-src">${groupSrc(items).map((s) => srcLi(s, pre)).join('')}</ul>` : '') + '</div>';
+    const tip = dmTip;
     const row = (name, value, t, off) => { const li = h('li' + (off ? '.zero' : ''), h('span', name), h('span', value)); if (t) P.tip(li, t); return li; };
     const xv = (x) => '×' + num(x, 2);
 
@@ -430,8 +437,8 @@
       return tr;
     };
     const baseRows = [
-      baseRow('Vulnerable', 'mặc định của game', 'Quái Vulnerable nhận thêm 20%[x] sát thương: áp cho mọi phần, cả Imbuement. Đã nhân vào sát thương cuối', (p) => p.vuln || 1),
-      baseRow('Critical Strike', critOn ? 'mặc định của game · chỉ đòn Crit' : isDot ? 'build DoT: không tính Crit' : 'đã tắt tay', 'Đòn Crit gây thêm 50%[x] sát thương. Build đánh trực tiếp: mọi đòn trực tiếp tính Crit. Build DoT (Overtime lớn hơn sát thương trực tiếp): không đòn nào tính Crit. Tick / bỏ tick để tự chọn; áp cho cả Calculations. Overtime không bao giờ Crit', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), !critOn,
+      baseRow('Vulnerable', 'mặc định của game', VULN_TXT, (p) => p.vuln || 1),
+      baseRow('Critical Strike', critOn ? 'mặc định của game · chỉ đòn Crit' : isDot ? 'build DoT: không tính Crit' : 'đã tắt tay', CRIT_TXT + '. Tick / bỏ tick để tự chọn; áp cho cả Calculations', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), !critOn,
         () => { const c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!critOn === isDot) (critOn ? c.off : c.on)[K] = true; P.changed('stats'); }),
     ];
     const indRows = ind.map((x) => {
@@ -528,14 +535,17 @@
     function line(id, label, value, kids, opts = {}) {
       const has = kids && kids.length;
       const isOpen = has && open.has(id);
-      return h('div.sk-line' + (has ? '.expandable' : '') + (isOpen ? '.expanded' : ''), { dataset: { id } },
+      const el2 = h('div.sk-line' + (has ? '.expandable' : '') + (isOpen ? '.expanded' : ''), { dataset: { id } },
         h('div.sk-head',
           has ? h('div.sk-toggle', { onclick: () => { if (open.has(id)) open.delete(id); else open.add(id); draw(); } }) : null,
           opts.check || null,
-          h('div.sk-sv' + (opts.dim ? '.dim' : ''), { title: opts.title || '' },
+          h('div.sk-sv' + (opts.dim ? '.dim' : ''), {},
             h('div.sk-label', { html: label }), h('div.sk-value' + (opts.cls ? '.' + opts.cls : ''), { html: value })),
-          opts.cond ? h('span.sk-cond' + (opts.condOn ? '' : '.off'), opts.cond) : null),
+          opts.cond ? h('span.sk-cond' + (opts.condOn ? '' : '.off'), opts.cond) : null,
+          opts.go ? P.goto.button(opts.go) : null), // nút ↗ cuối dòng (js/goto.js)
         isOpen ? h('div.sk-children', kids) : null);
+      if (opts.tip) P.tip(el2.firstElementChild, opts.tip);
+      return el2;
     }
     // bucket: 1 rổ, hoặc nhiều rổ nhân riêng (IND_B) → xếp như bảng Multiplicative của Damage Modifiers
     function srcLines(res, bucket, filter) {
@@ -543,8 +553,12 @@
       const list = groupSrc(res.src.filter((s) => (many ? bucket.includes(s.bucket) : s.bucket === bucket) && !s.foreign && (!filter || filter(s))));
       return (many ? list.sort((a, b) => indRank(a) - indRank(b)) : list).map((s) => {
         const flip = () => { flipGroup(s.members, !s.on); changed(); };
+        const b = P.calc.BUCKETS[s.bucket] || {}, mult = [...IND_B, 'crit_ind_list'].includes(s.bucket), isPct = b.unit === '%', pre = mult || /^gear_/.test(s.bucket) ? 'x' : s.key === 'rank:tree' ? '' : '+';
+        const fmt = isPct ? pct : (x) => num(x, x % 1 ? 1 : 0);
         return line('s:' + s.key, `<span class="${srcCls(s.src)}">${esc(s.src)}</span> ${esc(s.nameN)}`, unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
-          dim: !s.on, title: s.text || '', cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto,
+          dim: !s.on, cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
+          tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? '<br>' + tipText(s.text) : '')
+            + (typeof s.unmet === 'string' ? '<br>' + tipGray(esc(s.unmet)) : ''), s.members, pre, fmt),
           check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: s.on, title: 'Bật / tắt nguồn này', onchange: flip }),
         });
       });
@@ -597,29 +611,38 @@
       // các rổ (user chốt thứ tự): Additive → Multiplier → Multiplicative (gồm Vulnerable) → Enemy DR
       // crit: sát thương trực tiếp luôn tính Crit → rổ Crit nhân thẳng vào 3 rổ, như bảng Damage Modifiers
       const poolKids = (pre, p, direct) => { const crit = direct && p.crit.on; return [
-        line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), srcOf(p, ['dmg_add_list', 'overpower_base', 'overpower_add'], (x) => crit || x.cond !== 'crit')),
-        line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => crit || bk !== 'gear_crit_mult_list').map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk)))),
-        line(pre + 'ind', 'Multiplicative', xv2((crit ? p.crit.ind : p.ind) * p.vuln), [line(pre + 'vuln', 'Vulnerable <span class="d4-color-lightgray">(mặc định của game)</span>', p.vuln !== 1 ? '+' + pct(p.vuln - 1) : '—'),
-          crit ? line(pre + 'crit', 'Critical Strike <span class="d4-color-lightgray">(mặc định của game)</span>', '+50%') : null, ...srcLines({ src: p.src }, crit ? [...IND_B, 'crit_ind_list'] : IND_B)].filter(Boolean)),
-        line(pre + 'mdr', 'Enemy Damage Reduction', xv2(p.dr) + ` <span class="d4-color-lightgray">(quái giảm ${pct(1 - p.dr, 0)})</span>`),
+        line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), srcOf(p, ['dmg_add_list', 'overpower_base', 'overpower_add'], (x) => crit || x.cond !== 'crit'), { tip: dmTip('Additive [+]', '', 'Mọi dòng [+] cộng chung 1 rổ: × (1 + Σ)', [], '+') }),
+        line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => crit || bk !== 'gear_crit_mult_list').map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk), { go: P.goto.of(p.src.filter((x) => x.on && x.bucket === bk)), tip: dmTip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân${note ? ' (' + note + ')' : ''}`, p.src.filter((x) => x.bucket === bk), 'x') })), { tip: dmTip('Multiplier [x]', '', 'Cộng trong từng rổ gear, nhân giữa các rổ', [], 'x') }),
+        line(pre + 'ind', 'Multiplicative', xv2((crit ? p.crit.ind : p.ind) * p.vuln), [line(pre + 'vuln', 'Vulnerable <span class="d4-color-lightgray">(mặc định của game)</span>', p.vuln !== 1 ? '+' + pct(p.vuln - 1) : '—', null, { tip: dmTip('Vulnerable', '', VULN_TXT, [], 'x') }),
+          crit ? line(pre + 'crit', 'Critical Strike <span class="d4-color-lightgray">(mặc định của game)</span>', '+50%', null, { tip: dmTip('Critical Strike', '', CRIT_TXT, [], 'x') }) : null, ...srcLines({ src: p.src }, crit ? [...IND_B, 'crit_ind_list'] : IND_B)].filter(Boolean), { tip: dmTip('Multiplicative', '', 'Mỗi nguồn nhân riêng với nhau', [], 'x') }),
+        line(pre + 'mdr', 'Enemy Damage Reduction', xv2(p.dr) + ` <span class="d4-color-lightgray">(quái giảm ${pct(1 - p.dr, 0)})</span>`, null, { tip: dmTip('Enemy Damage Reduction', '', `Quái giảm ${pct(1 - p.dr, 0)} sát thương nhận vào`, [], 'x') }),
       ]; };
       const critNote = b.poolsHit.crit.on ? 'luôn Crit' : P.calc.dotBuild(v) ? 'không Crit · build DoT' : 'không Crit';
+      const wpnGo = P.goto.slots(res.weapons.map((w) => w.slot)), skGo = P.goto.skill(id), modGo = (x) => P.goto.byName(sk.s.name + ' — ' + x.label);
+      const wpnTip = () => dmTip('Weapon Damage', num(b.weapon), res.weapons.map((w) => `${esc(P.slotLabel(w.slot))}: ${esc(P.typeName(w.type))} [${num(w.min)} - ${num(w.max)}]`).join('<br>'), [], '')();
+      const modText = (x) => { const m = (sk.s.mods || []).find((y) => y.name === x.label); return m ? brText(P.calc.rankText(m.desc, m.rk, b.rank)) : ''; };
+      const modTip = (x, val) => dmTip(sk.s.name + ' — ' + x.label, val, tipText(modText(x)), [], '');
+      // đòn phụ: món / skill tạo ra nó, không có thì là chính skill
+      const made = P.calc.partSources(v, cl ? cl.of : id), dotGo = (x) => { const m = made.find((p) => p.add.some((a) => a.isNew && a.label === x.label)), t = P.goto.byName(m ? m.name : x.label); return t.length ? t : P.goto.skill(cl ? cl.of : id); };
+      const dotTip = (x) => { const m = made.find((p) => p.add.some((a) => a.isNew && a.label === x.label)), s = m ? null : Object.values(P.data().skills).find((y) => y.name === x.label && !y.isPassive) || P.data().skills[cl ? cl.of : id];
+        return dmTip(x.label, num(x.final), tipGray(esc(m ? 'Từ ' + m.name : 'Từ skill ' + s.name)) + '<br>' + tipText(m ? m.text : brText(P.calc.rankText(s.desc, s.rk, Math.max(1, P.calc.rankFor(s, v, P.data(), res.rankBonus).total)))), [], ''); };
       const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'];
       const hitKids = [
         line('type', 'Type', esc(res.dtype)),
-        line('wd', 'Weapon Damage', `${num(b.weapon)} <span class="d4-color-lightgray">[${num(inp.weapon_min)} - ${num(inp.weapon_max)}]</span>`, null, { title: res.weapons.map((w) => P.slotLabel(w.slot) + ': ' + P.typeName(w.type)).join(' + ') }),
-        line('coef', 'Skill', `${cl ? `${num(cl.hitPct, 1)}% × ${num(cl.pct, 1)}% = ` : ''}${num(b.hitPct, 1)}% <span class="d4-color-lightgray">· Rank ${b.rank}${b.asK !== 1 ? ` · ${num(b.hitPctBase, 1)}% × tốc độ đánh ${num(b.asK, 2)}` : ''}</span>`, cl ? null : srcLines(res, 'skill_rank')),
-        line('main', mainName, xv2(b.main), [...srcLines(res, 'main_stat'), ...srcLines(res, 'main_stat_pct')]),
+        line('wd', 'Weapon Damage', `${num(b.weapon)} <span class="d4-color-lightgray">[${num(inp.weapon_min)} - ${num(inp.weapon_max)}]</span>`, null, { go: wpnGo, tip: wpnTip }),
+        line('coef', 'Skill', `${cl ? `${num(cl.hitPct, 1)}% × ${num(cl.pct, 1)}% = ` : ''}${num(b.hitPct, 1)}% <span class="d4-color-lightgray">· Rank ${b.rank}${b.asK !== 1 ? ` · ${num(b.hitPctBase, 1)}% × tốc độ đánh ${num(b.asK, 2)}` : ''}</span>`, cl ? null : srcLines(res, 'skill_rank'), { go: skGo, tip: dmTip(sk.s.name, num(b.hitPct, 1) + '%', `Rank ${b.rank}<br>` + tipText(brText(P.calc.rankText(sk.s.desc, sk.s.rk, b.rank))), cl ? [] : res.src.filter((x) => x.bucket === 'skill_rank' && !x.foreign), '+', (x) => num(x)) }),
+        line('main', mainName, xv2(b.main), [...srcLines(res, 'main_stat'), ...srcLines(res, 'main_stat_pct')], { tip: dmTip(mainName, '×' + num(b.main, 2), `${num(inp.main_stat_flat * (1 + (inp.main_stat_pct || 0)))} ${esc(mainName)}, nhân vào mọi sát thương`, [], '+') }),
+        line('hb', 'Base damage', num(b.hitBase) + ` <span class="d4-color-lightgray">(Weapon × Skill % × ${esc(mainName)})</span>`, null, { tip: dmTip('Base damage', num(b.hitBase), `${num(b.weapon)} × ${num(b.hitPct, 1)}% × ${num(b.main, 2)}<br>` + tipGray('Sát thương trước khi nhân các rổ bên dưới'), [], '') }),
         ...poolKids('h', b.poolsHit, true),
       ];
       const dotLines = b.dots.map((x, i) => {
-        if (x.derived) return line('ot' + i, 'Overtime · ' + esc(x.label), num(x.final), [line('od' + i, 'Sát thương trực tiếp', num(x.derived)), line('or' + i, esc(x.label), num(x.raw, 1) + `% <span class="d4-color-lightgray">→ Bleeding trong ${x.sec}s (không nhân lại các rổ)</span>`)], { cls: 'd4-color-green' });
+        if (x.derived) return line('ot' + i, 'Overtime · ' + esc(x.label), num(x.final), [line('od' + i, 'Sát thương trực tiếp', num(x.derived)), line('or' + i, esc(x.label), num(x.raw, 1) + `% <span class="d4-color-lightgray">→ Bleeding trong ${x.sec}s (không nhân lại các rổ)</span>`)], { cls: 'd4-color-green', go: dotGo(x), tip: dotTip(x) });
         const kids = x.ratio
           ? [line('ob' + i, `Base damage (${P.calc.BASE_SKILL})`, num(x.base || b.hitBase) + ' <span class="d4-color-lightgray">(Weapon × Skill % × ' + esc(mainName) + ')</span>'),
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
-          : [line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon)), ...(x.type ? [line('oy' + i, 'Type', esc(x.type))] : []), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main))];
-        (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k))));
-        return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools, !!x.burst)], { cls: 'd4-color-green', cond: x.burst ? critNote : 'không Crit', condOn: true });
+          : [line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), ...(x.type ? [line('oy' + i, 'Type', esc(x.type))] : []), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main))];
+        (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k), null, { go: P.goto.of(q.src || []), tip: dmTip(q.label, '×' + num(q.k, 2), tipGray('Potency của Imbuement: chỉ vào phần sát thương do Imbuement gây ra') + (q.src && q.src.length === 1 && q.src[0].text ? '<br>' + tipText(q.src[0].text) : ''), q.src || [], q.src && q.src[0].bucket === 'imbue_potency_add' ? '+' : 'x') })));
+        return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools, !!x.burst)], { cls: 'd4-color-green', cond: x.burst ? critNote : 'không Crit', condOn: true, go: dotGo(x), tip: dotTip(x) });
       });
       const rc = cl ? null : P.calc.resourceCost(sk.s, inp.skill_rank, res);
       const costLine = rc ? line('cost', rc.type + ' Cost', num(rc.value, 1) + (rc.perSec ? ' <span class="d4-color-lightgray">mỗi giây</span>' : ''), [
@@ -629,13 +652,15 @@
       const bp = cl ? null : P.calc.breakpoint(v, id, res);
       // Cooldown sau Upgrade + CDR
       const cd = P.calc.cooldown(sk.s, b.rank, res, v), sec = (x) => String(+x.toFixed(2)) + 's';
+      const atGo = (x) => (x.at ? P.goto.of([{ key: x.at, label: x.label }]) : []);
+      const cdTip = (x) => dmTip(x.label, '-' + pct(x.value), tipGray('Cooldown Reduction') + (x.text ? '<br>' + tipText(x.text) : ''), [], '');
       const cdKids = cd && [line('cdb', 'Base', sec(cd.base)),
-        ...cd.flat.map((x, i) => line('cdf' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value))),
-        cd.all.length ? line('cda', 'Cooldown Reduction', '-' + pct(cd.all.reduce((a, x) => a + x.value, 0)), cd.all.map((x, i) => line('cda' + i, esc(x.label), '-' + pct(x.value)))) : null,
-        ...cd.own.map((x, i) => line('cdo' + i, esc(x.label), '-' + pct(x.value))),
-        ...Object.entries(cd.tag).map(([t, l]) => line('cdt' + t, esc(t) + ' Cooldown Reduction', '-' + pct(l.reduce((a, x) => a + x.value, 0)), l.map((x, i) => line('cdt' + t + i, esc(x.label), '-' + pct(x.value))))),
-        cd.charges > 1 ? line('cdc', 'Charges', String(cd.charges), cd.charge.map((x, i) => line('cdc' + i, esc(sk.s.name + ' — ' + x.label), '+' + x.value))) : null,
-        ...cd.onCast.map((x, i) => line('cdn' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value) + ' <span class="d4-color-lightgray">mỗi lần tung</span>'))].filter(Boolean);
+        ...cd.flat.map((x, i) => line('cdf' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value), null, { go: modGo(x), tip: modTip(x, '-' + sec(x.value)) })),
+        cd.all.length ? line('cda', 'Cooldown Reduction', '-' + pct(cd.all.reduce((a, x) => a + x.value, 0)), cd.all.map((x, i) => line('cda' + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) }))) : null,
+        ...cd.own.map((x, i) => line('cdo' + i, esc(x.label), '-' + pct(x.value), null, { go: P.goto.byName(x.label), tip: cdTip(x) })),
+        ...Object.entries(cd.tag).map(([t, l]) => line('cdt' + t, esc(t) + ' Cooldown Reduction', '-' + pct(l.reduce((a, x) => a + x.value, 0)), l.map((x, i) => line('cdt' + t + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) })))),
+        cd.charges > 1 ? line('cdc', 'Charges', String(cd.charges), cd.charge.map((x, i) => line('cdc' + i, esc(sk.s.name + ' — ' + x.label), '+' + x.value, null, { go: modGo(x), tip: modTip(x, '+' + x.value) }))) : null,
+        ...cd.onCast.map((x, i) => line('cdn' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value) + ' <span class="d4-color-lightgray">mỗi lần tung</span>', null, { go: modGo(x), tip: modTip(x, '-' + sec(x.value)) }))].filter(Boolean);
       const cdLine = cd ? line('cd', cd.charges > 1 ? 'Charge Cooldown' : 'Cooldown', sec(cd.value) + ` <span class="d4-color-lightgray">${[cd.charges > 1 ? cd.charges + ' Charges' : '', cd.now !== cd.value ? 'thực tế ' + sec(cd.now) : ''].filter(Boolean).map((x) => '· ' + x).join(' ')}</span>`, cdKids) : null;
       const gray = (t) => ` <span class="d4-color-lightgray">${t}</span>`;
       const perSec = (n) => num(60 / n, 2) + ' lần / giây';

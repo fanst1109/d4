@@ -1,6 +1,7 @@
-/* js/goto.js — từ 1 dòng bonus (Damage Modifiers) đi tới gốc của nó: món đồ, charm / seal, node paragon, glyph, skill, cơ chế class, Mercenary.
+/* js/goto.js — từ 1 dòng bonus (Damage Modifiers, Calculations) đi tới gốc của nó: món đồ, charm / seal, node paragon, glyph, skill, cơ chế class, Mercenary.
  *   P.goto.of(nguồn)       → [{ id, label, go() }] (gộp nguồn cùng một chỗ); rỗng = không có chỗ để đi (mặc định của game, nhập tay)
  *   P.goto.byName(tên)     → như trên, tìm theo tên aspect / unique / charm / bộ (nhóm "Đòn thêm")
+ *   P.goto.skill(id) · P.goto.slots([ô đồ]) → skill trên cây / món đồ
  *   P.goto.button(targets) → nút ↗: 1 gốc → đi luôn, nhiều gốc → hiện danh sách để chọn
  * Nguồn nhận biết bằng `key` (calc.js đặt); nguồn không suy được từ key ghi thêm `at`.
  */
@@ -82,7 +83,7 @@
     });
     return [...m.values()];
   };
-  const of = (src) => merge([].concat(...src.map((x) => (x.key === 'berserking' ? [].concat(...x.label.replace(/^Berserking \(|\)$/g, '').split(', ').map(byName)) : target(x)))));
+  const of = (src) => merge([].concat(...src.map((x) => (x.key === 'berserking' ? [].concat(...x.label.replace(/^Berserking \(|\)$/g, '').split(', ').map(byName)) : x.key === 'ferocity' ? [].concat(...(x.from || []).map(byName)) : target(x)))));
 
   function byName(name) {
     const v = P.variant(), D = P.data(), out = [];
@@ -120,5 +121,5 @@
     const txt = list.length > 1 ? `Đi tới gốc (${list.length} nơi)` : 'Đi tới gốc — ' + list[0].label;
     return h('button.go-btn', { type: 'button', title: txt, 'aria-label': txt, onclick: (e) => { e.stopPropagation(); list.length > 1 ? open(e.currentTarget, list) : run(list[0]); } }, '↗');
   }
-  P.goto = { of, byName, button };
+  P.goto = { of, byName, button, skill: (id) => merge([skill(id)]), slots: (l) => merge(l.filter((s) => P.variant().gear[s]).map((s) => item(s, '.ed-top'))) };
 })(window.P);

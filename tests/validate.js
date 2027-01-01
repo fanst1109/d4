@@ -1149,6 +1149,28 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.screenshot({ path: OUT + '/18-goto.png' });
   await page.keyboard.press('Escape'); await wait(150);
   check('Damage Modifiers: nút ↗ cuối dòng mở đúng món đồ và nháy đúng dòng Vulnerable Damage', goTo.btn && goTo.item[0] && /Vulnerable Damage/.test(goTo.item[1]), JSON.stringify(goTo));
+  // Calculations: mọi dòng nguồn từ đồ / paragon / skill có nút ↗, bấm tới đúng dòng
+  const goCalc = await page.evaluate(async () => {
+    const q = (s) => [...document.querySelectorAll('#sec-calc ' + s)], opened = [];
+    for (let n = 0; n < 60; n++) { const t = q('.sk-line.expandable:not(.expanded) > .sk-head > .sk-toggle')[0]; if (!t) break; opened.push(t.closest('.sk-line').dataset.id); t.click(); }
+    const miss = q('.sk-line[data-id^="s:"]').filter((x) => !/^s:(base:|ferocity|berserking|form:)/.test(x.dataset.id) && !x.querySelector('.go-btn')).map((x) => x.textContent);
+    const rows = q('.sk-line[data-id^="s:"] .go-btn').length, row = q('.sk-line[data-id*="Ring1:"]').find((x) => x.querySelector('.go-btn'));
+    return { miss, rows, id: row && row.dataset.id, opened };
+  });
+  const hb = await page.evaluate(() => { const b = P.calc.skillBreakdown(P.variant()), t = (i) => (document.querySelector(`#sec-calc .sk-line[data-id="${i}"] .sk-value`) || {}).textContent, c = b.poolsHit.crit.on ? b.poolsHit.crit : b.poolsHit, p = b.poolsHit;
+    return { txt: t('hb'), base: b.hitBase, want: b.weapon * b.hitPct / 100 * b.main, hit: b.hitFinal, prod: b.hitBase * c.add * c.gear * c.ind * p.vuln * p.dr }; });
+  check('Calculations → Hit: có dòng Base damage = Weapon × Skill % × main stat, nhân các rổ ra đúng Hit', /^[\d,]+ \(Weapon × Skill % × /.test(hb.txt || '') && Math.abs(hb.base / hb.want - 1) < 1e-6 && Math.abs(hb.prod / hb.hit - 1) < 1e-6, JSON.stringify(hb));
+  const rowUi = await page.evaluate(() => { const l = [...document.querySelectorAll('#sec-calc .sk-tree .sk-head')]; return l.length > 5 && l.every((x) => getComputedStyle(x).borderBottomWidth === '1px'); });
+  check('Calculations: dòng nào cũng có kẻ dưới', rowUi);
+  // mọi dòng có nút ↗ đều có tooltip kiểu Damage Modifiers; dòng nguồn có mô tả
+  const ctip = await page.evaluate(() => { const o = { n: 0, bad: [] };
+    document.querySelectorAll('#sec-calc .sk-head').forEach((x) => { if (!x.querySelector('.go-btn')) return; P.hideTip(); x.dispatchEvent(new MouseEvent('mouseenter')); const t = document.querySelector('.dm-tip'), s = t && t.closest('.show') ? t.textContent : ''; o.n++; if (!t || !s || !t.querySelector('.hero-desc') || /undefined|NaN|null/.test(s)) o.bad.push(x.textContent + ' → ' + s); else o.ex = s; x.dispatchEvent(new MouseEvent('mouseleave')); });
+    return o; });
+  check('Calculations: mọi dòng có nút ↗ có tooltip như Damage Modifiers', ctip.n > 5 && !ctip.bad.length, JSON.stringify(ctip).slice(0, 500));
+  await page.locator('#sec-calc').screenshot({ path: OUT + '/20-goto-calc.png' });
+  if (goCalc.id) { await page.locator(`#sec-calc .sk-line[data-id="${goCalc.id}"] .go-btn`).first().click(); await wait(200); goCalc.hit = await page.evaluate(() => [!!document.querySelector('.modal-wrap .dlg'), document.querySelectorAll('.ed-line.go-flash').length]); await page.keyboard.press('Escape'); await wait(150); }
+  await page.evaluate((l) => l.reverse().forEach((i) => { const t = [...document.querySelectorAll('#sec-calc .sk-line.expanded')].find((x) => x.dataset.id === i); if (t) t.querySelector('.sk-toggle').click(); }), goCalc.opened); // đóng lại cây như cũ
+  check('Calculations: nút ↗ cuối mỗi dòng nguồn, bấm mở đúng món', goCalc.rows > 5 && !goCalc.miss.length && goCalc.hit && goCalc.hit[0] && goCalc.hit[1] > 0, JSON.stringify(goCalc).slice(0, 400));
   check('Damage Modifiers (bảng, Additive lên đầu) với build đủ đồ: có dòng trong các nhóm', dmFull.length === 3 && dmFull.some((x) => !/\(0\)$/.test(x)), dmFull.join(' | ') + ' · ' + dmDiag);
   // Multiplicative: mỗi nguồn có checkbox (kể cả nguồn có điều kiện) → tick là tính
   const chk0 = await page.evaluate(() => {

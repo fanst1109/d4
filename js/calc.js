@@ -1143,8 +1143,8 @@
     const all = [], tag = {}, own = [];
     ((res && res.raw) || []).forEach((r) => {
       let x;
-      if ((x = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/))) all.push({ label: r.label, value: parseFloat(x[1]) / 100 });
-      else if ((x = r.text.match(/\+?([\d.]+)% (\w+)(?: Skill)? Cooldown Reduction$/)) && tags.includes(x[2])) (tag[x[2]] = tag[x[2]] || []).push({ label: r.label, value: parseFloat(x[1]) / 100 });
+      if ((x = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/))) all.push({ label: r.label, at: r.at, text: r.text, value: parseFloat(x[1]) / 100 });
+      else if ((x = r.text.match(/\+?([\d.]+)% (\w+)(?: Skill)? Cooldown Reduction$/)) && tags.includes(x[2])) (tag[x[2]] = tag[x[2]] || []).push({ label: r.label, at: r.at, text: r.text, value: parseFloat(x[1]) / 100 });
     });
     // aspect / unique giảm % cho đúng skill này: "Poison Trap's Cooldown is reduced by 50%"
     Object.entries(v.gear || {}).forEach(([slot, g]) => {
@@ -1152,7 +1152,7 @@
       const u = g.kind === 'unique' && data.uniques[g.unique];
       [...aspectIds(slot, g, data).map(([, id]) => data.aspects[id]), ...(u ? [u] : [])].forEach((a) => {
         const i = plainBr(a.desc).split(s.name + "'s Cooldown is reduced by ")[1], q = i && i.match(/^([\d.]+)%/);
-        if (q) own.push({ label: a.name, value: parseFloat(q[1]) / 100 });
+        if (q) own.push({ label: a.name, text: plainBr(a.desc), value: parseFloat(q[1]) / 100 });
       });
     });
     const add = (l) => l.reduce((a, x) => a + x.value, 0);
@@ -1300,9 +1300,9 @@
     //   potency = (1 + Σ [+] temper "Imbuement Potency") × Π (1 + [x]) — dòng có target chỉ áp cho Imbuement đó
     const potParts = (name) => {
       const parts = [];
-      const add = r.src.filter((x) => x.on && x.bucket === 'imbue_potency_add').reduce((a, x) => a + x.value, 0);
-      if (add) parts.push({ label: 'Temper (cộng)', k: 1 + add });
-      r.src.filter((x) => x.on && x.bucket === 'imbue_potency_list' && (!x.target || x.target === name)).forEach((x) => parts.push({ label: x.label, k: 1 + x.value }));
+      const tp = r.src.filter((x) => x.on && x.bucket === 'imbue_potency_add'), add = tp.reduce((a, x) => a + x.value, 0);
+      if (add) parts.push({ label: 'Temper (cộng)', k: 1 + add, src: tp });
+      r.src.filter((x) => x.on && x.bucket === 'imbue_potency_list' && (!x.target || x.target === name)).forEach((x) => parts.push({ label: x.label, k: 1 + x.value, src: [x] }));
       return parts;
     };
     const addRatio = (label, html, imbue, sec) => {
@@ -1427,7 +1427,7 @@
     };
     // raw: MỌI dòng chỉ số (kể cả dòng không vào rổ damage: kháng, Move Speed, CDR…) → bảng Stats bên phải
     const raw = [];
-    const rawAdd = (src2, label, text) => String(text || '').split(/<br\s*\/?>/i).forEach((t) => { t = P.plain(t).trim(); if (t) raw.push({ src: src2, label, text: t }); });
+    const rawAdd = (src2, label, text, at) => String(text || '').split(/<br\s*\/?>/i).forEach((t) => { t = P.plain(t).trim(); if (t) raw.push({ src: src2, label, text: t, at }); });
     return { src, raw, add, rawAdd };
   }
   let gearMemo = { key: null, data: null, val: null };
@@ -1463,7 +1463,7 @@
       const bst = baseStats(slot, g, data);
       if (bst.resist) rawAdd('Base', sn, `+${bst.resist} Resistance to All Elements`);
       [['Gear', il.affixes], ['Tempering', il.tempers], ['Transfiguration', il.transfig]].forEach(([s, arr]) => arr.forEach((l, i) => {
-        rawAdd(s, sn, l.text);
+        rawAdd(s, sn, l.text, `${slot}:${s}:${i}`);
         const txt = P.plain(l.text);
         const rk = txt.match(/^\+?(\d+) to (.+?)( Skills)?$/);
         if (rk) { rankBonus.push({ key: `${slot}:${s}:${i}`, src: s, label: sn, text: txt, n: +rk[1], target: rk[2] }); return; }
@@ -1494,16 +1494,16 @@
         const gem = id && (data.gems || {})[id];
         const t = gem && gem.effects[slotGroup(slot)];
         if (!t) return;
-        rawAdd('Gem', sn, t);
+        rawAdd('Gem', sn, t, `${slot}:gem`);
         classifyLine(t, main).forEach((c, j) => add({ key: `${slot}:gem:${i}:${j}`, src: 'Gem', label: sn + ': ' + gem.name, text: P.plain(t), ...c }));
       });
       const rw = runewordOf(g, data), fx = rw && RUNE_FX[rw.e.id];
       if (fx && !runeSeen.has(rw.e.id)) {
         runeSeen.add(rw.e.id);
         const lab = `${rw.e.name} Rune (${sn})`, txt = P.plain(rw.e.desc) + (fx.note ? ` — tính: ${fx.note}` : '');
-        (fx.raw || []).forEach((t) => rawAdd('Rune', lab, t));
+        (fx.raw || []).forEach((t) => rawAdd('Rune', lab, t, `${slot}:rune`));
         (fx.b || []).forEach(([bucket, value], j) => add({ key: `rune:${rw.e.id}:${j}`, at: `${slot}:rune`, src: 'Rune', label: lab, text: txt, bucket, value }));
-        if (fx.rank) rankBonus.push({ key: `rune:${rw.e.id}:rank`, src: 'Rune', label: lab, text: txt, n: fx.rank, target: 'All' });
+        if (fx.rank) rankBonus.push({ key: `rune:${rw.e.id}:rank`, at: `${slot}:rune`, src: 'Rune', label: lab, text: txt, n: fx.rank, target: 'All' });
       }
       // Horadric Aspect (Season 16): dòng seal "Set" — chỉ tính khi bộ đó ≥ 2 món; "+1 Set count" tính ở talisman.setState
       const hz = P.talisman && P.talisman.horadricOf(g);
@@ -1511,7 +1511,7 @@
         const live = P.talisman.setActive(hz.set, setSt);
         const part = String(horadricText(slot, g, data)).split(/<br\s*\/?>/i).pop();
         const txt = plainBr(part), lab = sn + ': ' + plainBr(String(hz.text).split(/<br\s*\/?>/i)[0]).replace(/:$/, '').replace(/&#39;/g, "'") + (live ? '' : ' (bộ chưa đủ 2 món)');
-        if (live) rawAdd('Horadric', sn, part);
+        if (live) rawAdd('Horadric', sn, part, `${slot}:horadric`);
         const rk = rankOf(txt);
         if (rk) rankBonus.push({ key: `${slot}:horadric`, src: 'Horadric', label: lab, text: txt, ...rk, off: !live });
         else classifyLine(part, main).map(toCharm).forEach((c, j) => add({ key: `${slot}:horadric:${j}`, src: 'Horadric', label: lab, text: txt, ...c, cond: live ? c.cond : 'other' }));
@@ -1540,7 +1540,7 @@
       }
       const rk = rankOf(txt);
       if (rk) { rankBonus.push({ key: t.key, src: 'Talisman', label: t.label, text: txt, ...rk }); return; }
-      if (!t.off) rawAdd('Talisman', t.label, String(t.html).split(/<br\s*\/?>/i).pop());
+      if (!t.off) rawAdd('Talisman', t.label, String(t.html).split(/<br\s*\/?>/i).pop(), t.key);
       String(t.html).split(/<br\s*\/?>/i).forEach((part, pi) => {
         const r2 = rankOf(plainBr(part)); // seal "Set": "<bộ>:<br>+3 Ultimate Skills"
         if (r2) { rankBonus.push({ key: `${t.key}:${pi}`, src: 'Talisman', label: t.label, text: plainBr(part), ...r2, off: t.off }); return; }
@@ -1564,7 +1564,7 @@
           const label = def.name + ': ' + n.name + (pn.k !== 1 ? ` (glyph ×${Math.round(pn.k * 1000) / 1000})` : '');
           pn.stats.forEach((st, j) => {
             const key = `pg:${bi}:${idx}:${j}`;
-            rawAdd('Paragon', PG_GROUP[n.rarity] || 'Paragon', st.text);
+            rawAdd('Paragon', PG_GROUP[n.rarity] || 'Paragon', st.text, key);
             const sm = (st.attr || '').match(/^(Strength|Dexterity|Intelligence|Willpower)_Core$/);
             if (sm) {
               if (STAT_NAME[main] === sm[1]) add({ key, src: 'Paragon', rar: n.rarity, label, text: P.plain(st.text), bucket: 'main_stat', value: st.value });
@@ -1593,7 +1593,7 @@
       const core = coreTotals(raw, cls);
       rare.forEach(({ b, bi, idx, label }) => {
         const bo = paragonNode(b, bi, idx, data, core).bonus;
-        if (bo.met) rawAdd('Paragon', PG_GROUP.rare, bo.text);
+        if (bo.met) rawAdd('Paragon', PG_GROUP.rare, bo.text, `pg:${bi}:${idx}`);
         const lab = label + (bo.met ? ' (Bonus)' : ` (Bonus: cần ${bo.need} ${bo.attr}, có ${Math.round(bo.have)})`);
         const sm = P.plain(bo.text).match(/^\+?([\d.]+) (Strength|Dexterity|Intelligence|Willpower)$/);
         if (sm) { if (bo.met && STAT_NAME[main] === sm[2]) add({ key: `pg:${bi}:${idx}:B`, src: 'Paragon', rar: 'rare', label: lab, text: P.plain(bo.text), bucket: 'main_stat', value: +sm[1] }); return; }
@@ -1729,7 +1729,7 @@
     if (sk) {
       // rank luôn tính (không bật / tắt được); chỉ liệt kê "+N to …" áp cho skill này, và chỉ khi skill đã học ≥ 1 điểm (như rankFor / game)
       add({ key: 'rank:tree', src: 'Skill tree', label: 'Điểm đã cộng', bucket: 'skill_rank', value: sk.rank, manual: true });
-      if (sk.rank > 0) rankBonus.filter((r) => !r.off && rankHits(r, sk.s, ownTags(v, data, sk.s))).forEach((r) => add({ key: r.key, src: r.src, label: rankSrcLabel(r), text: r.text, bucket: 'skill_rank', value: r.n, manual: true }));
+      if (sk.rank > 0) rankBonus.filter((r) => !r.off && rankHits(r, sk.s, ownTags(v, data, sk.s))).forEach((r) => add({ key: r.key, at: r.at, src: r.src, label: rankSrcLabel(r), text: r.text, bucket: 'skill_rank', value: r.n, manual: true }));
     }
 
     // nâng cấp skill (Upgrade / Side mod) đã học trong skill tree: dòng [x] → rổ Skill Passive (passive_mult_list),
@@ -1763,7 +1763,7 @@
     // Ferocity: +5% Attack Speed mỗi stack (nhóm 1), luôn tính max stack. Build có nguồn cho Ferocity → tự bật; chưa có → vẫn hiện dòng để tick tay
     const free = freeSides(data, setSt);
     const fero = ferocity(v, data, imbOpt, free, env.powers);
-    add({ key: 'ferocity', src: 'Buff', label: `Ferocity (${fero.max} stack${fero.from.length ? ' · ' + fero.from.join(', ') : ' · build chưa có nguồn'})`, text: `Mỗi stack Ferocity +5% Attack Speed, tối đa ${fero.max} stack`,
+    add({ key: 'ferocity', from: fero.from, src: 'Buff', label: `Ferocity (${fero.max} stack${fero.from.length ? ' · ' + fero.from.join(', ') : ' · build chưa có nguồn'})`, text: `Mỗi stack Ferocity +5% Attack Speed, tối đa ${fero.max} stack`,
       bucket: 'as_bucket_1_list', value: FEROCITY_AS * fero.max, cond: fero.from.length ? null : 'other' });
 
     // Resolve: +25% Armor khi build có nguồn cho Resolve; chưa có → vẫn hiện dòng để tick tay
