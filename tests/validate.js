@@ -1852,6 +1852,31 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     roa.energy === 305.9 && JSON.stringify(roa.boots) === '[2.9978,true]' && Math.abs(roa.boots2) < 1e-3 && /306/.test(roa.stat), JSON.stringify([roa.energy, roa.boots, roa.boots2, roa.stat]));
   check('"N%[x], up to M%[x]" lấy mức tối đa; glyph Control chỉ lấy 20%[x]; 25% Double Damage = ×1.25 trung bình; Aspect of Arrow Storms chỉ cho Arrow Storm',
     roa.up === '[0.75],[0.45],[0.4],[0.75],[0.75]' && roa.ctl === '[0.2]' && JSON.stringify(roa.dbl) === '[0.25,true]' && roa.storms === '[[1.2,"tags:Arrow Storm"]]' && roa.trap === '[[0.6,"tags:Trap,Grenade"]]', JSON.stringify(roa));
+  // ---- Mọi class: Maximum resource = (gốc + Σ) × (1 + Σ %), Melted Heart of Selig = +100%; aspect +50% trên Amulet, +100% trên vũ khí 2 tay ----
+  const res8 = await page.evaluate(async () => {
+    const out = { res: [], bad: [], n: 0 };
+    for (const c of Object.keys(P.CLASS)) {
+      await window.D4READY(c);
+      P.setBuild(P.newBuild(c));
+      const d = P.data(), v = P.variant(), base = (t) => Object.values(d.bases).find((b) => b.itemType === t).id;
+      const selig = Object.keys(d.uniques).find((k) => d.uniques[k].name === 'Melted Heart of Selig');
+      const e0 = P.calc.classEnv(v, d), e = Object.create(e0, { raw: { value: [{ text: '+30 Maximum Resource' }, { text: '+10% Maximum Resource' }] }, wears: { value: (n) => n === 'Melted Heart of Selig' } });
+      out.res.push([c, !!selig, Math.round(P.calc.maxResource(e) * 10) / 10]);
+      const amu = Object.assign(P.newGear('legendary'), { base: base('Amulet') }), nums = (h) => [...P.calc.rawVals(h).matchAll(/<span class="c-random">[^<\d]*([\d.]+)/g)].map((m) => +m[1]);
+      const every = (h) => /every\s*<span class="c-random">/i.test(h.replace(/<(?!span class="c-random")[^>]*>/g, ''));
+      for (const a of Object.values(d.aspects)) {
+        v.gear = { Amulet: Object.assign({}, amu, { aspect: a.id }) };
+        const got = P.calc.classEnv(v, d).aspect(a.name);
+        if (!got || every(a.desc)) continue;
+        const o = nums(a.desc), x15 = nums(got.desc), x2 = nums(P.calc.scaleAspectDesc(P.calc.rawVals(a.desc), 2));
+        out.n += o.length;
+        if (o.some((q, i) => Math.abs(x15[i] - q * 1.5) > 0.051 || Math.abs(x2[i] - q * 2) > 0.051)) out.bad.push([c, a.name, o, x15, x2]);
+      }
+    }
+    return out;
+  });
+  check('Mọi class: (100 + 30) × (1 + 10% + 100% của Melted Heart of Selig) = 273 Maximum resource; mọi số random của mọi aspect +50% trên Amulet, +100% trên vũ khí 2 tay',
+    res8.res.length === 8 && res8.res.every((x) => x[2] === 273) && res8.n > 500 && !res8.bad.length, JSON.stringify([res8.res, res8.n, res8.bad.slice(0, 5)]));
   await page.evaluate((k) => P.setBuild(k), bpt.keep);
   await wait(200);
 

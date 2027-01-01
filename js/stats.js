@@ -232,10 +232,10 @@
     const rs = P.calc.CLASS_RESOURCE[cls];
     if (rs) {
       take('Maximum ' + rs.name);
-      const { flat, inc: resInc, total: maxR, times } = P.calc.resourceParts(P.calc.classEnv(P.variant(), d)); // cùng số với mọi hiệu ứng "per Energy / Fury…"
+      const { flat, inc: resInc, total: maxR } = P.calc.resourceParts(P.calc.classEnv(P.variant(), d)); // cùng số với mọi hiệu ứng "per Energy / Fury…"
       utility.push(statRow('Maximum ' + rs.name, num(maxR), () => heroTip('Maximum ' + rs.name, num(maxR), null, [
         { title: 'Sum', total: num(sumV(flat)), unit: 'flat', items: flat },
-        { title: 'Increased', total: '+' + pct(sumV(resInc)), unit: '%', items: times > 1 ? [...resInc, { src: 'Unique', label: 'Melted Heart of Selig (×2)', value: 1 }] : resInc }])));
+        { title: 'Increased', total: '+' + pct(sumV(resInc)), unit: '%', items: resInc }])));
       if (rs.regen) {
         const gen = S['Resource Generation'] || EMPTY();
         const genInc = [...gen.inc, ...(S['Resource generation'] || EMPTY()).inc];

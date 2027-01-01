@@ -261,9 +261,14 @@ effective_hp = max_life / (1 - total_dr)
 - Masterwork upgrade (nút ◆): +50% giá trị gốc, cần Quality 25, mỗi món chỉ 1 dòng.
 - Ba phần trên cộng với nhau, không nhân: giá trị = gốc × (1 + 0.25 nếu GA + quality / 100 + 0.50 nếu upgrade).
   Vd Dex gốc 121: Quality 25 → 151 · thêm GA → ×1.50 = 182 (làm tròn) · thêm upgrade → ×2.00 = 242.
-- Vũ khí 2-Hand (2H): nhân 2.0x (200%) giá trị của Aspect gắn lên nó.
-- Dây chuyền (Amulet): nhân 1.5x (150%) giá trị của Aspect gắn lên nó.
-- Nhẫn / Găng / Vũ khí 1-Hand / Giáp: giữ nguyên 1.0x (100%) giá trị Aspect.
+- Giá trị Aspect theo ô đồ (chung cho MỌI aspect, MỌI class):
+    giá trị = gốc × (1 + bonus ô)
+    Vũ khí 2-Hand (2H): bonus ô = +100%  (×2.0)
+    Dây chuyền (Amulet): bonus ô = +50%  (×1.5)
+    Nhẫn / Găng / Vũ khí 1-Hand / Giáp: +0% (×1.0)
+  Áp cho mọi số random của aspect, có dấu % hay không (% damage, số stack tối đa, +Maximum resource, số giây…).
+  Số cố định trong mô tả và chu kỳ "every N seconds" giữ nguyên. Số stack sau khi nhân làm tròn xuống.
+  Vd Ferocious Aspect (Maximum Ferocity +6): ô thường +6 → 10 stack · Amulet +9 → 13 · 2H +12 → 16.
 - Transfiguration: dòng "N%[x] <hệ> Damage" (vd 7.5%[x] Poison Damage) nhân độc lập vào independent_multiplier (Multiplicative).
   Chỉ dòng "xN% All Damage Multiplier" mới cộng vào gear_elem_mult_list (rổ Gear [x]).
 - Dòng +Weapon Damage trên vũ khí: cộng thẳng vào weapon_min và weapon_max (không bị pha loãng bởi rổ khác, nhưng chỉ có tác dụng trên vũ khí trực tiếp dùng để thi triển kỹ năng).
@@ -330,6 +335,16 @@ effective_hp = max_life / (1 - total_dr)
 - Mọi chỉ số khác trong cùng câu cũng × N, vd Crown of Lucion: Resource Cost +30% × 6 = +180%.
 - Resource cost của skill: cost = base_cost × (1 + Σ resource_cost_increase) × (1 − Σ resource_cost_reduction)
   (resource_cost_reduction: các dòng "X% Resource Cost Reduction" cộng chung).
+```
+
+### 6.4d Maximum resource (Energy, Fury, Mana, Spirit, Essence, Vigor, Wrath, Faith)
+
+```text
+- Maximum <resource> = (gốc + Σ "+N Maximum …") × (1 + Σ "+N% Maximum …"), chung cho mọi class.
+- "Primary Resource is doubled" (Melted Heart of Selig) = +100%, cộng vào Σ %, không nhân ×2 riêng.
+  Vd gốc 100, +30, +11% và Selig: 130 × (1 + 0.11 + 1.00) = 274.3.
+- Hiệu ứng "per <resource> consumed / you have": tính lúc đầy (Maximum <resource>).
+  Vd Beastfall Boots 0.98%[x] × 306 Energy = 299.8%[x].
 ```
 
 ### 6.5 Skill tree (passive)

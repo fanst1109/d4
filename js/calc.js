@@ -1035,7 +1035,7 @@
     const red = Math.min(on.filter((x) => x.bucket === 'resource_cost_red').reduce((a, x) => a + x.value, 0), 1);
     return { type: m ? m[1] : CLASS_RESOURCE[P.build.cls].name, perSec: !!(m && m[3]), base, inc, red, value: Math.max(0, base * (1 + inc) * (1 - red)) };
   }
-  // Maximum <resource> = (gốc + Σ cộng thẳng) × (1 + Σ %) (maxroll: Resource_Max_Total). Dùng chung cho card Stats và mọi hiệu ứng "per Energy / Fury / Mana…".
+  // Maximum <resource> = (gốc + Σ cộng thẳng) × (1 + Σ %) (FORMULA §6.4d). Dùng chung cho card Stats và mọi hiệu ứng "per Energy / Fury / Mana…".
   // Mô tả mỗi class ghi thêm nguồn riêng ở resourceExtra(env) → [[tên, giá trị, là %?]]
   function resourceParts(e) {
     const rs = CLASS_RESOURCE[P.build.cls], flat = [{ src: 'Base', label: 'Base', value: rs.base }], inc = [];
@@ -1044,11 +1044,10 @@
       const m = String(r.text).replace(/,(?=\d)/g, '').match(re);
       if (m) (m[2] ? inc : flat).push({ src: r.src, label: r.label, value: m[2] ? +m[1] / 100 : +m[1] });
     });
-    const selig = e.wears('Melted Heart of Selig'), times = selig && rs.seligTimes ? 2 : 1; // Sorcerer nhân ×2 riêng (FORMULA-sorcerer), class khác cộng +100%
-    if (selig && times === 1) inc.push({ src: 'Unique', label: 'Melted Heart of Selig', value: 1 });
+    if (e.wears('Melted Heart of Selig')) inc.push({ src: 'Unique', label: 'Melted Heart of Selig', value: 1 });
     const extra = clsDef().resourceExtra;
     (extra ? extra(e) : []).filter((x) => x[1]).forEach(([label, value, isPct]) => (isPct ? inc : flat).push({ src: 'Buff', label, value }));
-    return { flat, inc, times, total: flat.reduce((a, x) => a + x.value, 0) * (1 + inc.reduce((a, x) => a + x.value, 0)) * times };
+    return { flat, inc, total: flat.reduce((a, x) => a + x.value, 0) * (1 + inc.reduce((a, x) => a + x.value, 0)) };
   }
   const maxResource = (e) => resourceParts(e).total;
   // ---- Mốc Attack Speed (breakpoint): game chạy 60 khung / giây nên 1 lần tung luôn là số khung nguyên ----

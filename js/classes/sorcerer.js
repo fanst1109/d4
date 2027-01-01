@@ -344,7 +344,7 @@
     mainStat: 'int',
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 110, wil: 90 },
-    resource: { name: 'Mana', base: 100, regen: 10, seligTimes: true },
+    resource: { name: 'Mana', base: 100, regen: 10 },
     tags: ['Defensive', 'Mastery', 'Conjuration', 'Pyromancy', 'Shock', 'Frost', 'Channeled', 'Mobility'],
     FX, PARTS, TYPES, FREE,
     KIND: { 'Ice Spike': /Ice Spikes?/, Meteorite: /Meteorites?/, 'Crackling Energy': FORMS_ENERGY },

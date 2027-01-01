@@ -70,7 +70,7 @@ Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi thứ trúng
 ## S5. Hiệu ứng phụ thuộc chỉ số khác
 
 ```text
-Maximum Mana = (100 + Σ Maximum Mana) × (1 + Σ %) × 2 nếu đeo Melted Heart of Selig
+Maximum Mana = (100 + Σ Maximum Mana) × (1 + Σ %), Melted Heart of Selig = +100% trong Σ % (FORMULA.md §6.4d)
 - Meteor Upgrade1:            2% × (Maximum Mana − 40)                       [x]
 - Searing Heat:               min(70%, 10% × Critical Strike Damage Bonus)   [x], cho sát thương trực tiếp
     Bonus = 1.5 × (1 + Σ[+] Crit Damage) × (1 + Σ[x] Crit Damage) − 1

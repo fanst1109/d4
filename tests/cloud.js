@@ -79,6 +79,7 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await c.evaluate(() => { P.store.currentId = null; P.setBuild(P.newBuild('rogue')); P.store.autosave(); });
     const empty = await c.evaluate(() => location.hash);
     await c.locator('.hero button', { hasText: 'Share' }).click();
+    await c.locator('.share-save button').waitFor();
     const only = await c.locator('.share-row').count();
     await c.evaluate(() => { P.build.name = 'Cloud test share'; });
     await c.locator('.share-save button').click();

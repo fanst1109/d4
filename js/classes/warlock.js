@@ -84,7 +84,7 @@
   const metaPot = (e) => 1 + N(owned(e, 'Hand of Apotheosis'), /\+?([\d.]+)% more potent/) / 100;
   const rictus = (e) => !!owned(e, 'Rictus of Terror');
   const hexStacks = (e) => (e.mech(RITUALIST + '_A') ? 4 : 3);
-  const shadowMax = (e) => Math.min(14, 6 + (e.wears('Aspect of Deeper Shadows') ? 6 : 0) + (rictus(e) ? 8 : e.mech(MASTERMIND + '_A') ? 4 : 0));
+  const shadowMax = (e) => Math.min(14, 6 + (e.aspect('Aspect of Deeper Shadows') ? Math.floor(N(plain(e.aspect('Aspect of Deeper Shadows').desc), /stacks increased by ([\d.]+)/)) : 0) + (rictus(e) ? 8 : e.mech(MASTERMIND + '_A') ? 4 : 0));
   const missing = (e) => (e.ctx.injured ? 1 : e.ctx.healthy ? 0.2 : 0.65); // phần máu quái đã mất nhiều nhất còn đúng trạng thái đang chọn
   const hexGlyph = (e) => ((e.v.paragon || {}).boards || []).reduce((a, b, i) => { const g = P.calc.glyphInfo(b, i, e.data); return a + (g && g.active && g.per && g.g.name === 'Destruction' ? g.per.value / 100 : 0); }, 0);
   const hexBonus = (e) => 0.15 + rawSum(e, /^\+?([\d.]+)% Hex Damage Bonus$/) / 100 + hexGlyph(e);
