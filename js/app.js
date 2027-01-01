@@ -36,7 +36,7 @@
   function hero() {
     const b = P.build;
     const data = P.data();
-    const updated = P.store.currentId ? (P.store.list().find((x) => x.id === P.store.currentId) || {}).updated : null;
+    const updated = P.store.currentId ? (P.store.list().find((x) => x.id === P.store.currentId) || {}).updated || P.store.currentBase : null;
     return h('section.card.hero',
       h('div.hero-main',
         h('div.hero-avatar', { style: { backgroundImage: `url(assets/ui/class-${b.cls}.webp)` } }),
@@ -91,7 +91,7 @@
       h('span.cb-sep'),
       h('div.cb-item', h('span.cb-label', 'Data'), dataPicker(data), h('span.badge-live', 'LIVE')),
       h('span.grow'),
-      h('button.btn.link', { onclick: myBuilds }, '◎ Build của tôi'),
+      h('button.btn.link', { onclick: myBuilds }, '◎ Danh sách build'),
       h('button.btn.link', { onclick: () => { if (confirm('Tạo build trống mới? (build hiện tại vẫn còn nếu đã lưu)')) { P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } } }, '＋ Build mới'));
   }
 
@@ -150,8 +150,8 @@
     const profile = h('div.card.dock',
       h('div.side-head', '◎ Profile', h('span.dock-name', { title: 'Build đang mở' }, P.build.name || '')),
       h('div.side-actions',
-        h('button.btn.primary', { onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); saved(); } }, '💾 Lưu build'),
-        h('button.btn.sm', { onclick: myBuilds }, 'Build của tôi')),
+        h('button.btn.primary', { title: 'Lưu vào danh sách chung, ai mở trang cũng thấy', onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); saved(); } }, '💾 Lưu build'),
+        h('button.btn.sm', { onclick: myBuilds }, 'Danh sách build')),
       h('div.side-actions', { style: { paddingTop: 0 } },
         h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); saved(); } }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
@@ -179,50 +179,45 @@
     });
   }
 
+  // Danh sách build chung, chia theo class
+  let listCls = ''; // class đang lọc ('' = tất cả)
   function myBuilds() {
     const body = h('div');
-    const draw = () => {
-      const list = P.store.list();
-      body.replaceChildren(h('div.build-list',
-        list.length ? list.map((it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''),
-          h('div.grow', h('b', it.name), h('div.muted.sm', it.cls + ' · ' + new Date(it.updated).toLocaleString('vi-VN'))),
-          h('button.btn.sm', { onclick: () => { P.store.open(it.id); close(); } }, 'Mở'),
-          h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá "' + it.name + '"?' + (P.cloud.on() ? ' Các máy khác cũng xoá theo.' : ''))) { P.store.remove(it.id); draw(); } } }, 'Xoá')))
-          : h('div.muted', 'Chưa có build nào được lưu trên máy này.'),
-        cloudBox()));
+    let note = 'Đang tải danh sách…', err = false, busy = false;
+    const act = (fn) => async () => { // 1 thao tác 1 lúc
+      if (busy) return;
+      busy = true;
+      try { await fn(); } catch (e) { P.toast('Không được: ' + e.message, 'err'); } finally { busy = false; }
+      if (body.isConnected) draw();
     };
-    let live = true;
-    P.on('cloud', () => { if (live && (P.cloud.on() || !P.$('.cloud-in input:focus'))) draw(); });
-    draw();
-    const close = P.modal('Build của tôi', body, {
-      onClose: () => { live = false; },
+    const row = (it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''),
+      h('div.grow', h('b', it.name || 'Build'), h('div.muted.sm', new Date(it.updated).toLocaleString('vi-VN'),
+        it.remote && !it.dirty ? null : h('span.c-warn', it.dirty ? ' · chưa đưa lên được' : ' · chỉ có trên máy này'))),
+      it.remote && !it.dirty ? null : h('button.btn.sm', { title: 'Đưa vào danh sách chung, ai mở trang cũng thấy', onclick: act(() => P.cloud.push([it.id])) }, 'Đưa lên'),
+      h('button.btn.sm', { onclick: act(async () => { await P.store.open(it.id); close(); }) }, 'Mở'),
+      h('button.btn.ghost.sm', { onclick: act(async () => { if (confirm('Xoá "' + it.name + '"?' + (it.remote ? ' Build sẽ mất khỏi danh sách chung của mọi người.' : ''))) await P.store.remove(it.id); }) }, 'Xoá'));
+    const draw = () => {
+      const all = P.store.all(), groups = P.CLASSES.map((c) => [c, all.filter((x) => x.cls === c.id)]).filter(([, l]) => l.length);
+      if (!groups.some(([c]) => c.id === listCls)) listCls = '';
+      const chip = (id, name, n) => h('button.btn.sm' + (listCls === id ? '.primary' : ''), { onclick: () => { listCls = id; draw(); } }, name + ' (' + n + ')');
+      body.replaceChildren(
+        h('div.build-cls', chip('', 'Tất cả', all.length), groups.map(([c, l]) => chip(c.id, c.name, l.length))),
+        h('div.build-list', groups.filter(([c]) => !listCls || c.id === listCls).map(([c, l]) => [h('div.build-head', c.name), l.map(row)]),
+          all.length || !P.cloud.rows() ? null : h('div.muted', 'Chưa có build nào.')),
+        h('p.sm.' + (err ? 'c-warn' : 'muted'), { style: { marginTop: '12px' } }, note));
+    };
+    const close = P.modal('Danh sách build', body, {
       footer: (close) => [
         h('button.btn', { onclick: () => { close(); P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } }, '+ Build mới'),
         h('span.grow'),
         h('button.btn.ghost', { onclick: close }, 'Đóng'),
       ],
     });
-    P.cloud.sync();
-  }
-
-  // Đồng bộ giữa các máy (js/cloud.js)
-  function cloudBox() {
-    if (P.cloud.on()) {
-      const st = P.cloud.state();
-      return h('div.cloud-box',
-        h('div.grow', h('b', 'Đồng bộ đang bật'), h('div.sm' + (st.err ? '.c-warn' : '.muted'), st.text)),
-        h('button.btn.sm', { onclick: () => P.cloud.sync() }, 'Đồng bộ'),
-        h('button.btn.sm', { title: 'Dán mã này vào máy khác. Ai có mã đều xem và sửa được build của bạn', onclick: async () => { try { await navigator.clipboard.writeText(P.cloud.code()); P.toast('Đã copy mã kết nối'); } catch (e) { prompt('Mã kết nối', P.cloud.code()); } } }, 'Copy mã'),
-        h('button.btn.ghost.sm', { onclick: () => { if (confirm('Ngắt đồng bộ trên máy này? Build vẫn còn ở máy này và trên máy chủ.')) P.cloud.disconnect(); } }, 'Ngắt'));
-    }
-    const input = h('input.input', { type: 'password', placeholder: 'Mã kết nối', autocomplete: 'off' });
-    const go = async () => {
-      try { await P.cloud.connect(input.value); P.toast('Đã bật đồng bộ'); } catch (e) { P.toast('Chưa kết nối: ' + e.message, 'err'); }
-    };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    return h('div.cloud-box',
-      h('div.grow', h('b', 'Đồng bộ giữa các máy'), h('div.muted.sm', 'Build đang chỉ lưu trong trình duyệt này. Dán mã kết nối để lưu lên máy chủ của bạn, hoặc dùng Share / Export để chuyển máy.'),
-        h('div.cloud-in', input, h('button.btn.sm.primary', { onclick: go }, 'Kết nối'))));
+    draw();
+    P.cloud.flush().then(() => P.cloud.load()).then(
+      () => { note = 'Danh sách chung: ai mở trang cũng xem, sửa và xoá được. Build quan trọng nên Export để giữ riêng.'; },
+      (e) => { note = 'Chưa tải được danh sách chung: ' + e.message + '. Đang hiện build trên máy này.'; err = true; },
+    ).then(() => { if (body.isConnected) draw(); });
   }
 
   // ---------- render ----------
@@ -339,7 +334,7 @@
       await window.D4READY(b.cls);
       P.setBuild(b);
       restoreScroll();
-      P.cloud.sync();
+      P.cloud.flush();
     } catch (e) {
       showBootError(e);
     }
@@ -352,7 +347,7 @@
     app.replaceChildren(h('div.boot-err',
       h('h3', 'Không mở được build'),
       h('pre', String(e && e.stack || e).split('\n').slice(0, 6).join('\n')),
-      h('p', 'Thử tải lại không dùng cache (Ctrl+Shift+R / Cmd+Shift+R). Nếu vẫn lỗi, mở build mới — build đã lưu trong "Build của tôi" không bị xoá.'),
+      h('p', 'Thử tải lại không dùng cache (Ctrl+Shift+R / Cmd+Shift+R). Nếu vẫn lỗi, mở build mới — build đã lưu trong "Danh sách build" không bị xoá.'),
       h('button.btn.primary', { onclick: () => { location.hash = ''; P.store.currentId = null; try { localStorage.removeItem('d4planner.current'); } catch (x) { /* */ } location.reload(); } }, 'Mở build mới')));
   }
   window.addEventListener('error', (ev) => { if (!P.build) showBootError(ev.error || ev.message); });

@@ -12,6 +12,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
 (async () => {
   require('fs').mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true });
+  const srv = require('./cloud').fake(browser); // mọi trang trong test dùng danh sách build giả, không ghi vào server thật
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const errors = [], failed = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -1954,7 +1955,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
 
   // ---- update: cộng / trả điểm upgrade tự động, popup skill theo nhóm, tab Compare, điện thoại ----
   await require('./ui-update')({ browser, URL, OUT, check });
-  await require('./cloud')({ browser, URL, OUT, check });
+  await require('./cloud')({ browser, URL, OUT, check, srv });
 
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));

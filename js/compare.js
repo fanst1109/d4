@@ -212,6 +212,16 @@
     if (!root) return;
     load();
     P.hideTip();
+    // tải lại trang: data của class khác build đang mở còn đang nạp → chờ rồi vẽ
+    const miss = side.filter((s) => s && !(window.D4DATA || {})[s.build.cls]);
+    if (miss.length) {
+      root.replaceChildren(h('div.muted', 'Đang tải data…'));
+      Promise.all(miss.map((s) => window.D4READY(s.build.cls))).then(() => {
+        side = side.map((s) => (s && (window.D4DATA || {})[s.build.cls] ? s : null)); // data không tải được → bỏ bên đó
+        draw();
+      });
+      return;
+    }
     const body = [h('div.cp-head', head(0), head(1))];
     if (side[0] && side[1]) {
       const [a, b] = side.map((s) => s.build);

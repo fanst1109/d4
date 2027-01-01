@@ -1,16 +1,17 @@
 <?php
-/* API lưu build của D4 planner (PHP 7.4 + MySQL). 1 người dùng, 1 mã bí mật (header Authorization: Bearer <mã>).
- *   GET    /d4-api/                 → [{ id, name, cls, updated, deleted }]
- *   GET    /d4-api/?id=X            → { id, name, cls, updated, data }
- *   PUT    /d4-api/?id=X            body { name, cls, updated, data } → ghi nếu không cũ hơn bản đang có (409 nếu cũ hơn)
- *   DELETE /d4-api/?id=X&updated=T  → đánh dấu đã xoá (máy khác xoá theo khi đồng bộ)
- * Cấu hình: ../config.php (không nằm trong git, xem README.md).
+/* API danh sách build chung của D4 planner (PHP 7.4 + MySQL). Không cần đăng nhập: ai cũng xem, ghi, xoá được.
+ *   GET    /d4-api/        → [{ id, name, cls, updated }]
+ *   GET    /d4-api/?id=X   → { id, name, cls, updated, data }
+ *   PUT    /d4-api/?id=X   body { name, cls, base, data } → { id, updated }; base = updated của bản đang sửa (0 = build mới),
+ *                          409 nếu server đang có bản khác base
+ *   DELETE /d4-api/?id=X   → ẩn khỏi danh sách (dữ liệu còn trong DB, khôi phục: UPDATE builds SET deleted = 0 WHERE id = …)
+ * Cấu hình: ../config.php (không nằm trong git, xem README.md). Giới hạn số lần gọi: nginx.
  */
 declare(strict_types=1);
-const MAX_BODY = 1048576, MAX_ROWS = 2000;
+const MAX_BODY = 524288, MAX_ROWS = 2000;
 
-header('Access-Control-Allow-Origin: *'); // không dùng cookie, chỉ nhận mã trong header
-header('Access-Control-Allow-Headers: Authorization, Content-Type');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Headers: Content-Type');
 header('Access-Control-Allow-Methods: GET, PUT, DELETE, OPTIONS');
 header('Access-Control-Max-Age: 86400');
 header('Cache-Control: no-store');
@@ -33,11 +34,6 @@ if ($method === 'OPTIONS') {
 
 try {
     $cfg = require __DIR__ . '/../config.php';
-    $given = preg_match('/^Bearer\s+(\S+)$/', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m) ? $m[1] : '';
-    if ($given === '' || !hash_equals($cfg['key_sha256'], hash('sha256', $given))) {
-        out(401, ['error' => 'Sai mã bí mật']);
-    }
-
     $id = $_GET['id'] ?? null;
     if ($id !== null && (!is_string($id) || !preg_match('/^[\w-]{1,64}$/', $id))) {
         out(400, ['error' => 'id không hợp lệ']);
@@ -50,9 +46,9 @@ try {
     ]);
 
     if ($method === 'GET' && $id === null) {
-        $rows = $db->query('SELECT id, name, cls, updated, deleted FROM builds ORDER BY updated DESC')->fetchAll();
+        $rows = $db->query('SELECT id, name, cls, updated FROM builds WHERE deleted = 0 ORDER BY updated DESC')->fetchAll();
         out(200, array_map(function ($r) {
-            return ['updated' => (int) $r['updated'], 'deleted' => (bool) $r['deleted']] + $r;
+            return ['updated' => (int) $r['updated']] + $r;
         }, $rows));
     }
     if ($id === null) {
@@ -75,35 +71,37 @@ try {
         }
         $b = json_decode($raw);
         if (!is_object($b) || !is_object($b->data ?? null) || !is_string($b->name ?? null) || !is_string($b->cls ?? null)
-            || !preg_match('/^\w{1,32}$/', $b->cls) || !is_int($b->updated ?? null) || $b->updated <= 0) {
+            || !preg_match('/^\w{1,32}$/', $b->cls) || !is_int($b->base ?? null)) {
             out(400, ['error' => 'dữ liệu không hợp lệ']);
         }
-        $row = [$id, mb_substr($b->name, 0, 200), $b->cls, $b->updated, json_encode($b->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), 0];
-    } elseif ($method === 'DELETE') {
-        $t = $_GET['updated'] ?? '';
-        if (!is_string($t) || !preg_match('/^\d{1,15}$/', $t)) {
-            out(400, ['error' => 'thiếu updated']);
-        }
-        $row = [$id, '', '', (int) $t, '', 1];
-    } else {
+        $data = json_encode($b->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    } elseif ($method !== 'DELETE') {
         out(405, ['error' => 'method không hỗ trợ']);
     }
 
     $db->beginTransaction();
-    $q = $db->prepare('SELECT updated FROM builds WHERE id = ? FOR UPDATE');
+    $q = $db->prepare('SELECT updated, deleted FROM builds WHERE id = ? FOR UPDATE');
     $q->execute([$id]);
-    $cur = $q->fetchColumn();
-    if ($cur !== false && (int) $cur > $row[3]) {
-        $db->rollBack();
-        out(409, ['error' => 'server có bản mới hơn', 'updated' => (int) $cur]);
+    $cur = $q->fetch();
+    $now = max((int) round(microtime(true) * 1000), $cur ? (int) $cur['updated'] + 1 : 0);
+    if ($method === 'DELETE') {
+        $db->prepare('UPDATE builds SET deleted = 1, updated = ? WHERE id = ? AND deleted = 0')->execute([$now, $id]);
+        $db->commit();
+        out(200, ['id' => $id]);
     }
-    if ($cur === false && (int) $db->query('SELECT COUNT(*) FROM builds')->fetchColumn() >= MAX_ROWS) {
+    if ($cur && !$cur['deleted'] && (int) $cur['updated'] !== $b->base) {
         $db->rollBack();
-        out(507, ['error' => 'đã đầy']);
+        out(409, ['error' => 'server có bản khác', 'updated' => (int) $cur['updated']]);
     }
-    $db->prepare('REPLACE INTO builds (id, name, cls, updated, data, deleted) VALUES (?, ?, ?, ?, ?, ?)')->execute($row);
+    if (!$cur && (int) $db->query('SELECT COUNT(*) FROM builds')->fetchColumn() >= MAX_ROWS
+        && !$db->exec('DELETE FROM builds WHERE deleted = 1 ORDER BY updated LIMIT 50')) { // đầy: bỏ bớt build đã xoá lâu nhất
+        $db->rollBack();
+        out(507, ['error' => 'danh sách đã đầy']);
+    }
+    $db->prepare('REPLACE INTO builds (id, name, cls, updated, data, deleted) VALUES (?, ?, ?, ?, ?, 0)')
+        ->execute([$id, mb_substr($b->name, 0, 200), $b->cls, $now, $data]);
     $db->commit();
-    out(200, ['id' => $id, 'updated' => $row[3]]);
+    out(200, ['id' => $id, 'updated' => $now]);
 } catch (Throwable $e) {
     error_log('d4-api: ' . $e->getMessage());
     out(500, ['error' => 'lỗi server']);

@@ -88,7 +88,12 @@
   };
 
   // Chuẩn hoá build đọc từ link / storage (thiếu field thì bổ sung)
+  // Build đến từ người khác (danh sách chung, link share, file): bỏ ký tự có thể thành thẻ HTML, bỏ key __proto__ (id, tag trong data không có các ký tự này)
+  const clean = (v) => (typeof v === 'string' ? v.replace(/[<>"]/g, '') : Array.isArray(v) ? v.map(clean)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== '__proto__').map(([k, x]) => [clean(k), clean(x)])) : v);
+
   P.normalizeBuild = function normalizeBuild(b) {
+    if (b && typeof b === 'object') b = { ...clean(b), ...(b.name == null ? null : { name: String(b.name) }) }; // tên luôn hiện dạng chữ thuần
     if (!b || typeof b !== 'object') return P.newBuild();
     const out = Object.assign(P.newBuild(b.cls), b);
     if (!Array.isArray(out.variants) || !out.variants.length) out.variants = [P.newVariant()];

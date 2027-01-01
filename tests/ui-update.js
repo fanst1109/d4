@@ -148,7 +148,11 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     check('Compare Build: tab cạnh Mercenary, tải 2 file JSON, sát thương khớp khi mở từng build', /merc,compare$/.test(order) && JSON.stringify(cp.want) === JSON.stringify(cp.got) && cp.name === 'Build B <b>', JSON.stringify([order, cp]));
     check('Compare Build: chỉ hiện món khác nhau, không đụng build đang mở', cp.gear === 1 && cp.hidden === 'none' && before === await g.evaluate(() => JSON.stringify(P.build)), String(cp.gear));
     await g.screenshot({ path: OUT + '/12-compare.png', fullPage: true });
-    await g.reload({ waitUntil: 'load' });
+    // tải lại khi data của class 2 build so sánh về chậm (build đang mở là class khác): phải chờ, không báo lỗi
+    await g.route('**/rogue.js*', async (r) => { await new Promise((k) => setTimeout(k, 1200)); await r.continue(); });
+    await g.reload({ waitUntil: 'commit' });
+    await g.waitForSelector('.cp-sum .cp-bar, .boot-err');
+    await g.unroute('**/rogue.js*');
     const kept = await g.locator('.cp-sum .cp-bar').count();
     await g.locator('.cp-A .btn', { hasText: 'Dùng build đang mở' }).click();
     await g.waitForFunction(() => /build đang mở/.test(document.querySelector('.cp-A .cp-sub').textContent));
