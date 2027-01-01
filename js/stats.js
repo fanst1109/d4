@@ -249,14 +249,24 @@
       utility.push(statRow('Maximum ' + rs.name, num(maxR), () => heroTip('Maximum ' + rs.name, num(maxR), null, [
         { title: 'Sum', total: num(sumV(flat)), unit: 'flat', items: flat },
         { title: 'Increased', total: '+' + pct(sumV(resInc)), unit: '%', items: resInc }])));
-      const regFlat = [' Regeneration', ' Regeneration per Second', ' per Second'].flatMap((x) => take(rs.name + x).flat); // dòng "4 Energy Regeneration" (Helm / Chest / Pants / Boots)
-      if (rs.regen || regFlat.length) {
-        const gen = S['Resource Generation'] || EMPTY();
-        const genInc = [...gen.inc, ...(S['Resource generation'] || EMPTY()).inc];
-        const reg = (rs.regen + sumV(regFlat)) * (1 + sumV(genInc)); // maxroll Resource_Regen_Total
-        utility.push(statRow(rs.name + ' Regeneration', num(reg, 1) + '/s', () => heroTip(rs.name + ' Regeneration', num(reg, 1) + '/s',
-          [`(Gốc ${rs.regen}/giây + Σ ${rs.name} Regeneration) × (1 + Resource Generation)`], [{ title: rs.name + ' Regeneration', total: '+' + num(sumV(regFlat), 1), unit: 'flat', items: regFlat }, { title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
-      }
+      // maxroll Resource_Regen_Total = (gốc + Σ N mỗi giây) × (1 + Σ % Regeneration) × (1 + Σ % Resource Generation)
+      const ent = (b) => calcEntries(res, b);
+      const regFlat = [...[' Regeneration', ' Regeneration per Second', ' per Second'].flatMap((x) => take(rs.name + x).flat), ...ent('res_regen')], regInc = ent('res_regen_pct');
+      const gen = [...['Resource Generation', 'Resource generation'].flatMap((x) => take(x).inc), ...ent('res_gen')], gain = ent('res_gain');
+      const reg = (rs.regen + sumV(regFlat)) * (1 + sumV(regInc)) * (1 + sumV(gen));
+      utility.push(statRow(rs.name + ' Regeneration', num(reg, 1) + '/s', () => heroTip(rs.name + ' Regeneration', num(reg, 1) + '/s',
+        [`(Gốc ${rs.regen}/giây + Σ mỗi giây) × (1 + % Regeneration) × (1 + Resource Generation)`], [
+          { title: 'Mỗi giây', total: '+' + num(sumV(regFlat), 1), unit: 'flat', items: regFlat },
+          { title: '% Regeneration', total: '+' + pct(sumV(regInc)), unit: '%', items: regInc },
+          { title: 'Resource Generation', total: '+' + pct(sumV(gen)), unit: '%', items: gen }]), !reg));
+      const genAll = [...gen, ...gain];
+      utility.push(statRow('Resource Generation', pct(sumV(genAll)), () => heroTip('Resource Generation', pct(sumV(genAll)), gain.length ? ['Nguồn trong nhóm 2 chỉ tăng resource sinh ra, không tăng Regeneration'] : null, [
+        { title: 'Sum', total: '+' + pct(sumV(gen)), unit: '%', items: gen }, { title: 'Chỉ Generation', total: '+' + pct(sumV(gain)), unit: '%', items: gain }]), !sumV(genAll)));
+      // cùng số với dòng Cost của skill đang tính ở Calculations (gồm aspect, unique, bộ charm…)
+      ['Resource', rs.name].forEach((x) => take(x + ' Cost Reduction'));
+      const cost = ent('resource_cost_red'), red = Math.min(1, sumV(cost));
+      utility.push(statRow('Resource Cost Reduction', pct(red), () => heroTip('Resource Cost Reduction', pct(red), res.sk ? [`Cho skill đang tính: ${esc(res.sk.s.name)} (có nguồn chỉ giảm cho một nhóm skill)`] : null,
+        [{ title: 'Sum', total: pct(sumV(cost)), unit: '%', items: cost }]), !red));
     }
     rest(() => true).forEach((n) => utility.push(genericRow(n, take(n))));
 

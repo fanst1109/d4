@@ -2208,7 +2208,56 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     ['Pants', 'Boots'].forEach((s) => { v.gear[s] = Object.assign(P.newGear('legendary'), { base: Object.values(D.bases).find((b) => b.itemType === s).id, affixes: [{ id }], quality: 25 }); });
     o.after = row(); P.setBuild(JSON.parse(keep)); return { bad, ...o };
   });
-  check('Energy / Fury / Mana… Regeneration, On Kill, Maximum đúng tên ở mọi class, có trên Pants / Boots; Stats cộng vào Regeneration (8 + 2 × 5 = 18/s)', !reso.bad.length && /8(\.0)?\/s/.test(reso.before) && /18(\.0)?\/s/.test(reso.after) && !/;/.test(reso.after), JSON.stringify(reso));
+  check('Energy / Fury / Mana… Regeneration, On Kill, Maximum đúng tên ở mọi class, có trên Pants / Boots; Stats cộng vào Regeneration ((8 + 2 × 5) × (1 + Core stat) = 18.1/s)', !reso.bad.length && /8(\.0)?\/s/.test(reso.before) && /18\.1\/s/.test(reso.after) && !/;/.test(reso.after), JSON.stringify(reso));
+  // ---- Masterwork upgrade cho dòng Transfiguration (như maxroll): +50%, mỗi món 1 dòng, không có Greater ----
+  await page.evaluate(async () => {
+    await D4READY('rogue'); window.__keepT = JSON.stringify(P.build); P.setBuild(P.newBuild('rogue')); const D = P.data(), base = Object.values(D.bases).find((b) => b.itemType === 'Ring').id;
+    const dex = Object.values(D.affixes).find((a) => a.kind === 'affix' && /^\+?121 Dexterity$/.test(P.plain(a.text))).id;
+    P.variant().gear.Ring1 = Object.assign(P.newGear('legendary'), { base, affixes: [{ id: dex, upgrade: true }], tempers: [], transfig: [{ id: 'X2_Transfiguration_CoreStat_Dexterity' }, { id: 'X2_Transfiguration_AddQuality' }], quality: 25 });
+    P.changed('all'); P.itemDialog('Ring1');
+  });
+  await wait(300);
+  const tfRow = page.locator('.ed-sec[data-sec=transfig] .ed-line');
+  const tfUp = { n: [await tfRow.nth(0).locator('.buff.upgrade').count(), await tfRow.nth(1).locator('.buff.upgrade').count(), await tfRow.locator('.buff.greater').count()], before: (await tfRow.nth(0).locator('.txt').innerText()).trim() };
+  await tfRow.nth(0).locator('.buff.upgrade').click(); await wait(200);
+  tfUp.after = (await tfRow.nth(0).locator('.txt').innerText()).trim();
+  tfUp.up = await page.evaluate(() => { const g = P.variant().gear.Ring1; return [!!g.affixes[0].upgrade, !!g.transfig[0].upgrade]; });
+  await page.screenshot({ path: OUT + '/transfig-masterwork.png' });
+  await page.keyboard.press('Escape'); await wait(200);
+  await page.evaluate(() => P.setBuild(JSON.parse(window.__keepT))); await wait(200);
+  // Quality 25 + 15 = 40: 180 × 1.4 = 252 → 180 × 1.9 = 342
+  check('Dòng Transfiguration nâng Masterwork được: 252 → 342 Dexterity (Quality 40), chuyển từ Modifier sang; Item Quality không nâng; không có nút Greater',
+    String(tfUp.n) === '1,0,0' && /^\+?252\s+Dex/.test(tfUp.before) && /^\+?342\s+Dex/.test(tfUp.after) && String(tfUp.up) === 'false,true', JSON.stringify(tfUp));
+
+  // ---- Utility: hồi / giảm cost từ unique, aspect, Core stat; không đụng damage ----
+  const util = await page.evaluate(async () => {
+    const keep = JSON.stringify(P.build), miss = [], R = P.rules.RESOURCE_FX;
+    for (const cls of Object.keys(P.CLASS)) {
+      await D4READY(cls); P.setBuild(P.newBuild(cls)); const D = P.data(), names = { ...P.CLASS[cls].resourceFx }, txt = {};
+      const put = (k, h) => { if (h) txt[k] = h; };
+      [...Object.values(D.aspects), ...Object.values(D.uniques)].forEach((x) => put(x.name, x.desc));
+      Object.values(D.paragon.nodes).forEach((x) => put('node:' + x.name, x.desc)); Object.values(D.paragon.glyphs).forEach((x) => put('glyph:' + x.name + '+', x.bonus));
+      Object.values(D.charmSets).forEach((s) => s.bonuses.forEach((b) => put(`set:${s.name}:${b.n}`, b.text)));
+      Object.values(D.skills).forEach((s) => (s.mods || []).forEach((m) => put(s.id + ':' + m.key, P.calc.rankText(m.desc, m.rk, 1))));
+      if (D.mechanic) D.mechanic.groups.forEach((g) => [g, ...(g.items || []), ...(g.types || []).flatMap((x) => [x, ...(x.items || [])])].forEach((x) => put('mech:' + x.id, x.desc)));
+      [...Object.keys(names), ...Object.keys(R).filter((k) => txt[k])].forEach((k) => {
+        const r = txt[k] ? P.calc.classifyPower(txt[k], 'unique_mult_list', 1, k).filter((x) => /^res/.test(x.bucket)) : [];
+        if (!r.length || r.some((x) => !x.dyn && !x.value)) miss.push(cls + ': ' + k);
+      });
+    }
+    await D4READY('rogue'); P.setBuild(P.newBuild('rogue')); const D = P.data(), v = P.variant(), o = {};
+    const row = (n) => { P.changed('all'); return [...document.querySelectorAll('.stats-card li')].map((x) => x.textContent).filter((x) => x.includes(n)).join(' ; '); };
+    const wear = (slot, name) => { const u = Object.entries(D.uniques).find(([, x]) => x.name === name); v.gear[slot] = Object.assign(P.newGear('unique'), { unique: u[0], base: u[1].base, quality: 25 }); };
+    o.cost0 = row('Resource Cost Reduction');
+    wear('Pants', "Tibault's Will"); wear('Ring1', 'Ring of Starless Skies');
+    const r = P.calc.run(v), sum = (b) => r.src.filter((x) => x.on && x.bucket === b).reduce((a, x) => a + x.value, 0);
+    o.regen = row('Energy Regeneration'); o.cost = row('Resource Cost Reduction'); o.src = [sum('res_regen'), sum('resource_cost_red'), sum('res_gen')];
+    P.setBuild(JSON.parse(keep)); return { miss, ...o };
+  });
+  const utilReg = (8 + util.src[0]) * (1 + util.src[2]);
+  check("Utility: Regeneration cộng Tibault's Will (+25) và Core stat (+0.005% mỗi điểm), Cost Reduction cộng Starless Skies (65%); mọi dòng resourceFx đọc được số",
+    !util.miss.length && util.src[0] === 25 && util.src[2] > 0 && util.src[1] >= 0.65 && util.regen.includes((+utilReg.toFixed(1)) + '') && /0%/.test(util.cost0) && util.cost.includes(Math.round(util.src[1] * 100) + ''), JSON.stringify(util));
+
   // ---- Nhập số cho dòng của đồ Legendary (Modifier / Transfiguration); Greater, Tempering, Mythic luôn MAX ----
   await page.evaluate(async () => {
     await D4READY('rogue'); window.__keep = JSON.stringify(P.build); P.setBuild(P.newBuild('rogue')); const D = P.data(), v = P.variant(), id = (re, k) => Object.values(D.affixes).find((x) => x.kind === k && re.test(P.plain(x.text)) && (!x.slots.length || x.slots.includes('Ring1'))).id;

@@ -281,6 +281,15 @@
     mainStatRate: 0.0011, // FORMULA §3
     baseStats: { str: 110, dex: 90, int: 80, wil: 80 },
     resource: { name: 'Fury', base: 100, regen: 0 },
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      'Aspect of Berserk Fury': (x, B) => [[x(/gain ([\d.]+) Fury per second/), 'berserk', B.RG]],
+      'Tuskhelm of Joritz the Mighty': (x, B) => [[x(/([\d.]+) Fury per second/), 'berserk', B.RG]],
+      "set:Berserker's Crucible:5": (x, B) => [[x(/([\d.]+) Fury Per Second/), 'berserk', B.RG]],
+      'Barbarian_HammeroftheAncients:Upgrade3': (x, B) => [[x(/up to \+?([\d.]+)%/) / 100, 'onbar:Hammer of the Ancients', B.GEN]],
+      'Barbarian_RallyingCry:UpgradeA': (x, B) => [[x(/Resource Generation by ([\d.]+)%/) / 100, 'onbar:Rallying Cry', B.GAIN]],
+      'Barbarian_WrathoftheBerserker:Upgrade1': (x, B) => [[x(/Fury Generation by ([\d.]+)%/) / 100, 'onbar:Wrath of the Berserker', B.GAIN]],
+    },
     tags: ['Defensive', 'Brawling', 'Weapon Mastery', 'Bludgeoning', 'Slashing', 'Dual Wield', 'Shout', 'Mobility', 'Ancient', 'Channeled', 'Martial', 'Combat'],
     // paperdoll như maxroll: Bludgeoning + Mainhand bên trái, Slicing + Offhand bên phải
     slots: {

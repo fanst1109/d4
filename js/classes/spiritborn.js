@@ -335,6 +335,12 @@
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 110, int: 80, wil: 90 },
     resource: { name: 'Vigor', base: 100, regen: 0 }, resourceExtra,
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      'Spiritborn_Centipede_Focus:Side1': (x, B) => [[x(/generates ([\d.]+) Vigor/), 'onbar:Toxic Skin', B.RG]],
+      'Spiritborn_Centipede_Basic:Side1': (x, B) => [[x(/up to ([\d.]+)/), 'onbar:Withering Fist', B.RG]],
+      'Spiritborn_Jaguar_Focus:Side2': (x, B) => [[x(/gain ([\d.]+)% increased Vigor/) / 100, 'onbar:Ravager', B.GEN]],
+    },
     tags: ['Defensive', 'Focus', 'Potency', ...SPIRITS, 'Incarnate', 'Mobility', 'Summon'],
     // 1 vũ khí 2 tay (Quarterstaff / Glaive / Polearm), không có Offhand
     slots: { left: ['Helm', 'Chest', 'Gloves', 'Pants', 'Boots', 'Weapon1'], right: ['Amulet', 'Ring1', 'Ring2'] },

@@ -451,6 +451,11 @@
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 90, wil: 110 },
     resource: { name: 'Wrath', base: 100, regen: 10 }, resourceExtra,
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      'glyph:Unbound+': (x, B) => [[x(/gain ([\d.]+)% increased Wrath/) / 100, null, B.RI]],
+      'Warlock_TailWhip:Upgrade2': (x, B) => [[x(/up to ([\d.]+)%/) / 100, 'onbar:Hellion Sting', B.RI]],
+    },
     tags: ['Defensive', 'Archfiend', 'Sigil', 'Soul Shard', 'Occult', 'Abyss', 'Hellfire', 'Demonology', 'Lesser Demon', 'Greater Demon', 'Summon', 'Recast', 'Mobility', 'Channeled'],
     FX, PARTS, TYPES, FREE, COND, COND_LABEL, LINES, GLYPH,
 

@@ -75,6 +75,11 @@
     imbue_potency_list: { label: 'Imbuement Potency [x]', unit: '%' },
     imbue_potency_add: { label: 'Imbuement Potency [+]', unit: '%' },
     resource_cost_red: { label: 'Resource Cost Reduction', unit: '%' },
+    // card Stats, không vào damage (FORMULA §6.4d)
+    res_regen: { label: 'Resource Regeneration mỗi giây', unit: 'flat' },
+    res_regen_pct: { label: 'Resource Regeneration %', unit: '%' },
+    res_gen: { label: 'Resource Generation', unit: '%' },
+    res_gain: { label: 'Resource Generation (không gồm Regeneration)', unit: '%' },
   };
   const DAMAGE_TYPES = ['Physical', 'Poison', 'Cold', 'Shadow', 'Fire', 'Lightning', 'Holy'];
 
@@ -322,11 +327,14 @@
   const pctsOf = (html) => [...P.plain(rawVals(String(html || ''))).matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
   // name: tên hiệu ứng, để class khai báo riêng (fx trong js/classes/<class>.js); không có thì đọc mô tả
   // Thứ tự: ghi đè theo version (rules CLASS_FX) → bảng của class → đồ dùng chung (rules COMMON_FX) → đọc mô tả
+  const RES_B = { RG: 'res_regen', RI: 'res_regen_pct', GEN: 'res_gen', GAIN: 'res_gain', COST: 'resource_cost_red' };
   const classifyPower = (html, multBucket, k, name) => memoText('P|' + multBucket + '|' + (k || 1) + '|' + (name || '') + '|' + html, () => {
     const own = name && ((R.CLASS_FX || {})[P.build.cls] || {})[name];
     const r = (own && P.kit.rows(own, html, multBucket)) || (name && clsDef().fx && clsDef().fx(name, html, multBucket))
       || (COMMON_FX[name] && COMMON_FX[name](multBucket, pctsOf(html))) || readPower(html, multBucket, k);
     const note = NOTES[name]; // có %[x] damage nhưng không nhân vào skill: 1 dòng mờ ghi lý do
+    const rf = (clsDef().resourceFx || {})[name] || R.RESOURCE_FX[name];
+    if (rf) { const t = plainBr(rawVals(html)).replace(/,(?=\d)/g, ''); r.push(...P.kit.rows(() => rf((re) => parseFloat((t.match(re) || [])[1]) || 0, RES_B), '', multBucket)); }
     return !r.length && note ? [{ bucket: multBucket, value: pctsOf(html)[note[0]] || 0, cond: null, unmet: note[1] }] : r;
   });
   // Nhớ kết quả tính theo NỘI DUNG build: 1 lần đổi build, các bảng hỏi cùng 1 phép tính nhiều lần. Giữ vài build gần nhất.
@@ -785,6 +793,9 @@
   // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
   const CORE_MINOR = R.coreMinor;
   // Chỉ số cho Critical Strike Chance của từng class (datamine critAttribute): +0.0025% mỗi điểm (FORMULA §3)
+  // Chỉ số cho Resource Generation của từng class (datamine resourceAttribute): +0.005% mỗi điểm
+  const RES_STAT = { rogue: 'Strength', druid: 'Intelligence', spiritborn: 'Intelligence', warlock: 'Intelligence',
+    sorcerer: 'Willpower', barbarian: 'Willpower', necromancer: 'Willpower', paladin: 'Willpower' };
   const CRIT_STAT = { rogue: 'Intelligence', paladin: 'Intelligence', spiritborn: 'Strength', warlock: 'Strength',
     sorcerer: 'Dexterity', druid: 'Dexterity', barbarian: 'Dexterity', necromancer: 'Dexterity' };
   function coreTotals(raw, cls) {
@@ -1706,6 +1717,8 @@
     st.src.forEach((x) => src.push({ ...x }));
     raw.push(...st.raw);
     rankBonus.push(...st.rankBonus);
+    const gs = RES_STAT[cls], gp = gs ? coreTotals(raw, cls)[gs] : 0;
+    if (gp) add({ key: 'base:resStat', src: 'Core', label: `${gs} ${Math.round(gp).toLocaleString('en-US')} × 0.005%`, bucket: 'res_gen', value: gp * CORE_MINOR.resGenPerPoint });
     const cs = CRIT_STAT[cls];
     if (cs) {
       const pts = coreTotals(raw, cls)[cs];

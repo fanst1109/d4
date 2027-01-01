@@ -280,7 +280,7 @@ effective_hp = max_life / (1 - total_dr)
 ```text
 - Greater Affix (GA): +25% giá trị gốc của dòng affix đó.
 - Masterwork (Quality 0–25): +1% giá trị gốc mỗi điểm, Quality 25 = +25%.
-- Masterwork upgrade (nút ◆): +50% giá trị gốc, cần Quality 25, mỗi món chỉ 1 dòng.
+- Masterwork upgrade (nút ◆): +50% giá trị gốc, cần Quality 25, mỗi món chỉ 1 dòng (Modifier, Tempering hoặc Transfiguration). Dòng Transfiguration không có Greater; "+15 Item Quality" không nâng được (như maxroll).
 - Ba phần trên cộng với nhau, không nhân: giá trị = gốc × (1 + 0.25 nếu GA + quality / 100 + 0.50 nếu upgrade).
   Vd Dex gốc 121: Quality 25 → 151 · thêm GA → ×1.50 = 182 (làm tròn) · thêm upgrade → ×2.00 = 242.
 - Aspect trên vũ khí 2-Hand +100%, trên Amulet +50%: xem §6.2a.
@@ -381,7 +381,11 @@ Chung cho MỌI aspect, MỌI class:
   Vd gốc 100, +30, +11% và Selig: 130 × (1 + 0.11 + 1.00) = 274.3.
 - Hiệu ứng "per <resource> consumed / you have": tính lúc đầy (Maximum <resource>).
   Vd Beastfall Boots 0.98%[x] × 306 Energy = 299.8%[x].
-- Hồi <resource> mỗi giây = (gốc + Σ "N <resource> Regeneration") × (1 + Σ Resource Generation) (như maxroll Resource_Regen_Total).
+- Hồi <resource> mỗi giây = (gốc + Σ N mỗi giây) × (1 + Σ % Regeneration) × (1 + Σ Resource Generation) (như maxroll Resource_Regen_Total).
+  - Nguồn: dòng trên đồ / paragon + aspect, unique, glyph, bộ charm, nhánh skill (bảng `RESOURCE_FX` trong `js/rules`, `resourceFx` trong `js/classes`), lấy MAX khi build đủ điều kiện.
+  - Core stat: +0.005% Resource Generation mỗi điểm. Strength: Rogue · Intelligence: Druid, Spiritborn, Warlock · Willpower: Sorcerer, Barbarian, Necromancer, Paladin.
+  - "N% … Generation" của Rallying Cry, Wrath of the Berserker, Mangled Aspect, Bone Prison chỉ tăng resource sinh ra, không tăng Regeneration (theo maxroll).
+- Resource Cost Reduction ở Stats = Σ nguồn đang bật cho skill đang tính (cùng số với dòng Cost ở Calculations), tối đa 100%.
 ```
 
 ### 6.5 Skill tree (passive)

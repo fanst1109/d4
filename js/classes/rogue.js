@@ -57,6 +57,14 @@
     mainStatRate: 0.0011, // FORMULA §3
     baseStats: { str: 80, dex: 110, int: 90, wil: 80 },
     resource: { name: 'Energy', base: 100, regen: 8 },
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      "Sea Lord's Fine Gloves": (x, B) => [[x(/([\d.]+)%\[x\] Energy Regeneration/) / 100 * 10, null, B.RI]], // 10 stack Momentum
+      'glyph:Fluidity+': (x, B) => [[x(/gain ([\d.]+)%\[x\] increased Energy/) / 100, 'bar:Agility', B.RI]],
+      'Rogue_DarkShroud:UpgradeB': (x, B) => [[x(/grants you ([\d.]+)%/) / 100 * 5, 'onbar:Dark Shroud', B.RI]], // 5 shadow
+      'Rogue_PoisonImbue:UpgradeC': (x, B) => [[x(/up to ([\d.]+)%/) / 100, 'onbar:Poison Imbuement', B.RI]],
+      'Rogue_ColdImbue:UpgradeB': (x, B) => [[x(/Energy costs by ([\d.]+)%/) / 100, 'onbar:Cold Imbuement', B.COST]],
+    },
     baseCooldown: { Rogue_ShadowStep: 9 }, // mô tả trong data không ghi Cooldown (giá trị: maxroll)
     // tag skill riêng của class (tag chung: xem TAGS trong calc.js)
     tags: ['Agility', 'Subterfuge', 'Imbuement', 'Imbued', 'Cutthroat', 'Marksman', 'Trap', 'Grenade', 'Shade', 'Arrow Storm', 'Shadow Clone'],

@@ -27,7 +27,7 @@ window.P.defineRules('3.3', (P) => {
     vulnFactor: 1.20, // §4.2
     tormentLevel: 12,
     // chỉ số phụ mỗi điểm (maxroll Core_Stat_Minor_Benefit_Scalar_*)
-    coreMinor: { armorPerStr: 2, resPerInt: 0.3999023, critPerPoint: 0.000025 },
+    coreMinor: { armorPerStr: 2, resPerInt: 0.3999023, critPerPoint: 0.000025, resGenPerPoint: 0.00005 },
     ferocityAs: 0.05, // mỗi stack +5% Attack Speed (datamine Spiritborn_Plains_Passive SF_4)
     resolveArmor: 0.25, // có Resolve: +25% Armor, không nhân theo stack (§6.5c)
     // stack tối đa của cơ chế mà mô tả không ghi số
@@ -78,6 +78,17 @@ window.P.defineRules('3.3', (P) => {
 
     // Ghi đè / thêm hiệu ứng của 1 class cho riêng version này (cùng cú pháp bảng FX trong js/classes): { rogue: { 'Tên aspect': (n) => [[…]] } }
     CLASS_FX: {},
+
+    // Hồi / giảm cost resource từ món dùng chung mọi class (riêng từng class: resourceFx trong js/classes), theo maxroll, lấy MAX.
+    // (x = (mẫu) => số đầu tiên khớp) => [[giá trị, điều kiện, rổ]]; rổ: RG = +N mỗi giây · RI = +% Regeneration · GEN = +% Generation (nhân cả Regeneration) · GAIN = chỉ Generation · COST
+    RESOURCE_FX: {
+      "Tibault's Will": (x, B) => [[x(/gain ([\d.]+) Primary Resource Regeneration/), null, B.RG]],
+      "Vulpine's Aspect": (x, B) => [[x(/Gain ([\d.]+) Primary Resource per second/), 'st:Barrier', B.RG]],
+      'Aspect of Anger Management': (x, B) => [[-x(/lose ([\d.]+) Primary Resource Regeneration/), null, B.RG]],
+      'Aspect of Vocalized Empowerment': (x, B) => [[(e) => x(/grant you ([\d.]+) Primary/) * e.bar.filter((id) => (e.data.skills[id].tags || []).includes('Shout')).length, 'bar:Shout', B.RG]],
+      'Starlight Aspect': (x, B) => [[x(/grants you ([\d.]+)% Primary Resource Cost/) / 100, null, B.COST]],
+      'Ring of Starless Skies': (x, B) => [[x(/up to ([\d.]+)%/) / 100, null, B.COST]],
+    },
 
     // Có ghi %[x] damage nhưng KHÔNG nhân vào skill đang tính → hiện dòng mờ kèm lý do ở Damage Modifiers: [số thứ mấy trong mô tả, lý do]
     NOTES: {

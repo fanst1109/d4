@@ -320,6 +320,11 @@
     mainStatRate: 0.00125,
     baseStats: { str: 110, dex: 80, int: 80, wil: 90 },
     resource: { name: 'Faith', base: 100, regen: 1.5 },
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      'Paladin_Consecration:Upgrade4': (x, B) => [[x(/by \+?([\d.]+)%/) / 100, 'onbar:Consecration', B.GEN]],
+      'Paladin_Offensive_Aura:Upgrade3': (x, B) => [[x(/by \+?([\d.]+)%/) / 100, 'onbar:Fanaticism Aura', B.GEN]],
+    },
     tags: ['Zealot', 'Juggernaut', 'Judicator', 'Disciple', 'Justice', 'Valor', 'Aura', 'Mobility', 'Channeled'],
     COSTS: { [SPEAR]: { UpgradeC: 35 } },
     FX, PARTS, TYPES, LINES, GLYPH, FREE, COND, COND_LABEL, ownResolve: true,

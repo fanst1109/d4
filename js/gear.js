@@ -408,8 +408,8 @@
     function lineRow(key, arr, i, kind, line) {
       const l = arr[i];
       const q = P.calc.itemQuality(g, D());
-      const canUp = kind !== 'transfig' && (!line.def.nomod || line.def.gscale) && q >= P.calc.MAX_QUALITY; // dòng skill (gscale): Round(gốc × (1 + Greater + Quality + Masterwork)) như maxroll
-      const upOther = [...(g.affixes || []), ...(g.tempers || [])].some((x) => x !== l && x.upgrade);
+      const canUp = (!line.def.nomod || line.def.gscale) && q >= P.calc.MAX_QUALITY; // dòng skill (gscale): Round(gốc × (1 + Greater + Quality + Masterwork)) như maxroll
+      const upOther = [...(g.affixes || []), ...(g.tempers || []), ...(g.transfig || [])].some((x) => x !== l && x.upgrade);
       const repl = openSec === key + '#' + i;
       const txt = h('div.txt.' + (line.ucls || 'u0'), { html: line.text, title: 'Bấm để đổi affix', onclick: () => { openSec = repl ? null : key + '#' + i; draw(); } });
       if (line.range) numberEdit(txt, line, l);
@@ -425,14 +425,14 @@
             onclick: () => {
               if (kind === 'affix') ensureCustom();
               const on = !l.upgrade;
-              [...(g.affixes || []), ...(g.tempers || [])].forEach((x) => { delete x.upgrade; });
+              [...(g.affixes || []), ...(g.tempers || []), ...(g.transfig || [])].forEach((x) => { delete x.upgrade; });
               if (on) (kind === 'affix' ? g.affixes[i] : arr[i]).upgrade = true;
               commit(); draw();
             },
           }), l.upgrade ? 'Masterwork upgrade (+50%) — bấm để bỏ' : upOther ? 'Mỗi món chỉ nâng cấp Masterwork 1 dòng — bấm để chuyển sang dòng này' : 'Masterwork upgrade (+50%) — cần Quality 25', (g2) => {
             if (kind === 'affix') unCustom(g2);
             const on = !l.upgrade;
-            [...(g2.affixes || []), ...(g2.tempers || [])].forEach((x) => { delete x.upgrade; });
+            [...(g2.affixes || []), ...(g2.tempers || []), ...(g2.transfig || [])].forEach((x) => { delete x.upgrade; });
             if (on) g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key][i].upgrade = true;
           }) : null,
           tipBtn(h('button.x', { onclick: () => { if (kind === 'affix') ensureCustom(); (kind === 'affix' ? g.affixes : arr).splice(i, 1); openSec = null; commit(); draw(); } }, '✕'),
@@ -601,7 +601,7 @@
                 type: 'number', min: 0, max: P.calc.MAX_QUALITY, value: g.quality ?? P.calc.MAX_QUALITY, title: 'Masterwork / Quality (0–25). Quality 25 mở nâng cấp Masterwork cho 1 dòng (+50%).',
                 onchange: (e) => {
                   g.quality = Math.max(0, Math.min(P.calc.MAX_QUALITY, parseInt(e.target.value, 10) || 0));
-                  if (g.quality < P.calc.MAX_QUALITY) [...(g.affixes || []), ...(g.tempers || [])].forEach((x) => { delete x.upgrade; });
+                  if (g.quality < P.calc.MAX_QUALITY) [...(g.affixes || []), ...(g.tempers || []), ...(g.transfig || [])].forEach((x) => { delete x.upgrade; });
                   commit(); draw();
                 },
               }),

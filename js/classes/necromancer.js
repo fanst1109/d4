@@ -411,6 +411,14 @@
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 110, wil: 90 },
     resource: { name: 'Essence', base: 100, regen: 3 }, resourceExtra,
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      "Gravewalker's Hand": (x, B) => [[x(/increased by ([\d.]+)%/) / 100, null, B.RI]],
+      'Aspect of Torment': (x, B) => [[x(/Regeneration by ([\d.]+)%/) / 100, 'bar:Bone', B.RI]],
+      [MAGE + ':Mod27']: (x, B) => [[(e) => x(/Regeneration by ([\d.]+)%/) / 100 * minions(e, [MAGE]), 'onbar:Skeleton Mage', B.RI]],
+      [`mech:${MAGE}_Shadow_Passive_Sacrifice`]: (x, B) => [[(e) => x(/increased by \+?([\d.]+)%/) / 100 * sacBonus(e), null, B.RI]],
+      'Necromancer_BonePrison:Mod4': (x, B) => [[x(/increased by ([\d.]+)%/) / 100, 'onbar:Bone Prison', B.GAIN]],
+    },
     tags: ['Corpse', 'Macabre', 'Curse', 'Minion', 'Summon', 'Blood', 'Bone', 'Darkness', 'Profane', 'Mobility', 'Channeled'],
     FX, PARTS, TYPES, FREE, COND, COND_LABEL,
     KIND: { 'Blood Orb': /forms? (?:a|up to [\d.]+) Blood Orbs?|chance to form a Blood Orb/, 'Desecrated Ground': /Desecrated Ground/, Corrupting: /Corrupting|Frostbite/ },

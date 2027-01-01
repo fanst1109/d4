@@ -347,6 +347,18 @@
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 110, wil: 90 },
     resource: { name: 'Mana', base: 100, regen: 10 },
+    // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll
+    resourceFx: {
+      'Recharging Aspect': (x, B) => [[x(/grants you ([\d.]+) Mana/) * x(/up to ([\d.]+) times/), 'crackle', B.RG]],
+      "Prodigy's Aspect": (x, B) => [[x(/grants you ([\d.]+) Mana/), null, B.RG]],
+      'Aspect of Elemental Acuity': (x, B) => ['Pyromancy', 'Shock', 'Frost'].map((el) => [x(/grants ([\d.]+) Mana/), 'barel:' + el, B.RG]),
+      'node:Static Surge': (x, B) => [[x(/grants ([\d.]+) Mana/), 'barel:Shock', B.RG]],
+      'glyph:Unleash+': (x, B) => [[x(/gain ([\d.]+)% increased Mana/) / 100, null, B.RI]],
+      "set:Habacalva's Cauldron:5": (x, B) => [[x(/granting you ([\d.]+) Mana/), 'barel:Pyromancy', B.RG]],
+      'Sorcerer_Blizzard:Upgrade4': (x, B) => [[x(/up to ([\d.]+) Mana/), 'onbar:Blizzard', B.RG]],
+      'Sorcerer_IceArmor:Upgrade4': (x, B) => [[x(/grants ([\d.]+) Mana/), 'onbar:Ice Armor', B.RG]],
+      'Sorcerer_DeepFreeze:UpgradeA': (x, B) => [[x(/Barrier grants ([\d.]+) Mana/), 'onbar:Deep Freeze', B.RG]],
+    },
     tags: ['Defensive', 'Mastery', 'Conjuration', 'Pyromancy', 'Shock', 'Frost', 'Channeled', 'Mobility'],
     FX, PARTS, TYPES, FREE,
     KIND: { 'Ice Spike': /Ice Spikes?/, Meteorite: /Meteorites?/, 'Crackling Energy': FORMS_ENERGY },
