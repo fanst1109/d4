@@ -12,8 +12,8 @@
   const num = (x, d = 0) => (Number.isFinite(x) ? (NF[d] = NF[d] || new Intl.NumberFormat('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })).format(x) : '∞');
   const pct = (x, d = 1) => num(x * 100, d) + '%';
   const esc = (s) => P.esc(String(s));
-  const COND_LABEL = { crit: 'khi Crit', vuln: 'Vulnerable', dot: 'DoT', close: 'Close', distant: 'Distant', cc: 'Crowd Controlled', elite: 'Elite', healthy: 'Healthy', injured: 'Injured', hit: 'đòn đánh', other: 'chưa đủ điều kiện' };
-  const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^bar:/.test(x) ? 'bar có ' + x.slice(4).replace(/,/g, '/') : /^not:/.test(x) ? 'trừ ' + x.slice(4).replace(/,/g, '/') : /^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : COND_LABEL[x] || ((P.CLASS[P.build.cls] || {}).condLabel || (() => null))(x) || x)).join(' · '));
+  const COND_LABEL = { crit: 'khi Crit', vuln: 'Vulnerable', dot: 'DoT', close: 'Close', distant: 'Distant', cc: 'Crowd Controlled', elite: 'Elite', healthy: 'Healthy', injured: 'Injured', hit: 'đòn đánh', other: 'tình huống riêng, tick để tính' };
+  const condText = (c) => (!c ? '' : c.split('&').map((x) => (/^bar:/.test(x) ? 'bar có ' + x.slice(4).replace(/,/g, '/') : /^not:/.test(x) ? 'trừ ' + x.slice(4).replace(/,/g, '/') : /^(type|tag|types|tags|skill):/.test(x) ? x.replace(/^\w+:/, '').replace(/,/g, '/') : /^st:/.test(x) ? 'build có nguồn ' + x.slice(3) : /^virtue:/.test(x) ? 'charm nhóm ' + x.slice(7) : /^onbar:/.test(x) ? 'bar có ' + x.slice(6) : COND_LABEL[x] || ((P.CLASS[P.build.cls] || {}).condLabel || (() => null))(x) || x)).join(' · '));
   const SRC_COLOR = { Base: 'lightgray', Level: 'lightgray', Paragon: 'resource', Glyph: 'resource', Talisman: 'set', Horadric: 'set', 'Skill tree': 'resource', 'Nhập tay': 'lightgray' };
   const srcCls = (s) => 'd4-color-' + (SRC_COLOR[s] || 'blue');
   // chỉ lưu lựa chọn của user (skill, damage type, nguồn bật / tắt); điều kiện khác lấy P.calc.defaultCtx
@@ -327,12 +327,32 @@
     const critOn = !(ctxOf().off || {})[CRIT_KEY];
     const autoKeys = new Set([].concat(...cols.map((c) => c.p.src.filter((x) => x.auto).map((x) => x.key))));
     const autoOf = (x) => autoKeys.has(x.key);
+    // vì sao nguồn tắt (FORMULA §6.5b): skill khác trên bar đang hưởng / build thiếu gì / user tự tắt — không ghi chung chung "cần …"
+    const curId = (bk && bk.id) || (res.sk && res.sk.s.id), curName = curId ? P.data().skills[curId].name : 'skill này';
+    const others = barSkills(P.variant()).filter((id) => id !== curId);
+    const missText = (c) => {
+      const [k, a] = c.split(/:(.*)/), l = (a || '').replace(/,/g, ' / ');
+      if (k === 'virtue') return 'cần charm nhóm ' + l;
+      if (k === 'onbar') return l + ' chưa có trên bar';
+      if (k === 'st') return 'build chưa có nguồn ' + l;
+      if (/^(type|types|tag|tags|bar)$/.test(k)) return 'bar không có skill ' + l;
+      return c === 'dot' ? 'chỉ tính cho Overtime' : c === 'hit' ? 'chỉ tính cho đòn đánh' : /^(distant|close|cc|elite|healthy|injured|vuln)$/.test(c) ? 'cần quái ' + condText(c) : condText(c);
+    };
+    const whyOff = (xs) => {
+      const list = xs.filter((x) => !x.unmet);
+      if (!list.length) return '';
+      if (list.some(autoOf)) return 'đã tắt tay';
+      const keys = new Set(list.map((x) => x.key));
+      const use = others.filter((id) => P.calc.run(P.variant(), { skill: id }).src.some((s) => s.auto && !s.unmet && keys.has(s.key))).map((id) => P.data().skills[id].name);
+      if (use.length) return `không áp cho ${curName}, đang tính cho ${use.join(', ')}`;
+      return [...new Set([].concat(...list.map((x) => x.miss || [])).map(missText))].join(' · ');
+    };
     // vì sao có cột "—": điều kiện damage type, hoặc nguồn chỉ dành cho đòn đánh / cho Overtime
     const partNote = (items, sums) => {
       const on = sums.map((x) => !!x);
       if (on.every((x) => x)) return '';
       const conds = [...new Set(items.filter((x) => !x.unmet).map((x) => x.cond).filter(Boolean))];
-      if (!on.some((x) => x)) return conds.length ? 'cần ' + conds.map(condText).join(' / ') : '';
+      if (!on.some((x) => x)) return whyOff(items);
       if (conds.length === 1 && /^types?:/.test(conds[0])) return 'chỉ ' + condText(conds[0]);
       const only = (kind) => cols.every((c, i) => on[i] === (c.label === kind));
       return ['Hit', 'Overtime', 'Nổ', 'Đòn phụ'].filter(only).map((k) => 'chỉ ' + k)[0] || '';
@@ -395,7 +415,7 @@
       const tr = h('tr.dm-row.dm-src' + (anyOn(x) ? '' : '.off'),
         h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', x.nameN), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
-            h('span.dm-name', x.nameN + (x.cond && !x.auto ? ' · ' + condText(x.cond) : '')), crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
+            h('span.dm-name', x.nameN), !anyOn(x) ? h('span.dm-note', whyOff(x.members)) : !x.auto && x.cond && !crit ? h('span.dm-note', 'chỉ ' + condText(x.cond).replace(/^chỉ /, '')) : crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
         cols.map((c) => { const on = onIn(c, x.members[0]); return cell(on ? 'x' + pct(x.value) : '—', on && (critOn || !crit)); }));
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));

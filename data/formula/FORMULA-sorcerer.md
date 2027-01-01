@@ -24,7 +24,7 @@
   → không có con số damage / buff cho nhân vật, nên không vào công thức.
 - Fireball Enchantment (nổ khi giết quái): không tính.
 - Spark Enchantment: tính là nguồn Crackling Energy.
-- Enchantment Master (node): 2 Enchantment khác nguyên tố → 60%[x] cho hệ của mỗi cái; cùng nguyên tố → 75%[x] cho hệ đó.
+- Enchantment Master (node): 2 Enchantment khác nguyên tố → 60%[x] cho hệ của mỗi cái; cùng nguyên tố → 75%[x] cho hệ đó. Tự xem 2 Enchantment đang trang bị, bảng chỉ hiện 1 dòng.
   Phần "Enchantment Potency" không tính. Dòng "Enchantment Damage" cũng không tính.
 ```
 

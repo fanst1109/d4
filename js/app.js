@@ -204,11 +204,13 @@
       try { await fn(); } catch (e) { P.toast('Không được: ' + e.message, 'err'); } finally { busy = false; }
       if (body.isConnected) draw();
     };
-    const row = (it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''),
+    // bấm vào build là mở; nút trong dòng chỉ làm việc của nó
+    const openIt = (it) => act(async () => { await P.store.open(it.id); close(); })();
+    const row = (it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''), { role: 'button', tabIndex: 0, title: 'Mở build này',
+      onclick: (e) => { if (!e.target.closest('button')) openIt(it); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openIt(it); } },
       h('div.grow', h('b', it.name || 'Build'), h('div.muted.sm', new Date(it.updated).toLocaleString('vi-VN'),
         it.remote && !it.dirty ? null : h('span.c-warn', it.dirty ? ' · chưa đưa lên được' : ' · chỉ có trên máy này'))),
       it.remote && !it.dirty ? null : h('button.btn.sm', { title: 'Đưa vào danh sách chung, ai mở trang cũng thấy', onclick: act(() => P.cloud.push([it.id])) }, 'Đưa lên'),
-      h('button.btn.sm', { onclick: act(async () => { await P.store.open(it.id); close(); }) }, 'Mở'),
       h('button.btn.ghost.sm', { onclick: act(async () => { if (confirm('Xoá "' + it.name + '"?' + (it.remote ? ' Build sẽ mất khỏi danh sách chung của mọi người.' : ''))) await P.store.remove(it.id); }) }, 'Xoá'));
     const draw = () => {
       const all = P.store.all(), groups = P.CLASSES.map((c) => [c, all.filter((x) => x.cls === c.id)]).filter(([, l]) => l.length);

@@ -348,6 +348,7 @@
   function readLine(text, mainStat) {
     // "15%[x] Critical Strike Damage" (charm Virtue, transfig) = dạng "x15% Critical Strike Damage Multiplier"
     const t = P.plain(text).replace(/,/g, '').replace(/\s+/g, ' ').trim()
+      .replace(/\.$/, '') // vài dòng của game có dấu chấm cuối ("+20% Poison Damage.")
       .replace(/^\+?([\d.]+)%\[x\] (.+ Damage)$/, 'x$1% $2 Multiplier')
       .replace(/^\+?([\d.]+)%\[x\] (.+)$/, 'x$1% $2'); // "+10%[x] Damage to Close Enemies" (seal / Horadric)
     const n = firstNumber(t);
@@ -355,6 +356,32 @@
     const own = clsDef().line && clsDef().line(t, pct);
     if (own) return own;
     let m;
+    // trạng thái: tự tìm nguồn trong build (FORMULA §6.5b)
+    if ((m = t.match(/^(x|\+)?[\d.]+% Damage (while Fortified|while You Have a Barrier|while Berserking|while Healthy)$/i))) {
+      return [{ bucket: m[1] === 'x' ? 'misc_mult_list' : 'dmg_add_list', value: pct, cond: { f: 'st:Fortify', y: 'st:Barrier', b: 'st:Berserking', h: 'healthy' }[m[2][6].toLowerCase()] }];
+    }
+    if (/^\+?[\d.]+% Attack Speed while Berserking$/.test(t)) return [{ bucket: 'as_bucket_1_list', value: pct, cond: 'st:Berserking' }];
+    if ((m = t.match(/^(x|\+)?[\d.]+% Damage to (Bleeding|Burning|Poisoned|Corrupted|Weakened) Enemies$/i))) return [{ bucket: m[1] === 'x' ? 'misc_mult_list' : 'dmg_add_list', value: pct, cond: 'st:' + m[2] }];
+    if ((m = t.match(/^(x|\+)?[\d.]+% Damage to (?:Stunned|Slowed|Immobilized|Dazed|Chilled|Frozen|Knocked Down|Feared) Enemies$/i))) return [{ bucket: m[1] === 'x' ? 'misc_mult_list' : 'dmg_add_list', value: pct, cond: 'cc' }];
+    if (/^\+?[\d.]+% Critical Strike Chance Against Feared Enemies$/.test(t)) return [{ bucket: 'crit_chance', value: pct, cond: 'st:Fear' }];
+    if (/^\+?[\d.]+% Basic Attack Speed$/.test(t)) return [{ bucket: 'as_bucket_1_list', value: pct, cond: 'tag:Basic' }];
+    if (/^\+?[\d.]+% Overpower Critical Damage$/.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'crit&op' }];
+    if (/^x[\d.]+% Damage Over Time$/.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'dot' }];
+    // kéo dài DoT = thêm tổng sát thương (maxroll: nhân vào thời gian của DoT)
+    if (/^\+?[\d.]+% Damage Over Time Duration$/.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: 'dot', part: 'kéo dài' }];
+    // "+50% Chance for Corpse Explosion to Deal Double Damage": trung bình × (1 + 50%)
+    if ((m = t.match(/^\+?[\d.]+% Chance for (.+) to Deal Double Damage$/))) return [{ bucket: 'misc_mult_list', value: pct, cond: 'skill:' + m[1] }];
+    if ((m = t.match(/^\+?[\d.]+% (Summon) Damage$/))) return [{ bucket: 'dmg_add_list', value: pct, cond: 'tag:Summon' }];
+    if (/^\+?[\d.]+% Damage when Spending Resolve$/.test(t)) return [{ bucket: 'dmg_add_list', value: pct, cond: 'st:Resolve' }];
+    // seal "While Clarity Charm equipped, …": cần charm có dòng nhóm đó (datamine: Talisman_Charm_Virtue_*); giá trị lấy mức tối đa "up to N%[x]"
+    if ((m = t.match(/^While (?:at least \d+ )?(\w+) Charms? equipped,? (.+)$/))) {
+      const x = [...m[2].matchAll(/([\d.]+)%\[x\]/g)].map((y) => +y[1] / 100), q = m[2], cond = 'virtue:' + m[1];
+      if (!x.length) return [];
+      if (/for every 2% Critical Chance/.test(q)) return [{ bucket: 'crit_ind_list', value: x[0] * 50, cond: cond + '&crit', dyn: (e) => x[0] * Math.min(1, e.crit || 0) / 0.02 }];
+      const extra = /Critical Strike Damage/.test(q) ? '&crit' : /Damage Over Time effects deal/.test(q) ? '&dot' : /Vulnerable enemy/.test(q) ? '&vuln&hit' : /Barrier active/.test(q) ? '&st:Barrier' : /further they are/.test(q) ? '&distant' : '';
+      return [{ bucket: extra === '&crit' ? 'crit_ind_list' : 'misc_mult_list', value: Math.max(...x), cond: cond + extra }];
+    }
+    if (/^While standing still, you deal [\d.]+%\[x\] increased damage/.test(t)) return [{ bucket: 'misc_mult_list', value: pct, cond: null }];
     if (/Weapon Damage$/.test(t) && !/%/.test(t)) return [{ bucket: 'weapon_flat', value: n }];
     if (new RegExp('^\\+?[\\d.]+ ' + STAT_NAME[mainStat] + '$').test(t)) return [{ bucket: 'main_stat', value: n }];
     if (/^\+?[\d.]+ All Stats$/.test(t)) return [{ bucket: 'main_stat', value: n }];
@@ -435,6 +462,17 @@
   }
   // focus: các cụm sát con số (sau số đến " and " / ",", trước số từ dấu "," gần nhất) — tag skill tìm ở đây trước,
   // vd "When you Cast a Marksman Basic Skill, … 15%[x] increased damage for your Marksman Skills" → chỉ Marksman
+  // Critical Strike Chance / Damage Reduction trong mô tả: tự tính khi build tạo được (§6.5b). Chỉ "khi giết quái" là không tự tính.
+  function selfCond(sentence, dr) {
+    if (/\b(?:kill(?:s|ed|ing)?|slain|dies)\b/i.test(sentence)) return 'other';
+    const st = [[/while (?:you (?:are|have)(?: an?)? )?(?:active )?Fortified/i, 'st:Fortify'], [/while (?:you (?:are|have)(?: an?)? )?(?:active )?Barrier/i, 'st:Barrier'], [/while (?:you are )?Berserking/i, 'st:Berserking']].filter(([re]) => re.test(sentence)).map(([, c]) => c);
+    if (dr || /\b(?:you|and|,) gain\b|\bgrants?\b/i.test(sentence)) { // cho người chơi, không riêng skill nào
+      if (/\b(?:while|when|if)\b[^,]*\bInjured\b/.test(sentence)) st.push('injured');
+      if (/\b(?:while|when|if)\b[^,]*\bHealthy\b/.test(sentence)) st.push('healthy');
+      return st.join('&') || null;
+    }
+    return [condFor(sentence, ''), ...st].filter(Boolean).join('&') || null;
+  }
   function condFor(sentence, near, focus) {
     const c = [];
     const non = sentence.match(/\bNon-([A-Z]\w+) and Non-([A-Z]\w+) Skills\b/); // "Non-Basic and Non-Core Skills" (glyph Versatility)
@@ -516,8 +554,8 @@
         outPush({ bucket: 'as_bucket_2_list', value: cap ? parseFloat(cap[1]) / 100 : v, cond: own ? 'skill:' + own : (sentence.match(/after using an? (\w+) Skill/i) || []).slice(1).map((x) => 'bar:' + x)[0] || null });
         continue;
       }
-      if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: 'other' }); continue; }
-      if (/^\s*(increased )?Damage Reduction/i.test(after)) { outPush({ bucket: 'dr_sources_list', value: v, cond: 'other' }); continue; }
+      if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: selfCond(sentence, false) }); continue; }
+      if (/^\s*(increased )?Damage Reduction/i.test(after)) { outPush({ bucket: 'dr_sources_list', value: v, cond: selfCond(sentence, true) }); continue; }
       // "Resource Cost is increased by +30%" (Crown of Lucion) — × max stack (§6.4c)
       if (/Resource Cost (is )?increased by\s*\+?$/i.test(before)) { outPush({ bucket: 'resource_cost_inc', value: v }); continue; }
       // set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x]) → [x] nhân riêng (FORMULA-rogue R2)
@@ -799,6 +837,37 @@
     return !!clsDef().grantedAll && clsDef().grantedAll(count);
   }
 
+  // Build có nguồn tạo ra trạng thái đó không (FORMULA §6.5b): đọc mô tả skill trên bar + nhánh đã học, aspect, unique, charm,
+  // bonus set, cơ chế class, node Legendary, glyph. Câu chỉ HƯỞNG trạng thái ("while Fortified", "to Bleeding enemies") không tính.
+  const VERB = "\\b(?:grants?|gain(?:s|ing)?|inflicts?|inflicting|appl(?:y|ies|ying)|deal(?:s|ing)?|causes?|causing|becomes?|make(?:s|ing)?|creat(?:es?|ing)|forms?|generates?|receives?|provides?|leav(?:es?|ing)|has|have|for|and|also|additional|seconds of|converted to|as|into|now)\\b";
+  const GIVES = {
+    Fortify: /\bFortif(?:y|ies|ying|ication)\b(?! Generation)|\bFortified for\b/, Barrier: new RegExp(VERB + '[^.•]*?\\bBarrier\\b|\\bA Barrier\\b', 'i'), Berserking: new RegExp(VERB + '[^.•]*?\\bBerserk(?:ing)?\\b', 'i'),
+    Bleeding: new RegExp(VERB + '[^.•]*?\\bBleed(?:s|ing)?\\b|\\d% (?:\\w+ )?Bleeding damage\\b(?! bonus)'), Burning: new RegExp(VERB + '[^.•]*?\\bBurn(?:s|ing)?\\b|\\bBurn(?:s|ing) (?:enem|the )|\\bignites\\b|\\d% (?:\\w+ )?Burning damage\\b(?! bonus)'), Poisoned: new RegExp(VERB + '[^.•]*?\\bPoison(?:s|ed|ing)?\\b|\\bPoisons\\b|\\d% (?:\\w+ )?Poisoning damage\\b(?! bonus)'),
+    Resolve: new RegExp(VERB + '[^.•]*?\\bResolve\\b'), Corrupted: /\bCorrupt(?:s|ing|ed)?\b|Shadow damage over/, Weakened: /\bWeaken(?:s|ing)?\b|(?:becomes?|are(?: also)?|and|is) Weakened|\bWeakened (?:for|and Vulnerable for) \d|\bmakes? [^.•]*Weakened/, Fear: /\bFear(?:s|ing)?\b|(?:becomes?|are) Feared/,
+  };
+  const ONLY_USES = /\bno longer [^.•]*|\balready (?:Burning|Bleeding|Poisoned)|\binstead of Bleeding|\byour (?:Burning|Bleeding|Poisoning)\b|\btake [^.]*? as Burning|\b(?:while|when|if) (?:you (?:are|have)(?: an?)? |they are )?(?:\w+ )?(?:Fortified|Barrier|Berserking|Bleeding|Burning|Poisoned|Weakened)\b|\b(?:to|against|from) (?:\w+ )?(?:Bleeding|Burning|Poisoned|Corrupted|Weakened|Feared)\b|\b(?:Bleeding|Burning|Poisoned|Weakened) (?:enem\w+|targets?)|increased (?:Bleeding|Burning|Poison\w*)(?: damage)?|\b(?:Bleeding|Burning|Poison\w*) (?:damage|effects?|durations?) (?:is |are |last|by )|Berserking's|Barrier Generation/gi;
+  function givesOf(env) {
+    let texts = null;
+    const memo = {}, all = () => {
+      if (texts) return texts;
+      const { v, data } = env, add = (l, t) => { if (t) texts.push([l, plainBr(t).replace(/&#39;/g, "'").replace(/\s+/g, ' ').replace(ONLY_USES, ' ')]); };
+      texts = [];
+      env.bar.forEach((id) => { const s = data.skills[id]; add(s.name, env.text(id)); env.modKeys(id).forEach((k) => add(`${s.name} — ${env.modName(id, k)}`, env.mod(id, k))); });
+      env.powers.forEach((p) => add(p.name, p.desc));
+      env.mechs.forEach((p) => add(p.name, p.desc));
+      if (P.talisman) P.talisman.sources(v).filter((t) => t.kind === 'power' && /^tal:set:/.test(t.key)).forEach((t) => add(t.label, t.html));
+      const pd = data.paragon;
+      ((v.paragon || {}).boards || []).forEach((b, bi) => {
+        if (!pd || !pd.boards[b.id]) return;
+        (b.alloc || []).forEach((i) => { const n = paragonNode(b, bi, i, data); if (n && n.n.rarity === 'legendary') add(n.n.name, n.n.desc); });
+        const g = glyphInfo(b, bi, data);
+        if (g && g.active) add(g.g.name, g.g.desc);
+      });
+      return texts;
+    };
+    return (st) => (memo[st] = memo[st] || all().filter(([, t]) => GIVES[st].test(t)).map(([l]) => l));
+  }
+
   // Môi trường cho cơ chế riêng của class (js/classes/<class>.js): đồ đang mặc, nhánh skill đã học (theo rank), bonus set, dòng chỉ số.
   // Nhớ theo nội dung build; collect() thêm phần theo skill đang tính (ctx, sk, weapons, arsenal, berserk).
   function classEnv(v, data) {
@@ -847,6 +916,7 @@
         cdr: st.raw.reduce((a, r) => { const m = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/); return a + (m ? parseFloat(m[1]) / 100 : 0); }, 0),
       };
       let damaging = null;
+      env.gives = givesOf(env);
       Object.defineProperty(env, 'damaging', { get: () => (damaging = damaging || bar.filter((x) => dealsDamage(v, data, x))) });
       Object.defineProperty(env, 'maxResource', { get() { return CLASS_RESOURCE[P.build.cls] ? maxResource(this) : 0; } });
       if (cdef.ancients) env.ancients = cdef.ancients(env);
@@ -1330,7 +1400,7 @@
       if (hz && hz.kind !== 'setcount') {
         const live = P.talisman.setActive(hz.set, setSt);
         const part = String(horadricText(slot, g, data)).split(/<br\s*\/?>/i).pop();
-        const txt = plainBr(part), lab = sn + ': ' + plainBr(String(hz.text).split(/<br\s*\/?>/i)[0]).replace(/:$/, '') + (live ? '' : ' (bộ chưa đủ 2 món)');
+        const txt = plainBr(part), lab = sn + ': ' + plainBr(String(hz.text).split(/<br\s*\/?>/i)[0]).replace(/:$/, '').replace(/&#39;/g, "'") + (live ? '' : ' (bộ chưa đủ 2 món)');
         if (live) rawAdd('Horadric', sn, part);
         const rk = rankOf(txt);
         if (rk) rankBonus.push({ key: `${slot}:horadric`, src: 'Horadric', label: lab, text: txt, ...rk, off: !live });
@@ -1366,7 +1436,7 @@
         if (r2) { rankBonus.push({ key: `${t.key}:${pi}`, src: 'Talisman', label: t.label, text: plainBr(part), ...r2, off: t.off }); return; }
         // dòng seal theo lượng resource đang có: "0.2%[x] … for each point of your current Primary Resource" → × Maximum <resource>
         const perRes = /for each point of your current Primary Resource/i.test(plainBr(part));
-        classifyLine(part, main).map(toCharm).map((c) => (perRes ? { ...c, cond: c.cond === 'other' ? c.cond : 'dot', dyn: (e) => c.value * e.maxResource } : c)).forEach((c, j) => add({ key: `${t.key}:${pi}:${j}`, src: 'Talisman', label: t.label + (t.off ? ' (bộ chưa đủ 2 món)' : ''), text: plainBr(part), ...c, cond: t.off ? 'other' : c.cond }));
+        classifyLine(part, main).map(toCharm).map((c) => (perRes ? { ...c, cond: /^virtue:/.test(c.cond || '') ? c.cond : 'dot', dyn: (e) => c.value * e.maxResource } : c)).forEach((c, j) => add({ key: `${t.key}:${pi}:${j}`, src: 'Talisman', label: t.label + (t.off ? ' (bộ chưa đủ 2 món)' : ''), text: plainBr(part), ...c, cond: t.off ? 'other' : c.cond }));
       });
     });
 
@@ -1548,7 +1618,8 @@
       if (!m) return;
       const rk = rankCache[s.id] || (rankCache[s.id] = rankFor(s, v, data, rankBonus).total);
       const html = rankText(m.desc, m.rk, Math.max(1, rk));
-      classifyPower(html, 'passive_mult_list', 1, s.id + ':' + m.key).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c }));
+      classifyPower(html, 'passive_mult_list', 1, s.id + ':' + m.key).forEach((c, j) => add({ key: `mod:${s.id}:${m.key}:${j}`, src: 'Skill tree', label: s.name + ' — ' + m.name, text: plainBr(html), ...c,
+        ...(/^(crit_chance|dr_sources_list)$/.test(c.bucket) && !c.cond ? { cond: 'onbar:' + s.name } : null) })); // skill không trên bar thì không có hiệu ứng
     });
 
     // nhánh unique cho miễn phí + nguồn riêng của class
@@ -1613,6 +1684,12 @@
       if (c === 'ferocity') return feroOn;
       const own = cdef.cond && cdef.cond(c, env);
       if (own !== undefined) return own;
+      if (c === 'op') return +ctx.overpower > 0;
+      if (c.startsWith('onbar:')) return env.bar.some((id) => data.skills[id].name === c.slice(6));
+      if (c.startsWith('st:')) {
+        const st = c.slice(3), by = { Poisoned: 'poisoned', Weakened: 'weak' }[st], k = by && cdef.cond && cdef.cond(by, env);
+        return !!k || (st === 'Berserking' && env.berserkFrom.length > 0) || env.gives(st).length > 0;
+      }
       return !!ctx[c];
     };
     const condOk = (c) => !c || c.split('&').every(condOne);
@@ -1624,6 +1701,7 @@
       const forced = ctx.on[s.key] && !s.foreign && !(/^not:/.test(s.cond || '') && imbued);
       s.on = s.manual ? true : s.unmet ? false : ctx.off[s.key] ? false : forced ? true : auto;
       s.auto = auto;
+      s.miss = auto || !s.cond ? null : s.cond.split('&').filter((c) => !condOne(c)); // điều kiện còn thiếu (bảng Damage Modifiers ghi lý do)
       // hiệu ứng nhân đôi khi đủ điều kiện (Cheap Shot): vẫn 1 dòng, giá trị đổi theo điều kiện
       if (s.alt && condOk(s.alt.cond)) { s.value = s.alt.value; s.label += ` (${s.alt.note})`; }
     });
@@ -1705,7 +1783,7 @@
     BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    formula, classifyLine, classifyPower, givesOf, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     GIVES_FEROCITY, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

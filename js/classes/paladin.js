@@ -291,7 +291,7 @@
 
   const SCHOOL = 'Basic|Core|Ultimate|Zealot|Juggernaut|Judicator|Disciple|Justice|Valor|Aura|Mobility';
   const LINES = [
-    [new RegExp(` (${SCHOOL})(?: Skill)? Damage$`), 'school:$1'], [/ Damage to Weakened Enemies\.?$/i, 'weak'], [/ Damage to Judged Enemies$/, 'judge'], [/ Damage while Arbiter is Active$/, 'arbiter'],
+    [new RegExp(` (${SCHOOL})(?: Skill)? Damage$`), 'school:$1'], [/ Damage to Weakened Enemies\.?$/i, 'weak'], [/ Damage to Judged Enemies$/, 'judge'], [/ Damage while (?:Arbiter is Active|in Arbiter Form)$/, 'arbiter'],
     [/ Damage when Spending Resolve$/, 'school:Juggernaut&resolve:8&' + JUGG], [/ Damage while Healthy$/, 'healthy'], [/ Damage while Fortified$/, ''], [/ Judgement Damage$/, 'part:Judgement'], [/ Wing Strikes? Damage$/i, 'part:Wing Strikes'],
     [/ Summon Damage$/, null, null],
   ];

@@ -57,8 +57,9 @@
 
     resourceExtra,
     fx: (name, html, bucket) => { const f = FX[name && name.replace(/ \(Crucible\)$/, '')]; return f ? f(bucket, P.kit.pcts(html)) : null; },
-    cond: (c, e) => (c === 'nochannel' ? !!e.sk && !e.sk.tags.includes('Channeled') : c === 'combo' ? !e.ctx.noImbued && combo(e) > 0 : undefined), // Overtime của Imbuement không nhận Combo Points (R2)
-    condLabel: (c) => ({ combo: 'skill dùng Combo Points', nochannel: 'không phải Channeled' })[c],
+    line: (t, pct) => (/% Damage per Combo Point Spent$/.test(t) ? [{ bucket: 'dmg_add_list', value: pct * 3, cond: 'combospend' }] : null), // tiêu đủ 3 điểm
+    cond: (c, e) => (c === 'combospend' ? e.mech('Rogue_Talent_Mechanic_T1_N3') && !e.ctx.noImbued && combo(e) > 0 : c === 'nochannel' ? !!e.sk && !e.sk.tags.includes('Channeled') : c === 'combo' ? !e.ctx.noImbued && combo(e) > 0 : undefined), // Overtime của Imbuement không nhận Combo Points (R2)
+    condLabel: (c) => ({ combo: 'skill dùng Combo Points', combospend: 'skill dùng Combo Points', nochannel: 'không phải Channeled' })[c],
 
     // Vũ khí dùng để tung chiêu (FORMULA-rogue R1): Marksman → tầm xa; còn lại → 2 vũ khí 1 tay
     pickWeapons(sk, ws) {

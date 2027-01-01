@@ -47,7 +47,7 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     made.add(id);
     await list(b);
     const head = await b.locator('.build-head').allTextContents();
-    await item(b, 'Cloud test 1').getByText('Mở', { exact: true }).click();
+    await item(b, 'Cloud test 1').locator('b').click();
     await b.waitForFunction((i) => P.store.currentId === i && !P.$('.modal-wrap'), id);
     check('Danh sách chung: bấm Lưu ở máy 1, máy 2 thấy ngay (không cần mã), chia theo class, mở ra y hệt', head.includes('Rogue') && (await data(a)) === (await data(b)), JSON.stringify(head));
 

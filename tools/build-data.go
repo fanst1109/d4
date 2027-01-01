@@ -1798,6 +1798,8 @@ const maxItemPower = 900
 var reValueTok = regexp.MustCompile(`(?i)\{value\d?\}`)
 
 var ccTarget = map[int]string{5: "Weakened", 0: "Slowed", 1: "Immobilized", 2: "Stunned", 7: "Dazed", 9: "Chilled", 10: "Frozen", 11: "Knocked Down", 13: "Feared"}
+var dotTarget = map[int]string{0: "Bleeding", 1: "Burning", 4: "Poisoned"}
+var shapeForm = map[int]string{0: "Human", 1: "Werebear", 2: "Werewolf"}
 var ccVerb = map[int]string{5: "Weaken", 0: "Slow", 1: "Immobilize", 2: "Stun", 7: "Daze", 9: "Chill", 10: "Freeze", 11: "Knock Down", 13: "Fear"}
 
 // Tham số không tra được trong datamine (GBID nội bộ) → đặt tay.
@@ -1827,6 +1829,17 @@ func (b *Builder) paramName(attr string, param int) string {
 	if attr == "On_Hit_CC_Proc_Chance" {
 		if n, ok := ccVerb[param]; ok {
 			return n
+		}
+	}
+	// DoT theo hệ: "Damage to Bleeding / Burning / Poisoned Enemies" (Shadow có template "Corrupted" riêng)
+	if strings.HasSuffix(attr, "_Against_Dot_Type") {
+		if n, ok := dotTarget[param]; ok {
+			return n
+		}
+	}
+	if strings.HasSuffix(attr, "_Per_Shapeshift_Form") {
+		if n, ok := shapeForm[param]; ok {
+			return n + " form"
 		}
 	}
 	if strings.Contains(attr, "Damage_Type") || strings.Contains(attr, "Resistance") && param >= 0 && param < len(damageTypes) {
@@ -1859,6 +1872,9 @@ func (b *Builder) attrText(attr string, param int, value float64) string {
 	if pn != "" {
 		// key dạng Attr#ParamInternal không biết tên nội bộ → thử theo tên hiển thị không khoảng trắng
 		tpl, ok = b.attrDesc[strings.ToLower(attr+"#"+strings.ReplaceAll(pn, " ", ""))]
+	}
+	if p := b.powerBySno[param]; !ok && p != "" {
+		tpl, ok = b.attrDesc[strings.ToLower(attr+"#"+p)] // Attr#<tên power>, vd "… while Berserking"
 	}
 	if !ok {
 		tpl, ok = b.attrDesc[strings.ToLower(attr)]
@@ -3780,6 +3796,7 @@ func sparsePatterns(c classCfg) []string {
 		// Talisman: Horadric Seal + Charm (set / unique) + bonus set
 		"/json/base/meta/Item/Talisman_*",
 		"/json/base/meta/SetItemBonus/",
+		"/json/base/meta/Condition/X2_Talisman_Set_*",
 		"/json/base/meta/Power/Talisman_*",
 		"/json/base/meta/Power/*Charm*",
 		"/json/enUS_Text/meta/StringList/Power_Talisman_*",
@@ -4238,11 +4255,13 @@ func (b *Builder) buildTalisman(out *Out) {
 		out.Seals[id] = &Seal{ID: id, Name: stl["Name"], Rarity: rar, Slots: slots, Lines: lines, Desc: desc, Flavor: stl["Flavor"]}
 	}
 	// Bộ set: SetItemBonus/Talisman_* → tên + bonus (2) (3) (5)
+	setBySno := map[int]string{}
 	for _, id := range b.L.TreeList("base/meta/SetItemBonus", "Talisman_", ".set.json") {
 		st := b.L.Load("base/meta/SetItemBonus/" + id + ".set.json")
 		if st == nil {
 			continue
 		}
+		setBySno[int(num(st["__snoID__"]))] = id
 		cs := &CharmSet{ID: id, Name: b.L.STL("SetItemBonus_" + id)["Name"], Members: []string{}, Bonuses: []SetBonus{}}
 		for _, t := range arr(st["ptTiers"]) {
 			an := snoName(obj(t)["snoAffix"])
@@ -4299,12 +4318,6 @@ func (b *Builder) buildTalisman(out *Out) {
 	}
 	// "+1 Set count to <bộ>" (Season 16): bản _IQM roll trên Amulet / Ring (label 26, 19) → kind "setcount";
 	// bản thường là dòng của charm Hellfire Torch (kèm +1 Unique Charm) → kind "torch"
-	setBySno := map[int]string{}
-	for id := range out.CharmSets {
-		if st := b.L.Load("base/meta/SetItemBonus/" + id + ".set.json"); st != nil {
-			setBySno[int(num(st["__snoID__"]))] = id
-		}
-	}
 	for _, id := range b.L.List("base/meta/Affix", "HellfireTorch_", ".aff.json") {
 		a := b.affix(id)
 		if a == nil || !b.classAllowed(a) {
@@ -4365,7 +4378,15 @@ func (b *Builder) buildTalisman(out *Out) {
 			// bộ yêu cầu: Condition/X2_Talisman_Set_Rogue_05_Equipped.cnd → Talisman_Rogue_05
 			for _, c := range arr(a["arEnableCondition"]) {
 				if m := reSetCond.FindStringSubmatch(str(obj(c)["__targetFileName__"])); m != nil {
-					af.Set = "Talisman_" + m[1]
+					af.Set = "Talisman_" + m[1] // tên file điều kiện đánh số khác tên bộ: lấy id bộ ghi bên trong
+					cnd := b.L.Load("base/meta/Condition/X2_Talisman_Set_" + m[1] + "_Equipped.cnd.json")
+					for _, rt := range arr(cnd["ptRootCondition"]) {
+						for _, sc := range arr(obj(rt)["arConditions"]) {
+							if s := setBySno[int(num(obj(sc)["nParam"]))]; s != "" {
+								af.Set = s
+							}
+						}
+					}
 				}
 			}
 			seen := map[string]bool{}

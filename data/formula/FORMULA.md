@@ -28,6 +28,7 @@
 | Maximum resource (Melted Heart of Selig = +100%) | §6.4d |
 | Thứ tự các dòng Multiplicative | §7.1 |
 | Icon skill đổi theo Upgrade | §7.2 |
+| Điều kiện (Fortified, Berserking, Bleeding…) tự tìm trong build, không hỏi | §6.5b |
 
 ---
 
@@ -372,6 +373,17 @@ Chung cho MỌI aspect, MỌI class:
 ```
 
 ---
+
+### 6.5b Điều kiện tự tìm trong build (mọi class)
+
+Nguồn có điều kiện thì app tự xét, người dùng không phải tick:
+
+- **Trạng thái** (Fortified, Barrier, Berserking, Resolve; quái Bleeding / Burning / Poisoned / Corrupted / Weakened / Feared): bật khi build có chỗ **tạo ra** trạng thái đó. Tìm trong skill trên bar + nhánh đã học, aspect, unique, charm, bonus set, cơ chế class, node Legendary, glyph. Câu chỉ **hưởng** trạng thái ("while Fortified", "to Bleeding enemies") không tính là nguồn.
+- **Damage type / loại skill**: dòng "+Lightning Damage" chỉ áp cho skill Lightning. Khi xem skill khác, dòng đó tắt và ghi "không áp cho Meteor, đang tính cho Ball Lightning", không phải là thiếu điều kiện.
+- **Critical Strike Chance, Damage Reduction** trong mô tả: tính luôn khi build tạo được (skill của nhánh đó phải có trên bar).
+- **Bộ Set**: dòng seal / Horadric của bộ bật khi bộ đủ 2 món. Mã bộ lấy từ `Condition/X2_Talisman_Set_*_Equipped` trong datamine (mã trên dòng seal khác mã của bộ charm).
+- **"Chance for X to Deal Double Damage" p%**: trung bình × (1 + p) cho skill X. **"Damage Over Time Duration" p%**: × (1 + p) cho Overtime (như maxroll).
+- **Không tự bật**: hiệu ứng khi giết quái, Lucky Hit, dòng "While … Charm equipped" (charm không có dòng nhóm đó để chọn). Ghi rõ lý do, tick để tính.
 
 ## 7. Chỉ số hiển thị trên bảng stats
 

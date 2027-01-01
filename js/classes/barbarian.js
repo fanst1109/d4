@@ -268,7 +268,7 @@
   // dòng item riêng của Barbarian: [mẫu, điều kiện, rổ khi có [x] / rổ thường]
   const LINES = [
     [/ Damage with Two-Handed Bludgeoning Weapons$/, 'ars:blunt'], [/ Damage with Two-Handed Slashing Weapons$/, 'ars:slash'], [/ Damage with Dual-Wielded Weapons$/, 'ars:dual'],
-    [/ Earthquake Damage$/, 'part:Earthquake'], [/ Summon Damage$/, 'part:Ancient'], [/ Bleeding Damage$/, 'dot&type:Physical'], [/ Rupture Damage$/, 'skill:Rupture'],
+    [/ Earthquake Damage$/, 'part:Earthquake'], [/ Dust Devil Damage$/, 'part:Dust Devil'], [/ Summon Damage$/, 'part:Ancient'], [/ Bleeding Damage$/, 'dot&type:Physical'], [/ Rupture Damage$/, 'skill:Rupture'],
     [/ Direct Damage$/, 'hit'], [/ Elite Damage$/, 'elite'], [/ Damage while Healthy$/, 'healthy'], [/ Damage while Berserking$/, 'berserk'],
     [/ (Ancient|Brawling|Weapon Mastery|Defensive) (?:Skill )?Damage$/, 'tags:$1'],
   ];

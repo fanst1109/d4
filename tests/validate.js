@@ -238,6 +238,53 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return { on, off, active: P.talisman.setActive('Talisman_Rogue_05') };
   });
   check('Horadric Aspect trên giáp: tính khi bộ ≥ 2 món, tắt khi bộ chưa đủ', hzCalc.active && hzCalc.on.length > 0 && hzCalc.on.every((x) => x) && hzCalc.off.length > 0 && hzCalc.off.every((x) => !x), JSON.stringify(hzCalc));
+  // điều kiện tự tìm trong build (FORMULA §6.5b) + mọi class: dòng seal Set trỏ đúng bộ charm
+  const autoC = await page.evaluate(async () => {
+    const keep = P.clone(P.build), out = { sets: [], other: [], icon: [] };
+    const blank = (cls) => { const b = P.clone(keep); b.cls = cls; b.variants.forEach((v) => { v.gear = {}; v.skills = { tree: {}, bar: [null, null, null, null, null, null] }; v.paragon = { boards: [] }; v.calc = {}; v.talisman = { seal: null, charms: [null, null, null, null, null, null] }; v.mechanic = undefined; }); P.setBuild(b); return P.variant(); };
+    for (const cls of Object.keys(P.CLASS)) {
+      await D4READY(cls);
+      blank(cls);
+      const d = P.data(), ids = new Set(Object.values(d.affixes).filter((a) => a.kind === 'seal' && a.set && !/Generic/.test(a.set)).map((a) => a.set));
+      ids.forEach((id) => { if (!d.charmSets[id]) out.sets.push(cls + ' ' + id); });
+      Object.keys(d.charmSets).filter((id) => !/Generic/.test(id) && !ids.has(id)).forEach((id) => out.sets.push(cls + ' thiếu dòng cho ' + id));
+      // mọi nhánh có icon riêng: bật nhánh thì icon skill đổi, tắt thì về icon gốc
+      const vi = P.variant();
+      d.skillTree.nodes.forEach((n, i) => {
+        const s = n.kind === 'mod' && d.skills[n.power], m = s && (s.mods || []).find((y) => y.key === n.mod);
+        if (!m || !m.frame || !m.icon) return;
+        out.icons = (out.icons || 0) + 1;
+        vi.skills.tree = { [i]: 1 };
+        const on1 = P.calc.skillIcon(s);
+        vi.skills.tree = {};
+        if (on1 !== m.icon || P.calc.skillIcon(s) !== s.icon) out.icon.push(cls + ': ' + s.name + ' — ' + m.name);
+      });
+      const main = P.calc.MAIN_STAT[cls] || 'dex';
+      ['+5% Damage while Fortified', '+5% Damage while Berserking', '+5% Damage while You Have a Barrier', '+5% Damage while Healthy', '+5% Damage to Bleeding Enemies', '+5% Damage to Burning Enemies', '+5% Damage to Poisoned Enemies', '+5% Poison Damage.', '+5% Damage to Weakened enemies.', '+5%[x] Damage Over Time', '+5% Damage to Stunned Enemies', '+5% Overpower Critical Damage']
+        .forEach((t) => { const r = P.calc.classifyLine(t, main); if (!r.length || r.some((x) => x.cond === 'other')) out.other.push(cls + ': ' + t); });
+    }
+    await D4READY('barbarian');
+    const v = blank('barbarian'), d = P.data(), gives = () => P.calc.collect(P.variant(), d).env.gives('Fortify').length, tree = d.skillTree.nodes.findIndex((n) => n.power === 'Barbarian_RallyingCry' && n.mod === 'Upgrade1');
+    v.skills.bar = ['Barbarian_Frenzy', null, null, null, null, null]; P.changed('all');
+    out.off = gives();
+    v.skills.bar = ['Barbarian_Frenzy', 'Barbarian_RallyingCry', null, null, null, null]; v.skills.tree[tree] = 1; P.changed('all');
+    out.on = gives();
+    await D4READY(keep.cls); P.setBuild(keep);
+    return out;
+  });
+  check('Mọi class: icon skill đổi theo mọi nhánh có icon riêng', autoC.icons > 300 && !autoC.icon.length, autoC.icons + ' nhánh' + (autoC.icon.length ? ' · sai: ' + autoC.icon.join(', ') : ''));
+  check('Mọi class: dòng seal / Horadric của bộ trỏ đúng bộ charm', !autoC.sets.length, autoC.sets.join(', '));
+  check('Mọi class: dòng "while Fortified / Berserking / Barrier", "to Bleeding / Weakened…" có điều kiện tự tìm', !autoC.other.length, autoC.other.join(', '));
+  check('Điều kiện tự tìm trong build: học Rallying Cry — Fortify thì có Fortify, bỏ thì không', autoC.off === 0 && autoC.on > 0, autoC.off + ' → ' + autoC.on);
+  // Danh sách build: bấm vào dòng là mở, nút Xoá còn, không còn nút Mở
+  const cur = await page.evaluate(() => { P.store.save(); return { id: P.store.currentId, name: P.build.name }; });
+  await page.evaluate(async () => { const b = P.clone(P.build); b.name = 'Build khác'; P.setBuild(b); });
+  await page.locator('.dock button', { hasText: 'Danh sách build' }).click();
+  const blRow = page.locator('.build-item').filter({ has: page.getByText(cur.name, { exact: true }) }).first();
+  const blBtns = await blRow.locator('button').allInnerTexts();
+  await blRow.locator('b').click();
+  const blOk = await page.waitForFunction((c) => P.store.currentId === c.id && P.build.name === c.name && !document.querySelector('.build-list'), cur, { timeout: 5000 }).then(() => true, () => false);
+  check('Danh sách build: bỏ nút Mở, bấm vào dòng là mở build, giữ nút Xoá', blOk && !blBtns.includes('Mở') && blBtns.includes('Xoá'), blBtns.join(', '));
   await page.evaluate(() => P.changed('gear'));
   await page.locator('.tal-charm').nth(0).hover();
   await wait(250);

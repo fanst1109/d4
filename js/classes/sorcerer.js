@@ -26,6 +26,8 @@
   // nguyên tố của skill sau nhánh đã học (Prismatic Familiar: cả 3)
   const elements = (e, id) => (id === FAMILIAR && e.mod(id, 'UpgradeD') ? Object.values(ELEMENT) : [ELEMENT[typeOf(e, id)]]);
   const barElements = (e) => new Set(e.bar.flatMap((id) => elements(e, id)));
+  // hệ của từng Enchantment đang trang bị (1 Enchantment có thể rỗng)
+  const enchTypes = (e) => e.mechs.filter((m) => m.skill).map((m) => typeOf(e, m.skill));
   // hệ của đòn đang tính
   const dtypeNow = (e) => (e.ctx.dtype && e.ctx.dtype !== 'auto' ? e.ctx.dtype : e.sk ? typeOf(e, e.sk.id) : null);
   const overpower = (e) => +e.ctx.overpower || 0;
@@ -153,7 +155,7 @@
     'node:Static Surge': (n) => [[n[0], 'barel:Shock']],
     'node:Ceaseless Conduit': (n) => [[n[0], 'crackle'], [n[0] * 4, ENERGY + '&crackle', null, 'đủ charges']],
     'node:Elemental Summoner': (n) => [[n[0], CONJ, COST], [n[1], 'conjel']],
-    'node:Enchantment Master': (n) => [[n[1], 'ench:1', null, 'khác nguyên tố'], [n[2], 'ench:2', null, 'cùng nguyên tố']],
+    'node:Enchantment Master': (n) => [[(e) => (new Set(enchTypes(e)).size > 1 ? n[1] : n[2]), 'enchel']],
     'node:Fundamental Release': (n) => [[(e) => Math.min(n[1], n[0] * barElements(e).size), 'dot&types:Fire,Lightning,Cold', null, '× số nguyên tố trên bar']],
     // --- glyph ---
     'glyph:Elementalist+': (n) => [[(e) => n[0] * barElements(e).size, null, null, '× số nguyên tố trên bar']],
@@ -357,11 +359,11 @@
       nodef: (e) => !DEFENSIVE.some((id) => e.onBar(id)),
       conjel: (e) => e.bar.some((id) => e.data.skills[id].category === 'Conjuration' && (id === FAMILIAR && !!e.mod(id, 'UpgradeD') ? !!ELEMENT[dtypeNow(e)] : typeOf(e, id) === dtypeNow(e))),
       ultel: (e) => e.bar.some((id) => e.data.skills[id].category === 'Ultimate' && typeOf(e, id) === dtypeNow(e)),
-      ench: (e, a) => e.mechs.filter((m) => m.skill && typeOf(e, m.skill) === dtypeNow(e)).length === +a[0],
+      enchel: (e) => enchTypes(e).length > 1 && enchTypes(e).includes(dtypeNow(e)), // Enchantment Master: tự xem 2 Enchantment đang trang bị
     },
     COND_LABEL: {
       elem: (a) => a + ' Skill', barel: (a) => 'bar có ' + a + ' Skill', crackle: 'có Crackling Energy', fero: 'có Ferocity', op4: 'Overpower ≥ 4', nodef: 'bar không có Defensive',
-      conjel: 'cùng hệ với Conjuration trên bar', ultel: 'cùng hệ với Ultimate trên bar', ench: (a) => (a === '1' ? '1 Enchantment cùng hệ' : '2 Enchantment cùng hệ'),
+      conjel: 'cùng hệ với Conjuration trên bar', ultel: 'cùng hệ với Ultimate trên bar', enchel: 'cùng hệ với Enchantment đang trang bị',
     },
     GLYPH: [[/Conjuration Skills gain .*Critical Strike Damage/, 'crit&tags:Conjuration'], [/Conjuration Skills/, 'tags:Conjuration'], [/Mastery Skills/, 'tags:Mastery'], [/Crackling Energy deals/, ENERGY], [/Ice Spikes deal/, SPIKE],
       [/Burning damage/, BURN], [/Burning targets/, ''], [/Chilled targets/, 'cc'], [/while Healthy/, 'healthy']],
