@@ -280,6 +280,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       const b = P.newBuild(cls); P.setBuild(b);
       const v = P.variant(), d = P.data(), a = Object.values(d.aspects).find((x) => x.name === asp), base = Object.values(d.bases).find((x) => x.slots.includes('Amulet'));
       v.gear.Amulet = Object.assign(P.newGear('legendary'), { base: base.id, aspect: a.id });
+      const wp = Object.values(d.bases).find((x) => x.slots.includes('Weapon1')); v.gear.Weapon1 = Object.assign(P.newGear('legendary'), { base: wp.id });
       const ids = id && d.skills[id] ? [id] : Object.values(d.skills).filter((s) => !s.isPassive && (s.mods || []).some((m) => m.frame)).map((s) => s.id);
       let hit = null;
       for (const sid of ids) {
@@ -291,14 +292,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
         if (hit) break;
       }
       P.changed('all');
-      if (br) { // Searing Impact: dòng ghi cách ra số, khớp số ở cột; Critical Damage (Meteorite) mở ra được, tích các hệ số = tổng
+      if (br) { // Searing Impact: dòng ghi cách ra số, khớp số ở cột; đòn trực tiếp luôn Crit, Overtime không
         const q = P.calc.skillBreakdown(v, hit).dots, m = q.find((x) => x.label === 'Meteorite'), bn = q.find((x) => x.label === 'Meteorite · Burning');
-        const row = [...document.querySelectorAll('.dm-extra')].find((x) => x.textContent.includes(asp)), crit = [...document.querySelectorAll('.sk-line')].find((x) => x.dataset.id === 'cb0');
-        if (!crit.classList.contains('expanded')) crit.querySelector('.sk-toggle').click();
-        const f = Object.fromEntries([...document.querySelectorAll('.sk-line')].filter((x) => /^cb0:/.test(x.dataset.id)).map((x) => [x.dataset.id.slice(4), x.querySelector('.sk-value').textContent]));
+        const row = [...document.querySelectorAll('.dm-extra')].find((x) => x.textContent.includes(asp));
+        const sum = P.calc.skillBreakdown(v, hit), part = (x, kr) => x.base * x.pools.total * kr;
         const k = (s) => parseFloat(s.replace(/[×,]/g, ''));
         o.note = ((z) => !!z && Math.abs(m.raw * z[1] / 100 - bn.raw) < 0.1 && Math.abs(k(z[2]) - bn.raw) < 0.1)(row.textContent.match(/mỗi Meteorite × ([\d.]+)% × \d+ = ([\d,.]+)% vũ khí, trong 4s/)) && !/\+[\d,.]+%$/.test(row.textContent);
-        o.crit = Math.abs(k(f.f) * k(f.g) * k(f.i) * k(f.a) / k(f.t) - 1) < 0.02;
+        o.crit = m.final > 0 && bn.final > 0 && Math.abs(m.final / part(m, m.pools.crit.k) - 1) < 1e-9 && m.pools.crit.k > 1.4 && Math.abs(bn.final / part(bn, 1) - 1) < 1e-9 && Math.abs(m.pools.crit.gear * m.pools.crit.add * m.pools.crit.ind * m.pools.vuln * m.pools.dr / (m.pools.total * m.pools.crit.k) - 1) < 1e-9 && Math.abs((sum.hitFinal + sum.dots.reduce((q2, x) => q2 + x.final, 0)) / sum.total - 1) < 1e-9; // trực tiếp luôn Crit, Overtime không Crit
       }
       o[asp] = !!hit && [...document.querySelectorAll('.dm-extra .dm-name')].some((x) => x.textContent === asp);
     }
@@ -690,7 +690,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     rank: (document.querySelector('#sec-calc .ch-rank') || {}).title,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
   check('Calculations: cây Energy Cost / Attack Speed Breakpoint / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
-    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Attack Speed Breakpoint' && tree.lines[2] === 'Hit' && tree.lines.includes('Sát thương cuối') && tree.lines.includes('Critical Damage (Hit)') &&
+    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Attack Speed Breakpoint' && tree.lines[2] === 'Hit' && tree.lines.includes('Sát thương cuối') && !tree.lines.some((x) => /Critical Damage/.test(x)) && tree.lines.includes('Critical Chance') &&
     tree.hit === tree.want && tree.inputs === 0 && /^Rank \d+ = \d+ điểm skill tree/.test(tree.rank || '') &&
     tree.rankSrc.length >= 1 && tree.rankSrc.every((x) => x.m && !x.c), JSON.stringify(tree));
   // mở Main Stat → tắt 1 nguồn → damage đổi
@@ -1147,8 +1147,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const b = P.calc.skillBreakdown(P.variant());
     const run = P.calc.run(P.variant(), { dot: false }).out;
     const sec = document.querySelector('#sec-dmg');
-    return { calcUi: sec.querySelectorAll('.dm-final, .dm-step, .dm-skill b').length, txt: /Sát thương cuối|Weapon Damage/.test(sec.textContent), total: !!sec.querySelector('.dm-total'), hitOk: Math.abs(b.hitFinal - b.hitBase * b.poolsHit.total) < 1e-6,
-      sameRun: b.hitPct ? Math.abs(b.hitFinal - run.non_crit_damage * b.hitPct / (run.skill_multiplier * 100)) / Math.max(1, b.hitFinal) < 1e-9 : true };
+    return { calcUi: sec.querySelectorAll('.dm-final, .dm-step, .dm-skill b').length, txt: /Sát thương cuối|Weapon Damage/.test(sec.textContent), total: !!sec.querySelector('.dm-total'), hitOk: Math.abs(b.hitFinal / (b.hitBase * b.poolsHit.total * b.poolsHit.crit.k) - 1 || 0) < 1e-9,
+      sameRun: b.hitPct ? Math.abs(b.hitFinal - run.crit_damage * b.hitPct / (run.skill_multiplier * 100)) / Math.max(1, b.hitFinal) < 1e-9 : true };
   });
   check('Damage Modifiers chỉ hiện thông số (hệ số từng rổ + tổng hệ số), không còn bảng tính damage / số damage; calc khớp §4', fin.calcUi === 0 && !fin.txt && fin.total && fin.hitOk && fin.sameRun, JSON.stringify(fin));
   // overtime: skill có "damage over N seconds"
@@ -1199,8 +1199,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     out.cls = Object.keys(P.CLASS).length; out.ready = P.CLASSES.map((c) => c.id).join();
     return out;
   });
-  check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái mạnh hơn, không phụ thuộc thứ tự trên bar; đổi rổ Crit hoặc skill không gây damage → không báo; class tách ở js/classes',
-    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && only.critEmpty && only.shroudEmpty && only.cls === 8 && only.ready.startsWith('rogue'), JSON.stringify(only));
+  check('Damage Modifiers / Calculations / so sánh chỉ gồm skill tự gây damage (bỏ Imbuement, Dark Shroud, Concealment); 2 Imbuement → cái mạnh hơn, không phụ thuộc thứ tự trên bar; đổi rổ Crit → báo (đòn trực tiếp luôn Crit), đổi skill không gây damage → không báo; class tách ở js/classes',
+    only.dm === 'Flurry,Barrage' && only.calc === only.dm && only.cur === 'Rogue_Flurry' && only.name === 'Base Skill + Poison Imbuement' && only.bar === 'Rogue_Flurry,Rogue_Barrage' && !only.critEmpty && only.shroudEmpty && only.cls === 8 && only.ready.startsWith('rogue'), JSON.stringify(only));
 
   // ---- Paragon: đọc đúng mô tả node Legendary / glyph (số và điều kiện) ----
   const pgTxt = await page.evaluate(() => {
@@ -1332,8 +1332,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const v = P.variant(), R = 'Rogue_RainofArrows'; v.calc = { ...v.calc, skill: R, on: {}, off: {} }; P.changed('all');
     const open = (id) => { const t = document.querySelector(`#sec-calc .sk-line[data-id="${id}"]:not(.expanded) > .sk-head .sk-toggle`); if (t) t.click(); };
     open('dmg'); open('hind');
-    const kids = () => [...document.querySelectorAll('#sec-calc .sk-line[data-id="hind"] > .sk-children > .sk-line')].slice(1);
-    const calc = kids().map((e) => e.querySelector('.sk-label').textContent.trim()), dmg = [...document.querySelectorAll('#sec-dmg .dm-src')].filter((e) => !/chỉ đòn Crit/.test(e.textContent)).map((e) => e.querySelector('.dm-name').textContent.split(' · ')[0]);
+    const kids = () => [...document.querySelectorAll('#sec-calc .sk-line[data-id="hind"] > .sk-children > .sk-line')].slice(2); // bỏ 2 dòng mặc định: Vulnerable, Critical Strike
+    const calc = kids().map((e) => e.querySelector('.sk-label').textContent.trim()), dmg = [...document.querySelectorAll('#sec-dmg .dm-src')].map((e) => e.querySelector('.dm-name').textContent.split(' · ')[0]);
     const r = { n: calc.length, same: calc.length === dmg.length && calc.every((x, i) => x.endsWith(dmg[i])), smoke: [...calc, ...dmg].filter((x) => /Smoke Grenade —/.test(x)).length };
     const key = P.calc.run(v, { skill: R }).src.find((x) => /^Smoke Grenade — Increased/.test(x.label)).key, t0 = P.calc.skillBreakdown(v, R).total;
     v.calc.on = { [key]: true }; r.forced = P.calc.skillBreakdown(v, R).total / t0;
@@ -1567,7 +1567,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.changed('all');
     const tr = [...document.querySelectorAll('#sec-dmg tr')].find((t) => /^Không Crit/.test(t.textContent));
     const r = { pct: a.raw, sec: a.sec, imbue: a.imbue, burst: !!a.burst, x2: +x2.toFixed(3), heads: [...document.querySelectorAll('#sec-dmg .dm-colh th.dm-c')].map((t) => t.textContent), crit: [...tr.querySelectorAll('td.dm-c')].map((t) => t.textContent !== '—'),
-      calc: [...document.querySelectorAll('#sec-calc .sk-label')].some((t) => t.textContent === 'Critical Damage (Nổ)') };
+      calc: [...document.querySelectorAll('#sec-calc .sk-label')].some((t) => /^Nổ/.test(t.textContent) && /luôn Crit/.test(t.closest('.sk-head').textContent)) };
     [v.skills, v.calc, v.extras, v.gear, v.talisman] = JSON.parse(saved); P.changed('all');
     return r;
   });
@@ -1983,7 +1983,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 2927.4304e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 2927.96328e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',

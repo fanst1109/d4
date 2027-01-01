@@ -180,6 +180,10 @@ final_damage = weapon_avg_damage
 # Direct Damage Crit:
 base_crit_factor = 1.50 (khi nổ Crit)
 
+# Rule của app: sát thương trực tiếp (Hit, đòn phụ, vụ nổ) LUÔN tính là Crit, kể cả khi Crit Chance < 100%.
+# Damage Over Time (Overtime) KHÔNG Crit, không nhận dòng Critical Strike Damage.
+# Sát thương cuối = Hit (Crit) + Đòn phụ (Crit) + Overtime
+
 # Trung bình Crit theo tỷ lệ (Expected Crit Factor):
 effective_crit_chance = min(crit_chance, 1.0)
 expected_crit_factor = 1 + (effective_crit_chance * 0.50)
@@ -398,8 +402,8 @@ Nguồn có điều kiện thì app tự xét, người dùng không phải tick
 Những con số nào cần hiện ở bảng stats, theo thứ tự:
 
 ```text
-1. Final Damage (1 hit - Không Crit, có Vulnerable)
-2. Final Damage (1 hit - Có Crit & Vulnerable)
+1. Final Damage = sát thương trực tiếp (luôn Crit, có Vulnerable) + Overtime (không Crit) — §4.1
+2. Critical Chance
 3. Expected DPS trung bình (tính theo crit_chance và actual_aps)
 4. Effective Multiplier từng rổ (Main Stat, Additive, Gear Affix [x], Independent [x]) để so sánh đồ
 5. Effective HP (EHP) & Total Damage Reduction (%)

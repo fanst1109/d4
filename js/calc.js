@@ -1219,14 +1219,18 @@
   //   base = Weapon × Skill % × Main Stat (Dex)  → số hiện trong tooltip skill
   //   hit  = base × Additive × Gear × Multiplicative × Vulnerable × (1 − Enemy DR)
   //   overtime = base_dot × các rổ với điều kiện DoT bật (rổ Gear DoT [x], nguồn "damage over time")
-  //   final = hit + overtime (không Crit)
+  //   final = hit × Crit + đòn phụ × Crit + overtime: sát thương trực tiếp LUÔN tính Crit, Damage Over Time không Crit (§4.1)
   // tích các rổ của 1 lần tính
   const poolsOf = (x) => {
     const out = x.out, vuln = x.inp.is_vuln ? VULN_FACTOR : 1, dr = 1 - x.inp.monster_dr;
     const gear = out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket;
     const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
     const nInd = x.src.filter((q) => q.on && IND.includes(q.bucket)).length;
-    return { add: out.additive_bucket_multiplier, gear, ind: out.independent_multiplier, nInd, vuln, dr, total: out.additive_bucket_multiplier * gear * out.independent_multiplier * vuln * dr, src: x.src, out };
+    // rổ của đòn Crit: k = tổng hệ số Crit = gear [x] × [+] vào Additive × 1.5 × các dòng [x] khác
+    const k = out.non_crit_damage ? out.crit_damage / out.non_crit_damage : CRIT_FACTOR, gearK = out.gear_crit_bucket || 1;
+    const addK = out.additive_bucket_multiplier_crit ? out.additive_bucket_multiplier_crit / out.additive_bucket_multiplier : 1;
+    const crit = { k, gear: gear * gearK, add: out.additive_bucket_multiplier * addK, ind: out.independent_multiplier * k / gearK / addK };
+    return { crit, add: out.additive_bucket_multiplier, gear, ind: out.independent_multiplier, nInd, vuln, dr, total: out.additive_bucket_multiplier * gear * out.independent_multiplier * vuln * dr, src: x.src, out };
   };
   const skillBreakdown = (v, id, over) => { v = v || P.variant(); return memoBuild('b|' + (id || '') + '|', v, over, () => breakdown(v, id, over)); };
   function breakdown(v, id, over) {
@@ -1321,10 +1325,10 @@
     dots.forEach((x) => {
       const key = x.imbue + (x.burst ? '|burst' : '');
       x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || poolsOf(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb })));
-      x.final = base1 * x.pct * x.pools.total;
+      x.final = base1 * x.pct * x.pools.total * (x.burst ? x.pools.crit.k : 1);
     });
     const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
-    const hitFinal = hitBase * ph.total, dotFinal = dots.reduce((a, x) => a + x.final, 0);
+    const hitFinal = hitBase * ph.total * ph.crit.k, dotFinal = dots.reduce((a, x) => a + x.final, 0);
     return { asK, hitPctBase, imbue: r.imbue, id: s.id, name: s.name, rank, weapon: o.weapon_avg_damage, main: o.main_stat_multiplier, base1, hitPct, dotPct, dots, optDots, dotSec: dotSecs.length === 1 ? dotSecs[0] : null,
       hitBase, dotBase, poolsHit: ph, poolsDot: pd, hitFinal, dotFinal, total: hitFinal + dotFinal };
   }
@@ -1338,9 +1342,9 @@
       const ov = { skill: id, arsenal: x.ars || r.arsenal, dtype: cdef.partType(x, e, r.dtype), ...(x.burst ? (x.main ? null : { extra: true }) : { dot: true }), ...(x.part ? { part: x.part } : null) };
       const key = JSON.stringify(ov), rr = seen[key] || (seen[key] = poolsOf(run(v, ov)));
       const b1 = base1(rr.out);
-      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total };
+      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total * (x.burst ? rr.crit.k : 1) };
     });
-    const hitBase = base1(o) * p.hit, hitFinal = hitBase * ph.total;
+    const hitBase = base1(o) * p.hit, hitFinal = hitBase * ph.total * ph.crit.k;
     const directSum = hitFinal + dots.filter((x) => x.burst).reduce((a, x) => a + x.final, 0);
     if (directSum && cdef.fromHit) cdef.fromHit(e).forEach((x) => dots.push({ ...x, raw: x.pct, type: x.type || 'Physical', derived: directSum, pools: ph, final: directSum * x.pct / 100 }));
     const dotFinal = dots.reduce((a, x) => a + x.final, 0), dotPct = dots.filter((x) => !x.derived).reduce((a, x) => a + x.pct, 0);
