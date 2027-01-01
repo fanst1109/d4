@@ -51,7 +51,7 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     const head = await b.locator('.build-head').allTextContents();
     await item(b, 'Cloud test 1').locator('b').click();
     await b.waitForFunction((i) => P.store.currentId === i && !P.$('.modal-wrap'), id);
-    check('Danh sách chung: bấm Lưu ở máy 1, máy 2 thấy ngay (không cần mã), chia theo class, mở ra y hệt', head.includes('Rogue') && (await data(a)) === (await data(b)), JSON.stringify(head));
+    check('Danh sách chung: bấm Lưu ở máy 1, máy 2 thấy ngay (không cần mã), chia theo class, mở ra y hệt', head.some((x) => /^Rogue\d+$/.test(x)) && (await data(a)) === (await data(b)), JSON.stringify(head));
 
     // season: lưu kèm season của data, hiện nhãn và lọc được (kể cả build chưa rõ season)
     const sea = await a.evaluate(async ([api, i]) => { const o = (await P.cloud.load()).find((x) => x.id === i);

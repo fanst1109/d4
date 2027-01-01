@@ -450,7 +450,12 @@ select.input { cursor: pointer; }
 .share-row { display: flex; gap: 8px; margin-bottom: 16px; } .share-row .input { flex: 1; min-width: 0; }
 .share-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 16px; } .share-save span { flex: 1 1 220px; }
 .build-cls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.build-head { margin: 6px 0 2px; color: #fff; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.build-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 6px 0 4px; background: #141415; }
+.build-head:not(:first-child) { margin-top: 6px; }
+.build-head .cb-class { width: 30px; height: 30px; flex: none; border-color: #6b5a3a; }
+.build-head b { color: #e6d3a7; font: 400 18px/1 DiabloSerif, serif; letter-spacing: .04em; }
+.build-count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: #232325; color: var(--grey-1); font-size: 12px; text-align: center; }
+.build-head::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #6b5a3a, transparent); }
 .modal-foot { display: flex; gap: 8px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
 .menu-list, .build-list { display: flex; flex-direction: column; gap: 8px; }
 .build-item { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #111; border: 1px solid var(--line-2); border-radius: 6px; }

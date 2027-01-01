@@ -255,7 +255,7 @@
       body.replaceChildren(
         h('div.build-cls.build-season', sChip('', 'Mọi season', every.length), seasons.map((n) => sChip(n, seasonName(n), every.filter((x) => (x.season || 0) === n).length))),
         h('div.build-cls', chip('', 'Tất cả', all.length), groups.map(([c, l]) => chip(c.id, c.name, l.length))),
-        h('div.build-list', groups.filter(([c]) => !listCls || c.id === listCls).map(([c, l]) => [h('div.build-head', c.name), l.map(row)]),
+        h('div.build-list', groups.filter(([c]) => !listCls || c.id === listCls).map(([c, l]) => [h('div.build-head', h('span.cb-class.c-' + c.id), h('b', c.name), h('span.build-count', String(l.length))), l.map(row)]),
           all.length || !P.cloud.rows() ? null : h('div.muted', 'Chưa có build nào.')),
         h('p.sm.' + (err ? 'c-warn' : 'muted'), { style: { margin: '10px 0 0' } }, note));
       const ul = P.$('.build-list', body); ul.scrollTop = top; // xoá / tải lại không nhảy về đầu
