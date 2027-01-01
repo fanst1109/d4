@@ -272,6 +272,33 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     await D4READY(keep.cls); P.setBuild(keep);
     return out;
   });
+  // nhóm "Đòn thêm": món tạo ra đòn riêng phải có dòng trong bảng; đồ chung mọi class tính đủ
+  const ext = await page.evaluate(async () => {
+    const keep = P.clone(P.build), o = {};
+    for (const [cls, id, br, asp] of [['sorcerer', 'Sorcerer_Meteor', 'UpgradeB', 'Aspect of Searing Impact'], ['druid', 'Druid_Windshear', null, 'Aspect of the Calm Breeze'], ['spiritborn', null, null, 'Aspect of Infestation'], ['warlock', null, null, 'Aspect of Mutilation']]) {
+      await D4READY(cls);
+      const b = P.newBuild(cls); P.setBuild(b);
+      const v = P.variant(), d = P.data(), a = Object.values(d.aspects).find((x) => x.name === asp), base = Object.values(d.bases).find((x) => x.slots.includes('Amulet'));
+      v.gear.Amulet = Object.assign(P.newGear('legendary'), { base: base.id, aspect: a.id });
+      const ids = id && d.skills[id] ? [id] : Object.values(d.skills).filter((s) => !s.isPassive && (s.mods || []).some((m) => m.frame)).map((s) => s.id);
+      let hit = null;
+      for (const sid of ids) {
+        for (const k of br ? [br] : [null, 'UpgradeA', 'UpgradeB', 'UpgradeC']) {
+          v.skills.tree = {}; d.skillTree.nodes.forEach((n, i) => { if (n.power === sid && (!n.mod || n.mod === k)) v.skills.tree[i] = 1; });
+          v.skills.bar = [sid, null, null, null, null, null]; v.calc = { skill: sid };
+          if (P.calc.partSources(v, sid).some((x) => x.name === asp)) { hit = sid; break; }
+        }
+        if (hit) break;
+      }
+      P.changed('all');
+      o[asp] = !!hit && [...document.querySelectorAll('.dm-extra .dm-name')].some((x) => x.textContent === asp);
+    }
+    await D4READY(keep.cls); P.setBuild(keep);
+    const C = (id) => P.calc.classifyPower(P.calc.rawVals(P.data().uniques[id].desc), 'unique_mult_list', 1, P.data().uniques[id].name).map((c) => Math.round(c.value * 1000) / 1000).join();
+    return { o, v: [C('Ring_Unique_Generic_105_x2'), C('Gloves_Unique_Generic_002'), C('Amulet_Unique_Generic_102')] };
+  });
+  check('Damage Modifiers: aspect tạo đòn riêng (Searing Impact…) có dòng ở nhóm "Đòn thêm"', Object.values(ext.o).every((x) => x), JSON.stringify(ext.o));
+  check('Signet of Pelghain 100 stack, Fists of Fate trung bình, Blood-Mad Idol kèm Berserking 25%', ext.v[1] === '0.955' && ext.v[2] === '0.25,1.3' && Math.abs(+ext.v[0] - 15) < 5, JSON.stringify(ext.v));
   check('Mọi class: icon skill đổi theo mọi nhánh có icon riêng', autoC.icons > 300 && !autoC.icon.length, autoC.icons + ' nhánh' + (autoC.icon.length ? ' · sai: ' + autoC.icon.join(', ') : ''));
   check('Mọi class: dòng seal / Horadric của bộ trỏ đúng bộ charm', !autoC.sets.length, autoC.sets.join(', '));
   check('Mọi class: dòng "while Fortified / Berserking / Barrier", "to Bleeding / Weakened…" có điều kiện tự tìm', !autoC.other.length, autoC.other.join(', '));
@@ -1931,7 +1958,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 836.957e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / (836.957e12 * 1.25) - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',

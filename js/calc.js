@@ -324,6 +324,11 @@
     "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
     "Banished Lord's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
     'Ring of Starless Skies': (b, n) => [{ bucket: b, value: n[1], cond: null }], // đủ stack
+    'Fists of Fate': (b, n) => [{ bucket: b, value: (n[0] + n[1]) / 2 - 1, cond: null, part: 'trung bình' }], // 1% → 390%
+    // "permanently take N%[x] increased Cold damage for each second they are Frozen": mô tả không ghi số tối đa, game + maxroll là 100 (§6.4c)
+    'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * 100, cond: 'types:Cold&cc', stacks: 100 }],
+    // luôn Berserking (25%[x]) + đang Burning. Class có cơ chế Berserking riêng thì phần 25% nằm ở dòng Berserking
+    'Blood-Mad Idol': (b, n) => [...(clsDef().berserkFrom ? [] : [{ bucket: b, value: 0.25, cond: null, part: 'Berserking' }]), { bucket: b, value: n[1], cond: null, part: 'Burning' }],
     'Aspect of Creeping Death': (b, n) => n.map((value) => ({ bucket: b, value, cond: 'dot' })),
   };
   // name: tên hiệu ứng, để class khai báo riêng (fx trong js/classes/<class>.js); không có thì đọc mô tả
@@ -1309,6 +1314,30 @@
       hitBase, dotBase: base1(o) * dotPct, poolsHit: ph, poolsDot: null, hitFinal, dotFinal, total: hitFinal + dotFinal };
   }
 
+  // Aspect / unique / charm / bonus set nào tạo ra hoặc tăng đòn riêng của skill (Burning của Searing Impact, echo…): tháo thử từng món
+  // rồi so các đòn. Những phần này không phải hệ số nhân nên không có trong danh sách nguồn (FORMULA §7.1b)
+  const partSources = (v, id) => { v = v || P.variant(); return memoBuild('ps|' + (id || '') + '|', v, null, () => {
+    const cdef = clsDef(), e = run(v, id ? { skill: id } : null).env;
+    if (!cdef.parts || !e || !e.id) return [];
+    const list = (x) => { const p = cdef.parts(x), m = new Map(); if (p) { if (p.hit) m.set('', p.hit); p.more.forEach((q) => m.set(q.label, (m.get(q.label) || 0) + q.pct)); } if (p && cdef.fromHit) cdef.fromHit(x).forEach((q) => m.set('>' + q.label, q.pct)); return m; }; // '>' = Bleeding tính từ sát thương trực tiếp
+    const base = list(e), nm = (n) => String(n).replace(/ \(Crucible\)$/, '');
+    const without = (n, set) => {
+      const x = Object.create(e);
+      if (set) { x.setCount = (a, k) => a !== n && e.setCount(a, k); x.wears = (a) => a !== n && e.wears(a); } else {
+        x.powers = e.powers.filter((p) => nm(p.name) !== n);
+        ['wears', 'aspect', 'unique'].forEach((f) => { x[f] = (a) => (nm(a) === n ? (f === 'wears' ? false : null) : e[f](a)); });
+      }
+      return list(x);
+    };
+    const sets = Object.values(v.talisman && P.data().charmSets || {}).filter((c) => c.bonuses.some((b) => e.setCount(c.name, b.n)));
+    const cand = [...new Map(e.powers.map((p) => [nm(p.name), p.desc])), ...sets.map((c) => [c.name, c.bonuses.map((b) => b.text).join(' '), true])];
+    return cand.map(([name, desc, set]) => {
+      const o = without(name, set), add = [];
+      base.forEach((pct, label) => { const d = pct - (o.get(label) || 0); if (Math.abs(d) > 1e-6) add.push({ label, pct: d, isNew: !o.has(label) }); });
+      return { name, text: plainBr(desc), set: !!set, add };
+    }).filter((x) => x.add.length);
+  }); };
+
   function sourceList() {
     const src = [];
     const add = (o) => {
@@ -1783,7 +1812,7 @@
     BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    formula, classifyLine, classifyPower, givesOf, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     GIVES_FEROCITY, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

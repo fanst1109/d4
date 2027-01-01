@@ -443,11 +443,22 @@
     const critGear = (c) => (c.crit ? 1 + src.filter((x) => x.bucket === 'gear_crit_mult_list' && onIn(c, x)).reduce((t, x) => t + x.value, 0) : 1);
     const gearOf = (c) => c.p.gear * (critOn ? critGear(c) : 1), indOf = (c) => indBase(c.p) * (critOn ? critAll(c) / critGear(c) : 1);
     const totOf = (c, crit) => c.p.gear * c.p.add * indBase(c.p) * potOf(c) * (crit ? critAll(c) : 1);
+    // đòn thêm: aspect / unique / set tạo ra đòn riêng (không phải hệ số nhân) → ghi % vũ khí ở đúng cột của đòn đó
+    const extraRows = (bk ? P.calc.partSources(P.variant(), bk.id) : []).map((x) => {
+      const val = cols.map((c) => x.add.filter((a) => (a.label === '' ? c.label === 'Hit' : bk.dots.some((q) => q.label === a.label && q.pools === c.p && !(c.label === 'Hit')))).reduce((t, a) => t + a.pct, 0));
+      const der = x.add.filter((a) => a.label[0] === '>').reduce((t, a) => t + a.pct, 0);
+      if (!der && !val.some((y) => Math.abs(y) > 1e-6)) return null;
+      const tr = h('tr.dm-row.dm-extra', h('td', h('span.dm-fixed', h('span.dm-name', x.name), h('span.dm-note', der ? `thêm ${num(der, 1)}% sát thương trực tiếp thành sát thương theo thời gian` : x.add.some((a) => a.isNew) ? 'tạo ra đòn này' : 'đổi % của đòn này'))),
+        val.map((y) => cell(y ? (y > 0 ? '+' : '−') + num(Math.abs(y), 1) + '%' : '—', !!y)));
+      P.tip(tr, tip(x.name, '', `<span class="d4-color-lightgray">Phần % vũ khí của đòn có được nhờ món này; đã tính vào sát thương cuối</span><br>${esc(x.text)}`, [], ''));
+      return tr;
+    }).filter(Boolean);
     const empty = () => h('tr.dm-row.zero', h('td', '—'), cols.map(() => h('td.dm-c.no', '')));
 
     const table = h('table.dm-table',
       h('thead', h('tr.dm-colh', h('th', 'Nguồn'), cols.map((c) => h('th.dm-c', h('div', c.label), c.sub ? h('div.dm-csub', c.sub) : null)))),
       h('tbody',
+        extraRows.length ? [head('+', 'dm-ext', 'Đòn thêm', 'aspect / unique / set tạo ra hoặc tăng đòn riêng, tính theo % vũ khí'), extraRows] : null,
         head('[x]', 'dm-gear', 'Multiplier', 'cộng trong từng rổ gear, nhân giữa các rổ'),
         gearRows.length ? gearRows : [empty()],
         foot('Multiplier', gearOf),

@@ -27,6 +27,7 @@
 | Hiệu ứng cộng dồn: luôn tính đủ stack | §6.4c |
 | Maximum resource (Melted Heart of Selig = +100%) | §6.4d |
 | Thứ tự các dòng Multiplicative | §7.1 |
+| Aspect / unique / set tạo ra đòn riêng → nhóm "Đòn thêm" | §7.1b |
 | Icon skill đổi theo Upgrade | §7.2 |
 | Điều kiện (Fortified, Berserking, Bleeding…) tự tìm trong build, không hỏi | §6.5b |
 
@@ -350,6 +351,7 @@ Chung cho MỌI aspect, MỌI class:
 ```text
 - Item / aspect / charm có hiệu ứng cộng dồn ("stacking up to N times", "for each stack … up to N"): luôn tính ở số stack tối đa.
   Mô tả không ghi số tối đa thì lấy theo cơ chế game (maxroll): Ferocity tối đa 4 stack (Scoundrel's Kiss 19.5% × 4 = 78%[x]).
+  Signet of Pelghain tối đa 100 stack (quái Frozen 100 giây): 19.5% × 100 = 1950%[x].
   giá trị = giá trị mỗi stack × N (cộng trong cùng nguồn), vd Crown of Lucion: 9.75%[x] × 6 = 58.5%[x].
 - Mọi chỉ số khác trong cùng câu cũng × N, vd Crown of Lucion: Resource Cost +30% × 6 = +180%.
 - Resource cost của skill: cost = base_cost × (1 + Σ resource_cost_increase) × (1 − Σ resource_cost_reduction)
@@ -411,6 +413,11 @@ Dùng chung cho bảng Multiplicative ở Damage Modifiers và ở Calculations,
 7. Glyph
 8. Còn lại: Skill tree, Gem, Rune, Mercenary
 ```
+
+### 7.1b Nhóm "Đòn thêm" (mọi class)
+
+Aspect / unique / charm / bonus set tạo ra hoặc đổi một đòn riêng (Burning của Aspect of Searing Impact, echo của Deathless Visage…) không phải hệ số nhân nên không nằm trong 3 rổ. Bảng Damage Modifiers ghi ở nhóm "Đòn thêm", số là **% vũ khí** của phần đó, đặt đúng cột của đòn. Cách tìm: tháo thử từng món rồi so các đòn của skill.
+Ví dụ Searing Impact: Meteorite 87.5% × 6 viên × 120% = 630% thành Burning trong 4 giây.
 
 ### 7.2 Icon skill đổi theo Upgrade
 

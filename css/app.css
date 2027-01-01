@@ -1095,6 +1095,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh.dm-add .dm-badge { background: #4cbb5c; }
 .dm-table .dm-gh.dm-ind .dm-badge { background: #a88bf0; }
 .dm-table .dm-gh.dm-pot .dm-badge { background: #3fc1b0; }
+.dm-table .dm-gh.dm-ext .dm-badge { background: #d9738c; }
 .dm-table .dm-gh .dm-title { color: #fff; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
 .dm-table .dm-gh .dm-desc { color: var(--grey-3); font-size: 12px; margin-left: 10px; }
 .dm-table .dm-row td { color: var(--grey-1); }
