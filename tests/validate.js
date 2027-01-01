@@ -306,6 +306,20 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const C = (id) => P.calc.classifyPower(P.calc.rawVals(P.data().uniques[id].desc), 'unique_mult_list', 1, P.data().uniques[id].name).map((c) => Math.round(c.value * 1000) / 1000).join();
     return { o, v: [C('Ring_Unique_Generic_105_x2'), C('Gloves_Unique_Generic_002'), C('Amulet_Unique_Generic_102')] };
   });
+  const subBase = await page.evaluate(async () => {
+    const keep = JSON.stringify(P.build); await D4READY('sorcerer'); P.setBuild(P.newBuild('sorcerer'));
+    const d = P.data(), w = P.variant(), M = 'Sorcerer_Meteor', wp = Object.values(d.bases).find((x) => x.slots.includes('Weapon1'));
+    w.gear.Weapon1 = Object.assign(P.newGear('legendary'), { base: wp.id });
+    d.skillTree.nodes.forEach((n, i) => { if (n.power === M && (n.kind === 'skill' || n.mod === 'UpgradeB')) w.skills.tree[i] = 1; });
+    w.skills.bar[0] = M; w.calc = { ...w.calc, skill: M }; P.changed('all');
+    const b = P.calc.skillBreakdown(w, M), x = b.dots[0], o = { eq: x.base > 0 && Math.abs(x.base - b.weapon * b.main * x.raw / 100) < 1e-6 * x.base, want: Math.round(x.base).toLocaleString('en-US') };
+    const tg = () => [...document.querySelectorAll('#sec-calc .sk-toggle')].find((e) => /^Đòn phụ · Meteorite/.test(e.parentElement.textContent));
+    if (tg()) tg().click(); // mở dòng Meteorite, đo xong đóng lại
+    o.text = document.querySelector('#sec-calc').textContent.match(/Base damage:?\s*[\d,.]+/g);
+    if (tg()) tg().click();
+    P.setBuild(JSON.parse(keep)); await D4READY(P.build.cls); P.changed('all'); return o;
+  });
+  check('Calculations: đòn phụ (Meteorite) có dòng Base damage riêng', subBase.eq && (subBase.text || []).some((t) => t.endsWith(subBase.want)), JSON.stringify(subBase));
   check('Damage Modifiers: aspect tạo đòn riêng (Searing Impact…) có dòng ở nhóm "Đòn thêm"', Object.values(ext.o).every((x) => x), JSON.stringify(ext.o));
   check('Signet of Pelghain 10 stack (Stagger 2 lần × 5 giây), Fists of Fate trung bình, Blood-Mad Idol kèm Berserking 25%', ext.v[1] === '0.955' && ext.v[2] === '0.25,1.3' && ext.v[0] === '1.95', JSON.stringify(ext.v));
   // bộ đọc mô tả chung: điều kiện và giá trị đúng cho cả aspect chưa build nào dùng (FORMULA §6.4c)
