@@ -180,21 +180,49 @@
   }
 
   function myBuilds() {
-    const list = P.store.list();
-    const body = h('div.build-list',
-      list.length ? list.map((it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''),
-        h('div.grow', h('b', it.name), h('div.muted.sm', it.cls + ' · ' + new Date(it.updated).toLocaleString('vi-VN'))),
-        h('button.btn.sm', { onclick: () => { P.store.open(it.id); P.$('.modal-wrap').remove(); } }, 'Mở'),
-        h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá "' + it.name + '"?')) { P.store.remove(it.id); P.$('.modal-wrap').remove(); myBuilds(); } } }, 'Xoá')))
-        : h('div.muted', 'Chưa có build nào được lưu trên máy này.'),
-      h('p.muted.sm', 'Build lưu trong localStorage của trình duyệt này. Muốn chuyển máy: dùng Share link hoặc Export JSON.'));
-    P.modal('Build của tôi', body, {
+    const body = h('div');
+    const draw = () => {
+      const list = P.store.list();
+      body.replaceChildren(h('div.build-list',
+        list.length ? list.map((it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''),
+          h('div.grow', h('b', it.name), h('div.muted.sm', it.cls + ' · ' + new Date(it.updated).toLocaleString('vi-VN'))),
+          h('button.btn.sm', { onclick: () => { P.store.open(it.id); close(); } }, 'Mở'),
+          h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá "' + it.name + '"?' + (P.cloud.on() ? ' Các máy khác cũng xoá theo.' : ''))) { P.store.remove(it.id); draw(); } } }, 'Xoá')))
+          : h('div.muted', 'Chưa có build nào được lưu trên máy này.'),
+        cloudBox()));
+    };
+    let live = true;
+    P.on('cloud', () => { if (live && (P.cloud.on() || !P.$('.cloud-in input:focus'))) draw(); });
+    draw();
+    const close = P.modal('Build của tôi', body, {
+      onClose: () => { live = false; },
       footer: (close) => [
         h('button.btn', { onclick: () => { close(); P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } }, '+ Build mới'),
         h('span.grow'),
         h('button.btn.ghost', { onclick: close }, 'Đóng'),
       ],
     });
+    P.cloud.sync();
+  }
+
+  // Đồng bộ giữa các máy (js/cloud.js)
+  function cloudBox() {
+    if (P.cloud.on()) {
+      const st = P.cloud.state();
+      return h('div.cloud-box',
+        h('div.grow', h('b', 'Đồng bộ đang bật'), h('div.sm' + (st.err ? '.c-warn' : '.muted'), st.text)),
+        h('button.btn.sm', { onclick: () => P.cloud.sync() }, 'Đồng bộ'),
+        h('button.btn.sm', { title: 'Dán mã này vào máy khác. Ai có mã đều xem và sửa được build của bạn', onclick: async () => { try { await navigator.clipboard.writeText(P.cloud.code()); P.toast('Đã copy mã kết nối'); } catch (e) { prompt('Mã kết nối', P.cloud.code()); } } }, 'Copy mã'),
+        h('button.btn.ghost.sm', { onclick: () => { if (confirm('Ngắt đồng bộ trên máy này? Build vẫn còn ở máy này và trên máy chủ.')) P.cloud.disconnect(); } }, 'Ngắt'));
+    }
+    const input = h('input.input', { type: 'password', placeholder: 'Mã kết nối', autocomplete: 'off' });
+    const go = async () => {
+      try { await P.cloud.connect(input.value); P.toast('Đã bật đồng bộ'); } catch (e) { P.toast('Chưa kết nối: ' + e.message, 'err'); }
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    return h('div.cloud-box',
+      h('div.grow', h('b', 'Đồng bộ giữa các máy'), h('div.muted.sm', 'Build đang chỉ lưu trong trình duyệt này. Dán mã kết nối để lưu lên máy chủ của bạn, hoặc dùng Share / Export để chuyển máy.'),
+        h('div.cloud-in', input, h('button.btn.sm.primary', { onclick: go }, 'Kết nối'))));
   }
 
   // ---------- render ----------
@@ -311,6 +339,7 @@
       await window.D4READY(b.cls);
       P.setBuild(b);
       restoreScroll();
+      P.cloud.sync();
     } catch (e) {
       showBootError(e);
     }

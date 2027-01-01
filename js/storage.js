@@ -1,11 +1,10 @@
-/* storage.js — lưu build KHÔNG cần DB.
+/* storage.js — lưu build trong trình duyệt, không cần server.
  *
  *  1. URL hash   : #b=<build nén deflate + base64url> → copy link là share được.
  *  2. localStorage: danh sách build đã lưu trên máy này + build đang mở (autosave).
  *  3. Export/Import file .json.
  *
- * Mọi chỗ khác chỉ gọi qua P.store.*  → sau này muốn thêm backend (Supabase...)
- * chỉ cần thêm adapter ở đây, UI không đổi.
+ * Mọi chỗ khác chỉ gọi qua P.store.*. Đồng bộ giữa các máy (không bắt buộc): js/cloud.js.
  */
 (function (P) {
   'use strict';
@@ -106,6 +105,7 @@
       }
       writeList(list);
       this.autosave();
+      if (P.cloud) P.cloud.sync();
       return item;
     },
 
@@ -120,6 +120,21 @@
     remove(id) {
       writeList(readList().filter((x) => x.id !== id));
       if (this.currentId === id) this.currentId = null;
+      if (P.cloud) { P.cloud.removed(id); P.cloud.sync(); }
+    },
+
+    // Bản mới hơn từ server (o = null: đã xoá ở máy khác)
+    applyRemote(id, o) {
+      const list = readList(), i = list.findIndex((x) => x.id === id), old = list[i];
+      const same = !!old && this.currentId === id && JSON.stringify(old.data) === JSON.stringify(P.build);
+      if (i >= 0) list.splice(i, 1);
+      if (o) list.push({ id, name: o.name, cls: o.cls, updated: o.updated, data: o.data });
+      writeList(list.sort((a, b) => b.updated - a.updated));
+      if (this.currentId !== id) return;
+      if (o && same) { P.setBuild(P.clone(o.data)); return; } // đang mở, chưa sửa gì → lên bản mới luôn
+      this.currentId = null; // đang sửa dở: giữ nguyên, Lưu sẽ thành bản riêng, không đè bản mới
+      this.autosave();
+      P.toast(o ? 'Build đang mở có bản mới hơn từ máy khác. Bấm Lưu sẽ thành bản riêng.' : 'Build đang mở đã bị xoá ở máy khác. Bấm Lưu để giữ lại.', 'warn');
     },
 
     exportFile() {

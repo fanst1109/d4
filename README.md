@@ -10,6 +10,7 @@ Planner build Diablo 4 chạy hoàn toàn trên trình duyệt: HTML/JS thuần,
 - **Skill Tree**: vẽ cây skill theo toạ độ trong game. Click trái +1 rank, click phải −1 rank. Cộng vào upgrade thì tự cộng skill chính; bỏ điểm cuối của skill thì trả lại luôn điểm upgrade. Có kiểm tra node nối nhau, nhóm chỉ được chọn 1, nhánh mở theo level. Passive (talent) ở panel bên phải.
 - **Paragon**: ghép nhiều board qua gate, xoay board, gắn glyph (có hiện vùng bán kính), cộng điểm theo luật ô kề nhau.
 - **Compare Build**: tải 2 file JSON (Export) để so sát thương, từng rổ nhân, chỉ số, đồ, skill, Paragon; chỉ hiện chỗ khác nhau.
+- **Đồng bộ** (không bắt buộc): "Build của tôi" → dán mã kết nối tới API riêng (`server/d4-api`) để dùng chung build giữa các máy.
 - **Điện thoại**: bố cục 1 cột; chạm node skill / Paragon để mở bảng cộng / bỏ điểm, 2 ngón để zoom, chạm giữ để xem tooltip.
 - **Stats**: tổng stat từ mọi nguồn, chi tiết theo nguồn, và kết quả tính theo `data/formula/FORMULA.md`.
 - **Variant**: mỗi build có nhiều variant (ví dụ leveling / endgame).
