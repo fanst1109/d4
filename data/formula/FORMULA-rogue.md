@@ -61,6 +61,17 @@
                    và độc do chính nhân vật gây ra vẫn không nhận các bonus này. Không có Imitated Imbuement thì = 0
 ```
 
+Bảng tag dùng chung (code: `tagView` trong `js/calc.js`, nơi duy nhất xét tag; test kiểm từng ô):
+
+| Phần sát thương | Tag để nhận bonus | Tag để bị loại ("Non-Basic and Non-Core") |
+|---|---|---|
+| Đòn của nhân vật | tag của skill | tag của skill |
+| Độc Imbuement của nhân vật | Imbuement | Imbuement |
+| Đòn của Shadow Clone | tag của skill gốc + tag của clone | tag của clone |
+| Độc Imbuement của Shadow Clone | Imbuement + tag của clone | Imbuement + tag của clone |
+
+Barrage: tính 1 mũi tên trúng mỗi mục tiêu (user chốt), không tự nhân theo số mũi tên.
+
 Nhánh "becomes a Marksman / Cutthroat Skill" ĐỔI tag (bỏ tag cũ): Shadow Clone Sentry, Dance of Knives Star Shards (Cutthroat → Marksman),
 Puncture Three of a Kind (Marksman → Cutthroat). "is also a … Skill" chỉ thêm tag. Datamine: removeTags.
 

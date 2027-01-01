@@ -26,7 +26,7 @@ n = số vũ khí loại đó mà skill đang dùng. Technique: áp thêm 1 lo�
 
 | Loại | Hiệu ứng |
 |---|---|
-| One-Handed Axe | Crit Chance +10% × n · Lucky Hit: Attack Speed +6% mỗi rìu (mặc định tắt) |
+| One-Handed Axe | Crit Chance +10% × n · Lucky Hit: Attack Speed +6% mỗi rìu (luôn tính, lấy mức tối đa; Technique tính 2 rìu) |
 | One-Handed Mace | 10%[x] × n với quái Stunned / Boss · Lucky Hit cho Berserking |
 | One-Handed Sword | Attack Speed +15% mỗi kiếm sau khi giết quái bị khống chế (mặc định tắt) |
 | Two-Handed Axe | 10%[x] và Crit Chance +5% với quái Vulnerable |

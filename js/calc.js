@@ -1027,6 +1027,15 @@
   }
   // tag của clone: của chính nó theo nhánh đã học (Sentry: bỏ Cutthroat, thêm Marksman + Trap)
   const cloneTags = (v, data, id) => skillTags(v, data, data.skills[id]);
+  // NƠI DUY NHẤT quyết định một phần sát thương mang tag nào (bảng ở FORMULA-rogue R3). Mọi điều kiện tag đều hỏi hàm này:
+  //   have = tag để NHẬN bonus ("Cutthroat Skills deal …") · deny = tag để bị LOẠI ("Non-Basic and Non-Core Skills")
+  //   imbueOt: Overtime do Imbuement gây ra · own: tag của chính Shadow Clone (null: nhân vật tự đánh)
+  function tagView(tags, { own = null, imbueOt = false, imbued = false } = {}) {
+    const self = imbueOt ? ['Imbuement', ...(own || [])] : own || tags;
+    const have = new Set(imbueOt ? self : [...tags, ...(own || []), ...(imbued ? ['Imbued'] : [])]), deny = new Set(self);
+    if (!deny.has('Basic')) have.add('Non-Basic');
+    return { have, deny };
+  }
   // damage của clone = skill mạnh nhất của nhân vật: đòn × N%, Overtime của Imbuement giữ nguyên
   function cloneBreakdown(v, data, s, from, over) {
     const c = clsDef().clone, m = mimicOf(v, data, s.id).map((x) => skillBreakdown(v, x, { ...over, as: s.id })).reduce((a, b) => (b.total > a.total ? b : a));
@@ -1805,25 +1814,19 @@
     const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
     let barTags = null; // tag của mọi skill trên bar
     const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
-    // độc do Shadow Clone gây ra mang tag của clone (FORMULA-rogue R2): nhận bonus Cutthroat / Shade…, không nhận tag của skill bị bắt chước
-    // điều kiện "trừ Basic / Core" xét theo clone (Ultimate), không theo skill bị bắt chước
-    const ownCl = ctx.as && clsDef().clone ? cloneTags(v, data, ctx.as) : null, cloneHas = (g) => !!ctx.noImbued && !!ownCl && ownCl.includes(g);
+    const tv = sk && tagView(sk.tags, { own: ctx.as && clsDef().clone ? cloneTags(v, data, ctx.as) : null, imbueOt: !!ctx.noImbued, imbued });
     const condOne = (c) => {
       if (!c) return true;
       // Overtime do Imbuement gây ra chỉ lấy Base damage của skill (FORMULA-rogue R2): bonus riêng của skill ra đòn (Upgrade, "<Tag> Skills deal …")
       // không áp vào; chỉ nhận dòng ghi Imbuement Skills / đúng tên Imbuement đó
       if (ctx.noImbued && c.startsWith('skill:')) return !!imbue && !!sk && c === 'skill:' + dtype + ' Imbuement';
-      if (ctx.noImbued && /^tags?:/.test(c)) return c.replace(/^tags?:/, '').split(',').some((g) => g === 'Imbuement' || g === 'Non-Basic' || cloneHas(g));
       if (c.startsWith('skill:')) return !!sk && (sk.s.name === c.slice(6) || sk.also === c.slice(6));
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
-      // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)
-      if (c.startsWith('not:') && ctx.noImbued) return !c.slice(4).split(',').includes('Imbuement');
-      if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => (ownCl || sk.tags).includes(g));
-      if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => (g === 'Imbued' ? imbued && !ctx.noImbued : sk.tags.includes(g)));
+      if (c.startsWith('not:')) return !!tv && !c.slice(4).split(',').some((g) => tv.deny.has(g));
+      if (/^tags?:/.test(c)) return !!tv && c.replace(/^tags?:/, '').split(',').some((g) => tv.have.has(g));
       if (c.startsWith('types:')) return c.slice(6).split(',').includes(dtype);
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
-      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && !(ownCl || sk.tags).includes('Basic')));
       if (c === 'hit') return !ctx.dot && !ctx.burst; // chỉ đòn đánh, không áp lên Overtime / vụ nổ infection
       if (c === 'other') return false;
       if (c === 'ferocity') return feroOn;
@@ -1858,14 +1861,14 @@
     dyn.filter((s) => s.bucket === 'crit_chance').forEach((s) => { s.value = s.dyn(env); });
     if (dyn.length) env.crit = Math.min(1, src.filter((s) => s.on && s.bucket === 'crit_chance').reduce((a, s) => a + s.value, 0));
     dyn.filter((s) => s.bucket !== 'crit_chance').forEach((s) => { s.value = s.dyn(env); });
-    return { src, ctx, sk, dtype, rankBonus, raw, imbue, env, weapons, arsenal };
+    return { src, ctx, sk, tv, dtype, rankBonus, raw, imbue, env, weapons, arsenal };
   }
 
   // run(v): nguồn → input của formula() → kết quả
   const run = (v, over) => { v = v || P.variant(); return memoBuild('r|', v, over, () => runNow(v, over)); };
   function runNow(v, over) {
     const data = P.data();
-    const { src, ctx, sk, dtype, raw, imbue, rankBonus, env, arsenal, weapons: use } = collect(v, data, over);
+    const { src, ctx, sk, tv, dtype, raw, imbue, rankBonus, env, arsenal, weapons: use } = collect(v, data, over);
     const on = src.filter((s) => s.on);
     const list = (b, cond) => on.filter((s) => s.bucket === b && (cond ? cond(s) : true)).map((s) => s.value);
     const total = (b) => sum(list(b));
@@ -1923,7 +1926,7 @@
       out.expected_hit_damage = out.non_crit_damage * (1 - out.effective_crit_chance) + out.crit_damage * out.effective_crit_chance;
       out.expected_dps = out.expected_hit_damage * out.actual_aps;
     }
-    return { src, ctx, sk, dtype, raw, imbue, rankBonus, env, arsenal, weapons: use, inp, out };
+    return { src, ctx, sk, tv, dtype, raw, imbue, rankBonus, env, arsenal, weapons: use, inp, out };
   }
 
   P.calc = {

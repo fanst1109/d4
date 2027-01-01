@@ -23,7 +23,7 @@
 
   // B2. Weapon Expertise ở rank 10. n = số vũ khí loại đó mà skill dùng, all = số đang mang. [bucket, giá trị, điều kiện, ghi chú]
   const EXPERTISE = {
-    Axe: (n, all) => [['crit_chance', 0.10 * n], ['as_bucket_1_list', 0.06 * all, 'other', 'Lucky Hit khi Crit']],
+    Axe: (n, all) => [['crit_chance', 0.10 * n], ['as_bucket_1_list', 0.06 * all, null, 'Lucky Hit khi Crit']],
     Mace: (n) => [['passive_mult_list', 0.10 * n, 'cc']],
     Sword: (n, all) => [['as_bucket_1_list', 0.15 * all, 'other', 'sau khi giết quái bị khống chế']],
     Axe2H: (n) => [['passive_mult_list', 0.10 * n, 'vuln'], ['crit_chance', 0.05 * n, 'vuln']],

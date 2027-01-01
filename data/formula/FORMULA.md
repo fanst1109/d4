@@ -400,7 +400,7 @@ Nguồn có điều kiện thì app tự xét, người dùng không phải tick
 - **Critical Strike Chance, Damage Reduction** trong mô tả: tính luôn khi build tạo được (skill của nhánh đó phải có trên bar).
 - **Bộ Set**: dòng seal / Horadric của bộ bật khi bộ đủ 2 món. Mã bộ lấy từ `Condition/X2_Talisman_Set_*_Equipped` trong datamine (mã trên dòng seal khác mã của bộ charm).
 - **"Chance for X to Deal Double Damage" p%**: trung bình × (1 + p) cho skill X. **"Damage Over Time Duration" p%**: × (1 + p) cho Overtime (như maxroll).
-- **Không tự bật**: hiệu ứng khi giết quái, Lucky Hit, dòng "While … Charm equipped" (charm không có dòng nhóm đó để chọn). Ghi rõ lý do, tick để tính.
+- **Không tự bật**: hiệu ứng khi giết quái, Lucky Hit (trừ Attack Speed của One-Handed Axe Expertise), dòng "While … Charm equipped" (charm không có dòng nhóm đó để chọn). Ghi rõ lý do, tick để tính.
 
 ### 6.5c Resolve (mọi class)
 

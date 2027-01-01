@@ -1521,6 +1521,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const notCore = (over) => { const s = { bucket: 'misc_mult_list', value: 0.25 }; v.paragon = { boards: [{ id: 'Paragon_Rogue_00', x: 0, y: 0, rot: 0, glyph: Object.values(d.paragon.glyphs).find((g) => g.name === 'Versatility').id, glyphLvl: 150, alloc: d.paragon.boards.Paragon_Rogue_00.cells.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), parent: null, dir: null }] };
       const l = P.calc.run(v, over).src.filter((x) => /^not:Basic,Core/.test(x.cond || '')); return l.length ? l.every((x) => x.on) : 'không có'; };
     o.versa = [notCore({ skill: 'Rogue_Barrage' }), notCore({ skill: 'Rogue_Barrage', as: 'Rogue_ShadowClone' })].join(); v.paragon = { boards: [] };
+    // bảng tag ở FORMULA-rogue R3: từng ô viết tay, so với tagView của app
+    const tvOf = (over) => { const t = P.calc.run(v, over).tv; return [[...t.have].filter((g) => g !== 'Imbued').sort().join('+'), [...t.deny].sort().join('+')].join(' / '); }, S0 = 'Rogue_Barrage', C0 = 'Rogue_ShadowClone';
+    o.tv = [tvOf({ skill: S0 }), tvOf({ skill: S0, noImbued: true, dot: true }), tvOf({ skill: S0, as: C0 }), tvOf({ skill: S0, as: C0, noImbued: true, dot: true })];
     const shade = 'Tempered_Damage_Rogue_Tag_Shade_Tier3', keepSk = v.skills;
     o.poison = [poison(null, cut), poison('UpgradeC', cut), poison('UpgradeB', shade), poison(null, shade)];
     v.skills = keepSk; v.gear.Ring1 = r1; delete v.gear.Ring2;
@@ -1539,6 +1542,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
     return o;
   });
+  const EXP_TV = ['Chain+Core+Imbueable+Marksman+Non-Basic / Chain+Core+Imbueable+Marksman', 'Imbuement+Non-Basic / Imbuement',
+    'Chain+Core+Cutthroat+Imbueable+Marksman+Non-Basic+Ultimate / Cutthroat+Ultimate', 'Cutthroat+Imbuement+Non-Basic+Ultimate / Cutthroat+Imbuement+Ultimate'];
+  check('Bảng tag: đòn / độc của nhân vật và của Shadow Clone mang đúng tag', JSON.stringify(tagAll.tv) === JSON.stringify(EXP_TV), JSON.stringify(tagAll.tv));
   check('Shadow Clone là Ultimate: nhận bonus "Non-Basic and Non-Core" (Versatility) dù bắt chước skill Core', tagAll.versa === 'false,true', tagAll.versa);
   check('Calculations: Additive [+] nằm trên Multiplier [x]', await page.evaluate(() => { const t = document.querySelector('#sec-calc').textContent, a = t.indexOf('Additive [+]'), m = t.indexOf('Multiplier [x]'); return a >= 0 && a < m; }));
   check('Shadow Clone: độc nhận bonus theo tag của clone (Cutthroat; Sentry thì không; Shade khi học Awakening), độc của nhân vật không đổi',
@@ -2198,6 +2204,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.calc = { ...v.calc, on: { berserking: true } }; res.bz.push(bz()); res.bzK = +(br('Rend').total / t0).toFixed(4);
     v.calc = { ...v.calc, on: {} }; set(B + 'WrathoftheBerserker', ['Upgrade2']); v.skills.bar[5] = B + 'WrathoftheBerserker'; res.bz.push(bz());
     // Technique Two-Handed Sword: +20% sát thương trực tiếp thành Bleeding
+    v.technique = 'Axe'; res.axe = run('DoubleSwing').src.filter((x) => /^exp:(tech:)?Axe:1$/.test(x.key)).map((x) => [x.on, +x.value.toFixed(2)].join()).join(' ');
     v.technique = 'Sword2H'; const rd = br('Rend'), ex = rd.dots.find((x) => /Sword Expertise/.test(x.label)); res.sw = ex && +(ex.final / rd.hitFinal).toFixed(4);
     v.calc = { ...v.calc, skill: B + 'Whirlwind' }; P.setBuild(P.build);
     return res;
@@ -2224,6 +2231,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     bar1.ww[0] === 'Fire' && JSON.stringify(bar1.ww[1]) === '[["Nổ","Fire",0.25],["Burning","Fire",0.699]]' && bar1.cost.value === 25 && bar1.cost.perSec && bar1.im.length === 4, JSON.stringify([bar1.ww, bar1.cost, bar1.im]));
   check('Barbarian: Berserking 25%[x] (tắt khi build không có nguồn, tick tay được), Wrath of the Berserker +25% → 50%[x]; Technique Two-Handed Sword = 20% sát thương trực tiếp thành Bleeding',
     JSON.stringify(bar1.bz) === '[[false,0.25],[true,0.25],[true,0.5]]' && bar1.bzK === 1.25 && bar1.sw === 0.2, JSON.stringify([bar1.bz, bar1.bzK, bar1.sw]));
+  check('One-Handed Axe Expertise: Attack Speed +6% mỗi rìu luôn tính, Technique = 2 rìu', bar1.axe === 'true,0.06 true,0.12', bar1.axe);
   check('Barbarian: khối Weapon Expertise dưới Talisman như maxroll (4 loại đang mang + Technique, menu 7 loại)',
     barUi.exp === 4 && barUi.lab === 'Weapon Expertise' && barUi.icons === 5 && /class-barbarian/.test(barUi.art) && techN === 7 && techNow === 'Polearm', JSON.stringify([barUi, techN, techNow]));
   const bShare = await page.evaluate(async () => [await P.store.shareUrl(), JSON.stringify(P.build)]);
