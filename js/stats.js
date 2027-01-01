@@ -313,9 +313,6 @@
   const IND_ORDER = ['Season', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune', 'Mercenary'];
   // header nhỏ của từng nhóm trong bảng Multiplicative, đúng 8 nhóm của §7.1
   const IND_GROUP = ['Season item', 'Transfiguration', 'Mythic', 'Aspect', 'Charm - Seal', 'Paragon', 'Glyph'];
-  // màu từng nhóm theo loại đồ trong game
-  const IND_COLOR = ['#4fc3d9', '#e5686c', '#c88cff', '#ff9a3c', '#5fd07a', '#f0cf4e', '#6db5ff'];
-  const grpColor = (g) => IND_COLOR[IND_GROUP.indexOf(g)] || '#c4c4c4';
   // "Exploit Weakness: Exploit Weakness" (node Legendary trùng tên board) → ghi 1 lần
   const once = (t) => String(t).replace(/^(.+): \1(?= |$)/, '$1');
   const indGroup = (x) => IND_GROUP[Math.floor(indRank(x))] || 'Skill tree · Gem · Rune · Mercenary · khác';
@@ -458,7 +455,7 @@
         () => { const c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!critOn === isDot) (critOn ? c.off : c.on)[K] = true; P.changed('stats'); }),
     ];
     // header nhỏ của nhóm: tên nhóm + tích các hệ số của nhóm ở từng cột
-    const subHead = (name, f) => h('tr.dm-sh', { style: '--gc:' + grpColor(name) }, h('td', h('span.dm-sht', name)), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
+    const subHead = (name, f) => h('tr.dm-sh', h('td', name), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
     const indRow = (x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit
       const tr = h('tr.dm-row.dm-src.dm-in' + (anyOn(x) ? '' : '.off'),
@@ -604,7 +601,7 @@
         const flip = () => { flipGroup(s.members, !s.on); changed(); };
         const b = P.calc.BUCKETS[s.bucket] || {}, mult = [...IND_B, 'crit_ind_list'].includes(s.bucket), isPct = b.unit === '%', pre = mult || /^gear_/.test(s.bucket) ? 'x' : s.key === 'rank:tree' ? '' : '+';
         const fmt = isPct ? pct : (x) => num(x, x % 1 ? 1 : 0);
-        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [h('div.sk-grp', { style: '--gc:' + grpColor(g) }, grp = g)] : [];
+        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [h('div.sk-grp', grp = g)] : [];
         return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + (g && IND_GROUP.includes(g) ? '' : `<span class="${srcCls(s.src)}">${esc(s.src)}</span> `) + esc(g ? once(s.nameN) : s.nameN), unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
           dim: !s.on, cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
           tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? '<br>' + tipText(s.text) : '')

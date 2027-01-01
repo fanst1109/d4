@@ -1112,12 +1112,12 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh th, .dm-table .dm-colh th:first-child, .dm-table .dm-total td:first-child { padding-left: 0; }
 .dm-table .dm-row td:first-child, .dm-table .dm-sh td:first-child { padding-left: 18px; }
 .dm-table .dm-row.dm-sub td:first-child { padding-left: 40px; }
-.sk-grp { margin: 12px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--gc); color: var(--gc); font-size: 14px; font-weight: 700; }
+.sk-grp { margin: 8px 0 2px; padding: 4px 10px; background: #232327; border-radius: 3px; color: #fff; font-size: 13px; font-weight: 700; }
 .sk-indent { display: inline-block; width: 16px; }
 .dm-table .dm-gh.dm-stack .dm-badge { background: #6fa8dc; }
-.dm-table .dm-sh td { padding-top: 18px; padding-bottom: 5px; border-bottom: 1px solid var(--gc); color: var(--gc); font-size: 15px; font-weight: 700; }
-.dm-table .dm-in:not(.off) .dm-name { color: #e6e6e6; }
-.dm-table .dm-sh td.dm-c { color: var(--gc); font-weight: 700; }
+.dm-table .dm-sh td { padding-top: 5px; padding-bottom: 5px; background: #232327; background-clip: padding-box; border-top: 8px solid transparent; border-bottom: 0; color: #fff; font-weight: 700; }
+.dm-table .dm-in:not(.off) .dm-name { color: #c8c8cc; }
+.dm-table .dm-sh td.dm-c { color: #dba864; font-weight: 600; }
 .dm-table .dm-row:hover td { background: #1c1c1f; }
 .dm-table .dm-row .dm-note { color: var(--grey-3); font-size: 12px; }
 .dm-table .dm-c.no { color: #555; }
