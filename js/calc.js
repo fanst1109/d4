@@ -1263,7 +1263,7 @@
   //   final = hit × Crit + đòn phụ × Crit + overtime: build đánh trực tiếp LUÔN tính Crit, build DoT không tính Crit (§4.1)
   // tích các rổ của 1 lần tính
   // Build DoT: skill mạnh nhất trên bar có Overtime lớn hơn sát thương trực tiếp (kể cả khi đòn trực tiếp đã Crit)
-  const CRIT_KEY = 'base:crit';
+  const CRIT_KEY = 'base:crit', VULN_KEY = 'base:vuln'; // bỏ tick Vulnerable = quái không Vulnerable: mất ×1.2 và mọi dòng cần quái Vulnerable
   const dotBuild = (v) => memoBuild('dotBuild', v, null, () => {
     const data = P.data(), bs = (v.skills.bar || []).filter((x, i, a) => x && a.indexOf(x) === i && dealsDamage(v, data, x)).map((x) => skillBreakdown(v, x, { critAs: true })).filter(Boolean);
     if (!bs.length) return false;
@@ -1742,6 +1742,7 @@
   function collect(v, data, over) {
     data = data || P.data();
     const ctx = Object.assign(defaultCtx(), v.calc || {}, over || {});
+    if ((ctx.off || {})[VULN_KEY]) ctx.vuln = false;
     // skill đã chọn không còn trên bar / không gây damage → về skill gây damage đầu tiên trên bar (over.skill: gọi đích danh thì giữ)
     if (!(over && over.skill) && ctx.skill && data && !((v.skills.bar || []).includes(ctx.skill) && dealsDamage(v, data, ctx.skill))) ctx.skill = null;
     const cls = P.build.cls;
@@ -2000,7 +2001,7 @@
   }
 
   P.calc = {
-    CRIT_KEY, critOn: (v) => critOn(v), dotBuild, BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
+    CRIT_KEY, VULN_KEY, critOn: (v) => critOn(v), dotBuild, BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,

@@ -445,16 +445,18 @@
     // giữ nguyên thứ tự khi bật / tắt (không dồn dòng tắt xuống cuối) để bấm lại được đúng chỗ
     const flip = (x) => () => { flipGroup(x.members, !anyOn(x), autoOf); P.changed('stats'); };
     // mặc định của game (FORMULA §4.1, §4.2): Vulnerable cho mọi phần (cả Overtime / Imbuement), Crit chỉ cho đòn Crit
-    const baseRow = (name, note, desc, f, dim, onflip) => {
-      const txt = [h('span.dm-name', name), h('span.dm-note', note)];
-      const tr = h('tr.dm-row.dm-base.dm-in' + (dim ? '.off' : ''), h('td', onflip ? h('label', h('input.dm-chk', { type: 'checkbox', checked: !dim, title: 'Tính cho đòn Crit / không Crit', onchange: onflip }), txt) : h('span.dm-fixed', txt)),
+    const baseRow = (name, note, desc, f, dim, onflip, tipTick = 'Tính cho đòn Crit / không Crit') => {
+      const txt = [h('span.dm-name', name), note ? h('span.dm-note', note) : null];
+      const tr = h('tr.dm-row.dm-base.dm-in' + (dim ? '.off' : ''), h('td', onflip ? h('label', h('input.dm-chk', { type: 'checkbox', checked: !dim, title: tipTick, onchange: onflip }), txt) : h('span.dm-fixed', txt)),
         cols.map((c, i) => { const k = f(c.p, c); return cell(k > 1 ? 'x' + pct(k - 1) : '—', k > 1 && !dim); }));
       P.tip(tr, tip(name, '', desc, [], 'x'));
       return tr;
     };
+    const vulnOn = !((P.variant().calc || {}).off || {})[P.calc.VULN_KEY];
     const baseRows = [
-      baseRow('Vulnerable', 'mặc định của game', VULN_TXT, (p) => p.vuln || 1),
-      baseRow('Critical Strike', critOn ? 'mặc định của game · chỉ đòn Crit' : isDot ? 'build DoT: không tính Crit' : 'đã tắt tay', CRIT_TXT + '. Tick / bỏ tick để tự chọn; áp cho cả Calculations', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), !critOn,
+      baseRow('Vulnerable', vulnOn ? '' : 'đã tắt tay', VULN_TXT + '. Bỏ tick = quái không Vulnerable; áp cho cả Calculations', (p) => p.vuln || 1, !vulnOn,
+        () => { const c = ctxOf(), K = P.calc.VULN_KEY; delete c.off[K]; if (vulnOn) c.off[K] = true; P.changed('stats'); }, 'Quái có / không Vulnerable'),
+      baseRow('Critical Strike', critOn ? 'chỉ đòn Crit' : isDot ? 'build DoT: không tính Crit' : 'đã tắt tay', CRIT_TXT + '. Tick / bỏ tick để tự chọn; áp cho cả Calculations', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), !critOn,
         () => { const c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!critOn === isDot) (critOn ? c.off : c.on)[K] = true; P.changed('stats'); }),
     ];
     // header nhỏ của nhóm: tên nhóm + tích các hệ số của nhóm ở từng cột
@@ -542,7 +544,7 @@
     }).filter(Boolean);
     const empty = () => h('tr.dm-row.zero', h('td', '—'), cols.map(() => h('td.dm-c.no', '')));
 
-    const table = h('table.dm-table', { style: `max-width:${600 + 120 * cols.length}px` },
+    const table = h('table.dm-table', { style: `max-width:${520 + 120 * cols.length}px` },
       h('thead', h('tr.dm-colh', h('th', 'Nguồn'), cols.map((c) => h('th.dm-c', h('div', c.label), c.sub ? h('div.dm-csub', c.sub) : null)))),
       h('tbody',
         extraRows.length ? [head('[+]', 'dm-ext', 'Đòn thêm', 'aspect / unique / set tạo ra hoặc tăng đòn riêng, tính theo % vũ khí'), extraRows] : null,

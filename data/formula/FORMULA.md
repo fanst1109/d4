@@ -200,6 +200,7 @@ expected_crit_factor = 1 + (effective_crit_chance * 0.50)
 ### 4.2 Vulnerable / Overpower / Stagger
 
 ```text
+# Vulnerable mặc định luôn bật. Bỏ tick dòng Vulnerable ở Damage Modifiers = quái không Vulnerable: mất ×1.2 và mọi dòng cần quái Vulnerable (áp cho cả Calculations).
 # Vulnerable:
 base_vuln_factor = 1.20 (khi quái dính trạng thái Vulnerable)
 

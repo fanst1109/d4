@@ -1625,8 +1625,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.gear.Ranged = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'Bow').id });
     v.skills = { tree: { [at('Rogue_PoisonImbue')]: 1, [at('Rogue_Barrage')]: 5 }, bar: ['Rogue_Barrage', 'Rogue_PoisonImbue', null, null, null, null] };
     const look = () => { P.changed('all'); const b = P.calc.skillBreakdown(v), q = document.querySelector('#sec-calc .sk-line[data-id=dmg] > .sk-head').textContent;
-      return [P.calc.dotBuild(v), Math.abs(b.hitFinal / (b.hitBase * b.poolsHit.total) - (b.poolsHit.crit.on ? 1.5 : 1)) < 1e-9 && b.poolsHit.crit.on, (q.match(/(luôn|không) Crit.*/) || [])[0], document.querySelector('#sec-dmg .dm-base .dm-chk').checked].join(); };
-    const tick = () => { document.querySelector('#sec-dmg .dm-base .dm-chk').click(); return look(); };
+      return [P.calc.dotBuild(v), Math.abs(b.hitFinal / (b.hitBase * b.poolsHit.total) - (b.poolsHit.crit.on ? 1.5 : 1)) < 1e-9 && b.poolsHit.crit.on, (q.match(/(luôn|không) Crit.*/) || [])[0], [...document.querySelectorAll('#sec-dmg .dm-base')].find((x) => /^Critical/.test(x.textContent)).querySelector('.dm-chk').checked].join(); };
+    const tick = () => { [...document.querySelectorAll('#sec-dmg .dm-base')].find((x) => /^Critical/.test(x.textContent)).querySelector('.dm-chk').click(); return look(); };
     o.mode = [look()]; v.extras = [{ id: 'dot', label: 'DoT', bucket: 'gear_dot_mult_list', value: 500 }];
     o.mode.push(look(), tick(), tick()); v.extras = []; o.mode.push(look(), tick(), tick());
     P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
@@ -1726,9 +1726,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const near = (x, y) => Math.abs(x - y) <= 0.006 + y * 1e-6;
     const tot = tr(/^Không Crit/), crit = tr(/^Tổng hệ số/), dot = b.dots.find((x) => /^Poison/.test(x.label));
     // bỏ tick Critical Strike: bảng tính đòn không Crit, 2 dòng cuối đổi chỗ; tick lại như cũ
-    const box = () => [...document.querySelectorAll('#sec-dmg .dm-base .dm-chk')][0], was = box().checked; box().click();
+    const box = () => [...document.querySelectorAll('#sec-dmg .dm-base')].find((x) => /^Critical/.test(x.textContent)).querySelector('.dm-chk'), was = box().checked; box().click();
     const offRow = tr(/^Tổng hệ số/), offCrit = tr(/^Khi Crit/); box().click();
-    const r = { tick: was && box().checked && offRow[0] === tot[0] && offCrit[0] === crit[0] && tr(/^Tổng hệ số/)[0] === crit[0], vuln: tr(/^Vulnerablemặc định/), crit: tr(/^Critical Strikemặc định/), opening: tr(/Opening Fire/),
+    const r = { tick: was && box().checked && offRow[0] === tot[0] && offCrit[0] === crit[0] && tr(/^Tổng hệ số/)[0] === crit[0], vuln: tr(/^Vulnerable(?! )/), crit: tr(/^Critical Strike(?! )/), opening: tr(/Opening Fire/),
       tot: near(f(tot[0]), b.poolsHit.total / b.poolsHit.dr) && near(f(crit[1]), dot.pools.total / dot.pools.dr * (dot.potency || 1)), khi: near(f(crit[0]), b.poolsHit.total / b.poolsHit.dr * o.crit_damage / o.non_crit_damage), khiDot: tot[1] };
     document.querySelector('#sec-dmg .dm-ind').scrollIntoView();
     return Object.assign(r, { saved });
@@ -2291,10 +2291,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.setBuild(build); P.changed('all');
     const row = (re) => S('.dm-row').find((x) => re.test(x.textContent)), tick = (re) => row(re).querySelector('.dm-chk').click(), t0 = tot();
     o.rows = S('.dm-stk').map((x) => x.querySelector('.dm-name').textContent + (x.classList.contains('dm-sub') ? '|sub' : ''));
-    const cut = (re) => { tick(re); const r = +(tot() / t0).toFixed(3), sub = S('.dm-sub.off').length; tick(re); return [r, sub, tot() === t0]; };
+    const cut = (re) => { tick(re); const r = +(tot() / t0).toFixed(3), sub = S('.dm-sub.off').length; tick(new RegExp(re.source.replace('mặc định', 'đã tắt'))); return [r, sub, tot() === t0]; };
     o.base = cut(/^Ferocity \(4/); o.more = cut(/stack Ferocity/); o.op = cut(/^Overpower \(4/);
     tick(/^Overpower \(4/); o.op0 = P.calc.run(P.variant()).ctx.overpower; tick(/^Overpower \(4/);
-    { const c = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }, rs = S('.dm-row'); o.even = [new Set(rs.map((r) => r.getBoundingClientRect().height)).size, Math.max(...rs.map((r) => Math.abs(c(r) - c(r.querySelector('.dm-name')))))]; }
+    { const c = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }, rs = S('.dm-row, .dm-sh'); o.even = [new Set(rs.map((r) => r.getBoundingClientRect().height)).size, Math.max(...rs.map((r) => Math.abs(c(r) - c(r.querySelector('.dm-name') || r.cells[0].firstChild.parentNode))))]; o.vu = cut(/^Vulnerable(?! )/); tick(/^Vulnerable(?! )/); o.vu.push(P.calc.run(P.variant()).inp.is_vuln, S('.dm-base.off .dm-name').map((x) => x.textContent).join()); tick(/^Vulnerableđã tắt/); }
     o.heads = S('.dm-sh td:first-child').map((x) => x.textContent);
     // dòng "+N maximum Resolve / Ferocity" của seal, aspect, unique, bonus set; bỏ tick thì trừ
     const info = (k, off) => { const e = Object.assign(Object.create(P.calc.classEnv(P.variant(), P.data())), { ctx: { off: off || {}, on: {} } }); return P.calc.stackInfo(e, k); };
@@ -2312,6 +2312,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     stackUi.rows.join() === 'Ferocity (4 stack),Ferocious Aspect (+12 stack Ferocity)|sub' && stackUi.base[0] < stackUi.more[0] && stackUi.more[0] < 1 && stackUi.op[0] < 1 && stackUi.op0 === 0 && [stackUi.base, stackUi.more, stackUi.op].every((x) => x[1] >= 1 && x[2]), JSON.stringify(stk));
   check('Stack tối đa đọc mọi nguồn: seal Arms of Arreat 8 + 3 Resolve (bỏ tick → 8), Rezoka 4 + 3 + 2 Ferocity, Righteous Will 8 + 3 + 2 Resolve',
     stackUi.barb === 11 && stackUi.barbOff === 8 && stackUi.spirit === 9 && stackUi.pala === 13, JSON.stringify([stackUi.barb, stackUi.barbOff, stackUi.spirit, stackUi.pala]));
+  check('Vulnerable mặc định bỏ tick được: mất ×1.2 và các dòng cần quái Vulnerable, tick lại như cũ', stackUi.vu[0] < 1 / 1.2 + 1e-3 && stackUi.vu[2] && stackUi.vu[3] === false && stackUi.vu[4] === 'Vulnerable', JSON.stringify(stackUi.vu));
   check('Damage Modifiers: mọi dòng cao bằng nhau, tên nằm giữa dòng', stackUi.even[0] === 1 && stackUi.even[1] <= 1, JSON.stringify(stackUi.even));
   check('Multiplicative chia nhóm có header nhỏ, đúng thứ tự §7.1', stackUi.heads.join('|') === 'Mặc định của game|Season item|Mythic|Aspect|Charm - Seal|Paragon|Glyph|Skill tree · Gem · Rune · Mercenary · khác', JSON.stringify(stackUi.heads));
   // ---- Mọi class: Maximum resource = (gốc + Σ) × (1 + Σ %), Melted Heart of Selig = +100%; aspect +50% trên Amulet, +100% trên vũ khí 2 tay ----
