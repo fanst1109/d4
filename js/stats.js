@@ -196,10 +196,22 @@
       statRow('Weapon Speed', num(inp.weapon_base_aps, 2), null, !inp.weapon_base_aps),
     ];
     take('Attack Speed'); take('Critical Strike Chance');
+    // dòng +Weapon Damage trên vũ khí đã nằm trong các dòng Base … ở trên; chỉ nguồn ngoài vũ khí mới ghi riêng
+    take('Weapon Damage');
+    const wExtra = calcEntries(res, 'weapon_flat');
+    if (wExtra.length) offensive.push(statRow('Weapon Damage (ngoài vũ khí)', '+' + num(sumV(wExtra)), () => heroTip('Weapon Damage (ngoài vũ khí)', '+' + num(sumV(wExtra)), ['Cộng 1 lần vào mỗi đòn'], [{ title: 'Sum', total: num(sumV(wExtra)), unit: 'flat', items: wExtra }])));
     const asItems = [...calcEntries(res, 'as_bucket_1_list'), ...calcEntries(res, 'as_bucket_2_list')];
     offensive.push(statRow('Attack Speed Bonus', pct(out.total_attack_speed_bonus), () => heroTip('Attack Speed Bonus', pct(out.total_attack_speed_bonus),
       [`Tốc độ đánh thực tế <span class="d4-color-number">${num(out.actual_aps, 2)}</span> đòn / giây`],
       [{ title: 'Sum', total: '+' + pct(out.total_attack_speed_bonus), unit: '%', items: asItems }]), !out.total_attack_speed_bonus));
+    // 2 nhóm, mỗi nhóm tối đa +100% (FORMULA §4.3)
+    [['Nhóm 1 · Attack Speed', 'as_bucket_1_list'], ['Nhóm 2 · Cast Speed', 'as_bucket_2_list']].forEach(([name, b]) => {
+      const t = inp[b].reduce((a, x) => a + x, 0), val = pct(Math.min(t, 1)) + ' / 100%';
+      const li = statRow(name, val, () => heroTip(name, val, [t > 1 ? `Tổng <span class="d4-color-number">${pct(t)}</span>, tối đa 100% → thừa <span class="d4-color-number">${pct(t - 1)}</span>` : `Tối đa 100%, còn thêm được <span class="d4-color-number">${pct(1 - t)}</span>`],
+        [{ title: 'Sum', total: '+' + pct(t), unit: '%', items: calcEntries(res, b) }]), !t);
+      li.classList.add('st-sub');
+      offensive.push(li);
+    });
     offensive.push(statRow('Critical Strike Chance', pct(out.effective_crit_chance), () => heroTip('Critical Strike Chance', pct(out.effective_crit_chance), null,
       [{ title: 'Sum', total: pct(inp.crit_chance), unit: '%', items: calcEntries(res, 'crit_chance') }])));
     // các dòng % damage (All / DoT / Crit / Vulnerable / Damage with … / vs …) chuyển xuống mục Damage Modifiers
@@ -297,7 +309,7 @@
   const kindOf = (x) => x.kindName || (x.burst ? 'Nổ' : 'Overtime');
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
-    if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of }); // clone dùng các nguồn của skill nó bắt chước
+    if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of, as: bk.id }); // clone: nguồn của skill nó bắt chước + bonus theo tag của chính nó
     const { out } = res;
     const nameOf = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
     const srcLi = (s, pre) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${pct(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
@@ -542,10 +554,10 @@
       const v = P.variant();
       const ctx = ctxOf();
       const b = P.calc.skillBreakdown(v, id), cl = b && b.clone;
-      const res = P.calc.run(v, { skill: cl ? cl.of : id }); // clone: dùng các nguồn của skill nó bắt chước
+      const res = P.calc.run(v, cl ? { skill: cl.of, as: id } : { skill: id }); // clone: nguồn của skill nó bắt chước + bonus theo tag của chính nó
       const { out, inp } = res;
       const own = cl && P.data().skills[id];
-      const sk = cl ? { s: own, tags: [...new Set([own.category, ...(own.tags || [])])] } : res.sk; // bản chuẩn: không kèm tag của Sentry
+      const sk = cl ? { s: own, tags: cl.tags } : res.sk; // bản chuẩn: không kèm tag của Sentry
       if (!sk || !b) return h('div.calc-content', h('div.muted', 'Chưa có skill.'));
       const set = (k, val) => { ctx[k] = val; changed(); };
       const rk = P.calc.rankFor(sk.s, v, P.data(), res.rankBonus);

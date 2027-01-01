@@ -144,6 +144,7 @@
         }
         return null;
       },
+      notTags: ['Marksman', 'Trap'], // nhánh Sentry
       pct: /deals ([\d.]+)% of your damage/i,
       mimicsImbue: (src) => src.some((x) => /Shadow Clones and Shades also mimic the Imbuements/i.test(x.text || '')),
     },

@@ -119,8 +119,10 @@ main_stat_rate = 0.0011 if class in ["rogue", "barbarian"] else 0.00125
 main_stat_multiplier = 1 + (main_stat * main_stat_rate)
 
 # Bonus phụ trợ từ chỉ số phụ (theo Class):
-# - Rogue / Spiritborn: Intelligence tăng All Resistance & Crit Chance; Strength tăng Armor; Willpower tăng Healing & Overpower.
-# - Sorc / Necro / Druid / Barb / Paladin: Dexterity tăng Crit Chance & Dodge Chance.
+# - Critical Strike Chance: +0.0025% mỗi điểm (0.000025), chỉ số tuỳ class (datamine critAttribute):
+#     Intelligence: Rogue, Paladin · Strength: Spiritborn, Warlock · Dexterity: Sorcerer, Druid, Barbarian, Necromancer
+#     vd Rogue 527 Intelligence → +1.32% Critical Strike Chance
+# - Strength tăng Armor, Intelligence tăng All Resistance, Willpower tăng Healing, Dexterity tăng Dodge (mọi class).
 ```
 
 ---

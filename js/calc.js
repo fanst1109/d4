@@ -323,7 +323,7 @@
   const STAGGER_SECONDS = 5, STAGGER_TIMES = 2;
   const COMMON_FX = {
     Razorplate: () => [], // chỉ Thorns
-    "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
+    "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }, { bucket: 'crit_chance', value: -n[1], cond: null }],
     "Banished Lord's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
     'Ring of Starless Skies': (b, n) => [{ bucket: b, value: n[1], cond: null }], // đủ stack
     'Fists of Fate': (b, n) => [{ bucket: b, value: (n[0] + n[1]) / 2 - 1, cond: null, part: 'trung bình' }], // 1% → 390%
@@ -483,7 +483,7 @@
   function selfCond(sentence, dr) {
     if (/\b(?:kill(?:s|ed|ing)?|slain|dies)\b/i.test(sentence)) return 'other';
     const st = [[/while (?:you (?:are|have)(?: an?)? )?(?:active )?Fortified/i, 'st:Fortify'], [/while (?:you (?:are|have)(?: an?)? )?(?:active )?Barrier/i, 'st:Barrier'], [/while (?:you are )?Berserking/i, 'st:Berserking']].filter(([re]) => re.test(sentence)).map(([, c]) => c);
-    if (dr || /\b(?:you|and|,) gain\b|\bgrants?\b/i.test(sentence)) { // cho người chơi, không riêng skill nào
+    if (dr || /\b(?:you|and|,) gain\b|\bgrants?\b|^\W*you (?:now )?have\b/i.test(sentence)) { // cho người chơi, không riêng skill nào
       if (/\b(?:while|when|if)\b[^,]*\bInjured\b/.test(sentence)) st.push('injured');
       if (/\b(?:while|when|if)\b[^,]*\bHealthy\b/.test(sentence)) st.push('healthy');
       return st.join('&') || null;
@@ -585,6 +585,13 @@
         const cap = /Cast Speed/i.test(before) && after.match(/up to ([\d.]+)%/i), own = ownSkill(sentence);
         outPush({ bucket: 'as_bucket_2_list', value: cap ? parseFloat(cap[1]) / 100 : v, cond: own ? 'skill:' + own : (sentence.match(/after using an? (\w+) Skill/i) || []).slice(1).map((x) => 'bar:' + x)[0] || null });
         continue;
+      }
+      // "your Critical Strike Chance against them is increased by +1% …, up to +5%": cho mọi skill của nhân vật, lấy mức tối đa
+      const yc = before.match(/\byour Critical Strike Chance(?: against [\w ]+?)? is (increased|reduced) by\s*\+?$/i);
+      if (yc) {
+        const top = after.match(/,? up to \+?([\d.]+)%/i);
+        if (top) v = Math.max(v, parseFloat(top[1]) * (k || 1) / 100);
+        outPush({ bucket: 'crit_chance', value: yc[1].toLowerCase() === 'reduced' ? -v : v, cond: null }); continue;
       }
       if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: selfCond(sentence, false) }); continue; }
       if (/^\s*(increased )?Damage Reduction/i.test(after)) {
@@ -792,7 +799,10 @@
   }
   // tổng Strength / Dexterity / Intelligence / Willpower: (gốc + các dòng "+N <Stat>" / "+N All Stats") × (1 + Σ "+N% <Stat>" / "+N% All Stats")
   // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
-  const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023 };
+  const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023, critPerPoint: 0.000025 };
+  // Chỉ số cho Critical Strike Chance của từng class (datamine critAttribute): +0.0025% mỗi điểm (FORMULA §3)
+  const CRIT_STAT = { rogue: 'Intelligence', paladin: 'Intelligence', spiritborn: 'Strength', warlock: 'Strength',
+    sorcerer: 'Dexterity', druid: 'Dexterity', barbarian: 'Dexterity', necromancer: 'Dexterity' };
   function coreTotals(raw, cls) {
     const bs = BASE_STATS[cls] || {};
     const t = { Strength: bs.str || 0, Dexterity: bs.dex || 0, Intelligence: bs.int || 0, Willpower: bs.wil || 0 };
@@ -1000,16 +1010,18 @@
     const from = c.from(data, P.talisman.setState(v.talisman, v.gear));
     return from && mimicOf(v, data, id).length ? from : null;
   }
+  // tag của clone: của chính nó + nhánh đã học, trừ nhánh không thuộc bản chuẩn (Sentry)
+  const cloneTags = (v, data, id) => skillTags(v, data, data.skills[id]).filter((t) => !(clsDef().clone.notTags || []).includes(t));
   // damage của clone = skill mạnh nhất của nhân vật: đòn × N%, Overtime của Imbuement giữ nguyên
   function cloneBreakdown(v, data, s, from, over) {
-    const c = clsDef().clone, m = mimicOf(v, data, s.id).map((x) => skillBreakdown(v, x, over)).reduce((a, b) => (b.total > a.total ? b : a));
+    const c = clsDef().clone, m = mimicOf(v, data, s.id).map((x) => skillBreakdown(v, x, { ...over, as: s.id })).reduce((a, b) => (b.total > a.total ? b : a));
     const r = run(v, { ...over, skill: s.id }), rk = rankFor(s, v, data, r.rankBonus);
     const rank = Math.max(1, rk.total), pct = parseFloat((P.plain(rankText(s.desc, s.rk, rank)).match(c.pct) || [])[1]) || 0, k = pct / 100;
     const mimic = c.mimicsImbue(r.src);
     const dots = m.dots.filter((x) => !x.imbue || mimic).map((x) => (x.imbue ? { ...x, base: m.hitBase } : { ...x, pct: x.pct * k, raw: x.raw * k, final: x.final * k, base: m.hitBase * k }));
     const dotFinal = dots.reduce((a, x) => a + x.final, 0), hitFinal = m.hitFinal * k, dotPct = dots.reduce((a, x) => a + x.pct, 0);
     return { ...m, id: s.id, name: s.name, rank, hitPct: m.hitPct * k, hitPctBase: m.hitPctBase * k, dots, dotPct, hitBase: m.hitBase * k, dotBase: m.base1 * dotPct,
-      hitFinal, dotFinal, total: hitFinal + dotFinal, clone: { of: m.id, name: m.name, pct, from, mimic, hitPct: m.hitPct } };
+      hitFinal, dotFinal, total: hitFinal + dotFinal, clone: { of: m.id, name: m.name, tags: cloneTags(v, data, s.id), pct, from, mimic, hitPct: m.hitPct } };
   }
 
   // Skill có tự gây damage không (Imbuement, Dark Shroud, Concealment… → không): chỉ skill này mới tính / so sánh
@@ -1665,6 +1677,11 @@
     st.src.forEach((x) => src.push({ ...x }));
     raw.push(...st.raw);
     rankBonus.push(...st.rankBonus);
+    const cs = CRIT_STAT[cls];
+    if (cs) {
+      const pts = coreTotals(raw, cls)[cs];
+      add({ key: 'base:critStat', src: 'Core', label: `${cs} ${Math.round(pts).toLocaleString('en-US')} × 0.0025%`, bucket: 'crit_chance', value: pts * CORE_MINOR.critPerPoint, manual: true });
+    }
 
     // skill rank: điểm skill tree + "+N to <Skill / Category> Skills"
     if (sk) {
@@ -1710,6 +1727,8 @@
     const feroOn = !ctx.off.ferocity && (!!ctx.on.ferocity || fero.from.length > 0);
 
     const imbue = clsDef().imbue ? clsDef().imbue.info(imbOpt, imbActive, sk, src) : null;
+    // đòn do clone đánh (ctx.as): vừa là skill được bắt chước vừa là skill clone → nhận bonus theo tag / tên của cả 2
+    if (sk && ctx.as && clsDef().clone) { sk.tags = [...new Set([...sk.tags, ...cloneTags(v, data, ctx.as)])]; sk.also = data.skills[ctx.as].name; }
     // set cho miễn phí nhánh phụ (vd Spellbound Steel 5 món: mọi Imbuement) → nhánh phụ chưa học vẫn tính
     free.forEach((from, id) => {
       const s = data.skills[id];
@@ -1742,7 +1761,7 @@
       // không áp vào; chỉ nhận dòng ghi Imbuement Skills / đúng tên Imbuement đó
       if (ctx.noImbued && c.startsWith('skill:')) return !!imbue && !!sk && c === 'skill:' + dtype + ' Imbuement';
       if (ctx.noImbued && /^tags?:/.test(c)) return c.replace(/^tags?:/, '').split(',').some((g) => g === 'Imbuement' || g === 'Non-Basic');
-      if (c.startsWith('skill:')) return !!sk && sk.s.name === c.slice(6);
+      if (c.startsWith('skill:')) return !!sk && (sk.s.name === c.slice(6) || sk.also === c.slice(6));
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
       // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)
       if (c.startsWith('not:') && ctx.noImbued) return !c.slice(4).split(',').includes('Imbuement');

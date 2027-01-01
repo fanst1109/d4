@@ -845,6 +845,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 
 /* ---- Stats (maxroll stats_Stats / stats_StatSection) ---- */
 .stats-card { display: flex; flex-direction: column; max-height: 640px; }
+.st-list li.st-sub > span:first-child { padding-left: 12px; color: var(--muted, #8a8a8a); }
 .stats-card > .side-head { flex: 0 0 auto; } /* không để flex co header (46px → 26px, mất padding) */
 /* trong cột phải: card Stats co lại vừa chỗ trống phía trên Profile dock, chỉ .st-list cuộn (1 thanh cuộn) */
 .side-scroll > .stats-card { flex: 0 1 auto; min-height: 0; }

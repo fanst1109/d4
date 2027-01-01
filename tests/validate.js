@@ -1414,7 +1414,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const asp = Object.values(d.aspects).find((a) => /Imitated Imbuement/.test(a.name)).id, base = Object.values(d.bases).find((x) => x.itemType === 'Ring').id;
     const go = (aspect) => {
       v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base, aspect });
-      const c = P.calc.skillBreakdown(v), f = P.calc.skillBreakdown(v, 'Rogue_Flurry');
+      const c = P.calc.skillBreakdown(v), f = P.calc.skillBreakdown(v, 'Rogue_Flurry', { as: 'Rogue_ShadowClone' }); // cùng bộ tag với clone
       return { rank: c.rank, pct: c.clone && c.clone.pct, hit: c.hitFinal / f.hitFinal, dots: c.dots.length, dot: c.dotFinal / f.dotFinal };
     };
     const r = { no: go(null), yes: go(asp) };
@@ -1427,6 +1427,55 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     [v.gear, v.skills, v.calc, v.talisman, v.extras] = JSON.parse(saved); P.changed('all');
     return r;
   });
+  // ---- Tag của skill nhận đúng bonus "+X% <Tag> Skill Damage" ở MỌI class; Crit Chance từ chỉ số phụ; 2 nhóm Attack Speed; upgrade Crit Chance trên bar ----
+  const tagAll = await page.evaluate(async () => {
+    const keep = P.clone(P.build), o = { bad: [], n: 0, crit: {} };
+    for (const cls of ['rogue', 'barbarian', 'druid', 'necromancer', 'paladin', 'sorcerer', 'spiritborn', 'warlock']) {
+      await D4READY(cls); P.setBuild(P.newBuild(cls));
+      const v = P.variant(), d = P.data(), t = d.skillTree.nodes, base = Object.values(d.bases).find((x) => x.itemType === 'Ring').id;
+      const line = {}; // tag → affix "+X% <Tag> (Skill) Damage"
+      Object.values(d.affixes).forEach((a) => P.calc.classifyLine(P.plain(a.text), 'dex').forEach((c) => { const m = c.bucket === 'dmg_add_list' && (c.cond || '').match(/^tags?:([^,&]+)$/); if (m && !line[m[1]]) line[m[1]] = a.id; }));
+      Object.values(d.skills).filter((s) => !s.isPassive && P.calc.dealsDamage(v, s.id)).forEach((s) => {
+        const i = t.findIndex((n) => n.kind === 'skill' && n.power === s.id); if (i < 0) return;
+        v.skills.tree = { [i]: 1 }; v.skills.bar = [s.id, null, null, null, null, null];
+        [s.category, ...(s.tags || [])].filter((g) => line[g]).forEach((g) => {
+          v.gear = { Ring1: Object.assign(P.newGear('legendary'), { base, affixes: [{ id: line[g] }] }) };
+          o.n++; if (!P.calc.run(v, { skill: s.id }).src.some((x) => x.bucket === 'dmg_add_list' && /^tags?:/.test(x.cond || '') && x.on)) o.bad.push(cls + ' ' + s.name + ' ' + g);
+        });
+      });
+      v.gear = {}; v.skills = { tree: {}, bar: [null, null, null, null, null, null] };
+      const r = P.calc.run(v), x = r.src.find((q) => q.key === 'base:critStat');
+      o.crit[cls] = [x.label.split(' ')[0], Math.abs(x.value - r.inp.core[x.label.split(' ')[0]] * 0.000025) < 1e-12 && Math.abs(r.inp.crit_chance - 0.05 - x.value) < 1e-12].join();
+    }
+    await D4READY('rogue'); P.setBuild(P.newBuild('rogue'));
+    const v = P.variant(), d = P.data(), t = d.skillTree.nodes, at = (p, m) => t.findIndex((n) => n.power === p && (m ? n.mod === m : n.kind === 'skill'));
+    const cc = (p, m, bar) => { v.skills = { tree: { [at('Rogue_Flurry')]: 1, [at(p)]: 1, [at(p, m)]: 1 }, bar: ['Rogue_Flurry', bar ? p : null, null, null, null, null] }; return Math.round((P.calc.run(v, { skill: 'Rogue_Flurry' }).inp.crit_chance - base0) * 1000) / 10; };
+    v.skills = { tree: {}, bar: ['Rogue_Flurry', null, null, null, null, null] }; const base0 = P.calc.run(v, { skill: 'Rogue_Flurry' }).inp.crit_chance;
+    const ups = [['Rogue_DarkShroud', 'Side2'], ['Rogue_Stealth', 'UpgradeA'], ['Rogue_SmokeBomb', 'UpgradeA'], ['Rogue_Caltrops', 'Side3'], ['Rogue_Puncture', 'UpgradeC'], ['Rogue_Heartseeker', 'Side1']];
+    o.on = ups.map((u) => cc(...u, true)).join(); o.off = ups.map((u) => cc(...u, false)).join();
+    // Shadow Clone thường trực: tag Cutthroat của nó nhận "+X% Cutthroat Skill Damage" dù bắt chước skill Marksman
+    const cut = Object.values(d.affixes).find((a) => P.calc.classifyLine(P.plain(a.text), 'dex').some((c) => c.bucket === 'dmg_add_list' && /^tags?:Cutthroat$/.test(c.cond || ''))).id;
+    v.skills = { tree: { [at('Rogue_ShadowClone')]: 5, [at('Rogue_Barrage')]: 5 }, bar: ['Rogue_Barrage', 'Rogue_ShadowClone', null, null, null, null] };
+    v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
+    v.talisman.charms = d.charmSets.Talisman_Rogue_05.members.slice(0, 5).map((id) => ({ id })).concat([null]);
+    v.gear.Ranged = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'Bow').id, affixes: [{ id: 'X2_Fast_Weapon_Damage_2HBow' }] });
+    const ring = Object.values(d.bases).find((x) => x.itemType === 'Ring').id, hit = (id) => P.calc.skillBreakdown(v, id).hitFinal;
+    const a0 = [hit('Rogue_Barrage'), hit('Rogue_ShadowClone')];
+    v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: ring, affixes: [{ id: cut }] });
+    o.clone = [hit('Rogue_Barrage') / a0[0], hit('Rogue_ShadowClone') / a0[1]];
+    v.calc = { skill: 'Rogue_ShadowClone' }; P.changed('all');
+    o.rows = [...document.querySelectorAll('.stats-card li')].map((e) => [...e.children].map((c) => c.textContent).join('=')).filter((x) => /^(Nhóm|Weapon Damage|Base Ranged)/.test(x));
+    o.dm = [...document.querySelectorAll('#sec-dmg .dm-src')].filter((e) => /không áp cho Shadow Clone/.test(e.textContent)).length;
+    P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
+    return o;
+  });
+  check('Tag: mọi skill gây damage của 8 class nhận "+X% <Tag> Skill Damage" đúng tag của nó; Shadow Clone thường trực nhận bonus Cutthroat',
+    tagAll.n > 100 && !tagAll.bad.length && Math.abs(tagAll.clone[0] - 1) < 1e-9 && tagAll.clone[1] > 1.05 && tagAll.dm === 0, JSON.stringify([tagAll.n, tagAll.bad.slice(0, 12), tagAll.clone, tagAll.dm]));
+  check('Critical Strike Chance: +0.0025% mỗi điểm chỉ số theo class; upgrade Dark Shroud / Concealment / Smoke Grenade / Caltrops / Puncture / Heartseeker cộng cho mọi skill khi có trên bar, không có thì không',
+    JSON.stringify(tagAll.crit) === JSON.stringify({ rogue: 'Intelligence,true', barbarian: 'Dexterity,true', druid: 'Dexterity,true', necromancer: 'Dexterity,true', paladin: 'Intelligence,true', sorcerer: 'Dexterity,true', spiritborn: 'Strength,true', warlock: 'Strength,true' })
+    && tagAll.on === '5,10,5,3,10,5' && tagAll.off === '0,0,0,0,0,0', JSON.stringify([tagAll.crit, tagAll.on, tagAll.off]));
+  check('Stats: Attack Speed tách nhóm 1 / nhóm 2 (mỗi nhóm / 100%); không còn dòng Weapon Damage trùng với Base Ranged',
+    tagAll.rows.length === 3 && /^Base Ranged/.test(tagAll.rows[0]) && /^Nhóm 1 · Attack Speed=.* \/ 100%$/.test(tagAll.rows[1]) && /^Nhóm 2 · Cast Speed=.* \/ 100%$/.test(tagAll.rows[2]), JSON.stringify(tagAll.rows));
   check('Shadow Clone thường trực (Sightless 5 món): rank 5 → đòn 46.4% của nhân vật, không theo Sentry; Poison Imbuement = nhân vật khi có Imitated Imbuement; không còn dòng "—" 0%',
     perm.yes.rank === 5 && perm.yes.pct === 46.4 && Math.abs(perm.yes.hit - 0.464) < 1e-9 && Math.abs(perm.yes.dot - 1) < 1e-9 && perm.yes.dots >= 1 && perm.no.dots === 0 && Math.abs(perm.no.hit - 0.464) < 1e-9 &&
     perm.names === 0 && perm.tags === 'Ultimate,Cutthroat' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
