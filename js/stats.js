@@ -640,7 +640,7 @@
         const kids = x.ratio
           ? [line('ob' + i, `Base damage (${P.calc.BASE_SKILL})`, num(x.base || b.hitBase) + ' <span class="d4-color-lightgray">(Weapon × Skill % × ' + esc(mainName) + ')</span>'),
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
-          : [line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), ...(x.type ? [line('oy' + i, 'Type', esc(x.type))] : []), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main))];
+          : [x.flat ? line('ow' + i, 'Thorns', num(x.flat), (x.flatFrom || []).map(([n, y], j) => line('ow' + i + ':' + j, esc(n), '+' + num(y), null, { go: P.goto.byName(n.replace(/ \(.*$/, '')) }))) : line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), ...(x.type ? [line('oy' + i, 'Type', esc(x.type))] : []), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main))];
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k), null, { go: P.goto.of(q.src || []), tip: dmTip(q.label, '×' + num(q.k, 2), tipGray('Potency của Imbuement: chỉ vào phần sát thương do Imbuement gây ra') + (q.src && q.src.length === 1 && q.src[0].text ? '<br>' + tipText(q.src[0].text) : ''), q.src || [], q.src && q.src[0].bucket === 'imbue_potency_add' ? '+' : 'x') })));
         return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [...kids, ...poolKids('o' + i, x.pools, !!x.burst)], { cls: 'd4-color-green', cond: x.burst ? critNote : 'không Crit', condOn: true, go: dotGo(x), tip: dotTip(x) });
       });
@@ -746,6 +746,7 @@
       const pre = 'o:' + x.label + ':';
       F[pre + 'ratio'] = { label: x.label, k: (x.ratio || x.raw) / 100, fmt: 'x' };
       if (x.derived) return;
+      if (x.flat) F[pre + 'flat'] = { label: 'Thorns', k: x.flat, fmt: 'flat' };
       F[pre + 'pot'] = { label: 'Potency ' + x.label, k: (x.potParts || []).reduce((m, q) => m * q.k, 1), fmt: 'x' };
       pool(pre, x.pools, !!x.burst);
     });
@@ -765,8 +766,8 @@
   P.dmgPct = (now, before) => (before ? (now / before - 1) * 100 : 0);
   // < 1%: 3 số lẻ (vd +5 Dex: +0.130% → +0.125% khi Dex cao dần)
   P.fmtPct = (x) => (Math.abs(x) < 0.0005 ? '±0%' : (x > 0 ? '+' : '') + x.toFixed(Math.abs(x) < 1 ? 3 : 2) + '%');
-  // sát thương lớn viết gọn như trong game: 63.16T, 4.2B, 12.5M
-  P.fmtDmg = (x) => { const a = Math.abs(x); for (const [n, u] of [[1e15, 'Q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M']]) if (a >= n) return (x / n).toFixed(2) + u; return Math.round(x).toLocaleString('en-US'); };
+  // sát thương lớn viết gọn: 63.16T, 4.20B, 12.50M; cao nhất là T (2300T, không ghi 2.3Q)
+  P.fmtDmg = (x) => { const a = Math.abs(x); for (const [n, u] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M']]) if (a >= n) return (x / n).toFixed(a >= 1e15 ? 0 : 2) + u; return Math.round(x).toLocaleString('en-US'); };
   const pctCls = (x) => (Math.abs(x) < 0.0005 ? '' : x > 0 ? 'up' : 'down');
   const kTxt = (f, k) => (f.fmt === 'flat' ? Math.round(k).toLocaleString('en-US') : f.fmt === 'pct' ? num((k - 1) * 100, 1).replace(/\.0$/, '') + '%' : '×' + num(k, 2));
   P.poolText = (f) => kTxt(f, f.k); // tab Compare

@@ -79,6 +79,19 @@
     if (state(e).hasResolve) b += aspectN(e, 'Aspect of Interdiction', /([\d.]+)% Block Chance/) * resolve(e);
     return Math.min(1, b);
   }
+  // P5b. Thorns của build: Σ dòng "+N Thorns" + aspect + nhánh skill trên bar; Lapa's Scripture tính đủ stack khi Juggernaut Oath tiêu Resolve
+  function thorns(e) { // → { total, from: [[nguồn, giá trị]] }
+    const f = (t, re) => { const m = plain(t).replace(/,(?=\d{3})/g, '').match(re); return m ? parseFloat(m[1]) : 0; }, a = (n, re) => { const x = e.aspect(n); return x ? f(x.desc, re) : 0; };
+    const lapa = e.aspect("Aspect of Lapa's Scripture"), used = state(e).hasResolve && oath(e, 'Juggernaut');
+    const src = [...e.raw.map((r) => [r.label, f(r.text, /^\s*\+?([\d.]+) Thorns\s*$/)]), ['Aspect of Spiked Armor', a('Aspect of Spiked Armor', /([\d.]+) Thorns/)],
+      ["Aspect of Lapa's Scripture (đủ stack)", lapa && used ? f(lapa.desc, /grants you ([\d.]+) Thorns/) * f(lapa.desc, /up to (\d+) times/) : 0],
+      ['Clash — Punishment', e.onBar(CLASH) ? f(e.mod(CLASH, 'UpgradeA'), /([\d.]+) Thorns/) : 0], ['Defiance Aura — Rite of Thorns', e.onBar(DEFIANCE) ? f(e.mod(DEFIANCE, 'UpgradeC'), /([\d.]+) Thorns/) : 0]];
+    const by = new Map();
+    src.forEach(([n, x]) => { if (x) by.set(n, (by.get(n) || 0) + x); });
+    const imp = e.onBar(AEGIS) ? N(e.mod(AEGIS, 'UpgradeC'), /gain ([\d.]+)% Thorns/) / 100 : 0, sumT = [...by.values()].reduce((x, y) => x + y, 0);
+    if (imp) by.set('Aegis — Impunity', sumT * imp);
+    return { total: sumT * (1 + imp), from: [...by] };
+  }
   // chỉ số khác của build (Attack Speed, Armor, rank): tính thử 1 lần không kèm các hệ số phụ thuộc ngược lại chúng
   const probe = (e, id) => (e.ctx.probe ? null : P.calc.run(e.v, { skill: id || e.id, probe: true }));
   const sum = (l) => l.reduce((a, x) => a + x, 0);
@@ -119,6 +132,7 @@
     'Virtuous Aspect': (n) => [[n[0], 'cast:Valor']],
     'Aspect of Chastisement': (n) => [[n[0], 'school:Juggernaut&cc']],
     'Aspect of Utmost Glory': (n) => [[(e) => n[0] * (state(e).weak ? 2 : 1), 'healthy']],
+    Razorplate: (n) => [[n[0] * n[1], 'part:Thorns', null, 'trung bình']],
     'Aspect of Holy Punishment': (n) => [[n[0], 'types:Holy,Fire']],
     "Revelator's Aspect": (n) => [[n[1], 'cast:Zealot']],
     'Aspect of the Indomitable': (n) => [[(e) => n[0] * block(e), null, 'armor_pct']],
@@ -190,7 +204,7 @@
     [BSHIELD + ':Upgrade3']: (n) => [[n[0], 'onbar:Blessed Shield', 'armor_pct']],
     [CONSEC + ':UpgradeA']: (n) => [[n[1], 'onbar:Consecration'], [n[2], 'onbar:Consecration', COST]],
     [DEFIANCE + ':UpgradeA']: (n) => [[(e) => n[0] * potency(e, DEFIANCE), 'onbar:Defiance Aura&resolve']],
-    [DEFIANCE + ':UpgradeC']: () => [],
+    [DEFIANCE + ':UpgradeC']: (n) => [[(e) => n[0] * potency(e, DEFIANCE), 'onbar:Defiance Aura&part:Thorns']],
     [DEFIANCE + ':Upgrade1']: (n) => [[n[0], 'onbar:Defiance Aura', LIFE]],
     [AOJ + ':UpgradeA']: (n) => [[n[0], 'part:Wing Strikes']],
     [FORTRESS + ':Upgrade1']: () => [[1, 'other', COST]],
@@ -205,7 +219,7 @@
     [ZEAL + ':UpgradeB']: (n) => [[n[1], sk('Zeal')], [n[2], sk('Zeal'), CC]],
     [ZEAL + ':UpgradeC']: (n) => [[n[0], sk('Zeal') + '&weak']],
     [ZEAL + ':Upgrade2']: (n) => [[(e) => n[0] * (state(e).weak ? 2 : 1), sk('Zeal'), CC]],
-    [CLASH + ':UpgradeA']: () => [],
+    [CLASH + ':UpgradeA']: (n) => [[(e) => n[1] * (e.mod(CLASH, 'Upgrade4') ? 1.25 : 1), 'onbar:Clash&part:Thorns']],
     [CLASH + ':UpgradeB']: (n) => [[(e) => n[2] * (e.mod(CLASH, 'Upgrade4') ? 1.25 : 1), 'onbar:Clash', CC]],
     [CLASH + ':UpgradeC']: (n) => [[(e) => n[0] * Math.min(16, resolve(e)), sk('Clash') + '&resolve']],
     [RALLY + ':Upgrade1']: (n) => [[n[0], 'onbar:Rally', CC]],
@@ -228,7 +242,9 @@
       if (c) return { hit: 0, more: [direct('Búa rơi', dealing(c), { count: N(c, /mortars (\d+) hammers/), main: true })] };
       return { hit: a ? deals(a) : b ? dealing(b) : N(d, DMG), more: [a && direct('Mảnh nổ', dealing(a), { count: N(a, /into (\d+) small explosions/) })] };
     },
-    [BSHIELD]: (d, t) => ({ hit: dealing(t('UpgradeB')) || N(t('UpgradeC'), /bursting for ([\d.]+)%/) || dealing(d) }),
+    // Shield of Retribution: xung % Thorns trên đường bay. Chỉ tính 1 xung (datamine không ghi rõ nhịp)
+    [BSHIELD]: (d, t, e) => { const th = t('UpgradeC') && K.cond('shield', e) ? thorns(e) : { total: 0, from: [] }; return { hit: dealing(t('UpgradeB')) || N(t('UpgradeC'), /bursting for ([\d.]+)%/) || dealing(d),
+      more: [direct('Thorns (1 xung)', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { part: 'Thorns', flat: th.total, flatFrom: th.from })].filter((x) => x.flat) }; },
     [BRANDISH]: (d, t) => ({ hit: dealing(t('UpgradeA')) || deals(t('UpgradeB')) || N(d, DMG), more: [direct('Đòn quay lại', dealing(t('UpgradeC')))] }),
     [CONDEMN]: (d, t) => ({ hit: dealing(t('UpgradeB')) || dealing(d) }),
     [CONSEC]: (d, t) => {
@@ -287,7 +303,9 @@
   };
 
   const HOLY = [HAMMER, BSHIELD, BRANDISH, CONDEMN, CONSEC, AOJ, FURY, HOLYLIGHT, LANCE, STAR, PURIFY, AEGIS, SPEAR, BOLT];
-  const TYPES = { ...Object.fromEntries(HOLY.map((x) => [x, 'Holy'])), [CHARGE]: { base: 'Physical', UpgradeB: 'Holy' } };
+  // nhánh đổi hệ: theo tag Damage_Override_* của datamine (mô tả không ghi)
+  const TYPES = { ...Object.fromEntries(HOLY.map((x) => [x, 'Holy'])), [CHARGE]: { base: 'Physical', UpgradeB: 'Holy' }, [ADVANCE]: { base: 'Physical', UpgradeC: 'Holy' },
+    [BSHIELD]: { base: 'Holy', UpgradeC: 'Physical' }, [LANCE]: { base: 'Holy', UpgradeB: 'Physical' }, [STAR]: { base: 'Holy', UpgradeB: 'Physical' } };
 
   const SCHOOL = 'Basic|Core|Ultimate|Zealot|Juggernaut|Judicator|Disciple|Justice|Valor|Aura|Mobility';
   const LINES = [

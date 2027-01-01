@@ -110,7 +110,16 @@ Số % ở rank 1. Nhánh ghi "thay" thì bỏ đòn gốc. Nhiều đòn giốn
 | Zenith | 550% + 500% | B 192.5% + 500% · C 1100% + 825% (thay) |
 
 ```text
-- Thorns và Retribution không tính.
+- Hệ sát thương: theo skill, riêng các nhánh sau đổi hệ (tag Damage_Override_* của datamine):
+  Blessed Shield C (Shield of Retribution), Divine Lance B, Falling Star B → Physical; Advance C, Shield Charge B → Holy.
+- Shield of Retribution: là Juggernaut Skill (không còn Judicator), không kích nổ Judgement.
+- Retribution không tính. Thorns chỉ tính ở Shield of Retribution (Fortress C, nova của Defiance C: chưa tính).
+- Xung Thorns của Shield of Retribution (cách nhân theo maxroll: Thorns thay chỗ Weapon Damage, còn lại như đòn của skill, có Crit):
+  1 xung = Thorns × 70% (tăng theo rank) × Strength × các rổ của skill × hệ số riêng của Thorns
+  Thorns = Σ "+N Thorns" (đồ, Paragon) + Spiked Armor + Lapa's Scripture × 20 stack (có Juggernaut Oath)
+           + Clash A + Defiance C (skill trên bar), × 1.4 nếu có Aegis C
+  Hệ số riêng: Defiance C 75%[x] × Aura Potency · Clash A 20%[x] (× 1.25 với Upgrade4) · Razorplate 30% × 325%
+  Chỉ tính 1 xung: datamine không ghi rõ nhịp (có dấu hiệu 0.5 giây × 6).
 - Death or Glory (Zeal nhánh B, miễn phí với Red Sermon): coi như luôn mất Life → 70%[x] và +20% Critical Strike Chance cho Zeal.
 ```
 

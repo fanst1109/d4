@@ -98,8 +98,7 @@ window.P.defineRules('3.3', (P) => {
       'Cowl of the Nameless': [2, 'vụ nổ riêng (Lucky Hit), chưa tính'],
       'Rogue_TwistingBlades:Side2': [0, 'chỉ tăng lúc dao quay về, chưa tính phần này'],
       'node:Constricting Tendrils': [1, 'gây độc riêng (Lucky Hit), không tăng damage của skill'],
-      'glyph:Retribution+': [0, 'chỉ tăng Retribution (Thorns), app không tính Thorns'],
-      'Paladin_Punish:UpgradeA': [1, 'chỉ tăng Thorns, app không tính Thorns'],
+      'glyph:Retribution+': [0, 'chỉ tăng Retribution, app không tính Retribution'],
       "Sunbird's Gorget": [0, 'chỉ tăng vùng lửa của Storm Feather, chưa tính'],
     },
   };

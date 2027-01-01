@@ -396,7 +396,7 @@
     if (/^\+?[\d.]+ All Stats$/.test(t)) return [{ bucket: 'main_stat', value: n }];
     // "+20% All Stats" (Hellfire Torch…), "+10% Dexterity": nhân tổng stat (game: (Σ stat) × (1 + Σ %))
     if (new RegExp('^\\+?[\\d.]+% (' + STAT_NAME[mainStat] + '|All Stats)$').test(t)) return [{ bucket: 'main_stat_pct', value: pct }];
-    if ((m = t.match(/^x[\d.]+% (\w+) and (\w+) Damage Multiplier$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: 'type:' + m[1] }];
+    if ((m = t.match(/^x[\d.]+% (\w+) and (\w+) Damage Multiplier$/))) return [{ bucket: 'gear_elem_mult_list', value: pct, cond: `types:${m[1]},${m[2]}` }]; // Ruby: Fire và Holy
     if (/^\+?[\d.]+ Maximum Life$/.test(t)) return [{ bucket: 'max_life', value: n }];
     if (/^\+?[\d.]+% Maximum Life$/.test(t)) return [{ bucket: 'life_pct', value: pct }];
     if (/^\+?[\d.]+% Total Armor$/.test(t)) return [{ bucket: 'armor_pct', value: pct }];
@@ -1384,8 +1384,8 @@
     const dots = p.more.map((x) => {
       const ov = { skill: id, arsenal: x.ars || r.arsenal, dtype: cdef.partType(x, e, r.dtype), ...(x.burst ? (x.main ? null : { extra: true }) : { dot: true }), ...(x.part ? { part: x.part } : null) };
       const key = JSON.stringify(ov), rr = seen[key] || (seen[key] = poolsOf(run(v, ov), cr));
-      const b1 = base1(rr.out);
-      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total * (x.burst ? rr.crit.k : 1) };
+      const b1 = x.flat ? x.flat * rr.out.main_stat_multiplier / 100 : base1(rr.out); // flat: đòn tính theo Thorns thay cho Weapon Damage
+      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: x.flat || rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total * (x.burst ? rr.crit.k : 1) };
     });
     const hitBase = base1(o) * p.hit, hitFinal = hitBase * ph.total * ph.crit.k;
     const directSum = hitFinal + dots.filter((x) => x.burst).reduce((a, x) => a + x.final, 0);

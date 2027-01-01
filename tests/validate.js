@@ -1342,13 +1342,39 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.showDmgChange('stats', A, B);
     const chip = document.querySelector('.dmg-chip'); out.chip = chip.textContent; out.h = chip.offsetHeight;
     const cr = chip.getBoundingClientRect(), mr = document.querySelector('#sec-calc').getBoundingClientRect(); out.inCol = cr.left >= mr.left - 1 && cr.right <= mr.right + 1;
-    out.fmt = [63157576976265, 4.2e9, 14785].map(P.fmtDmg).join();
+    out.fmt = [63157576976265, 4.2e9, 14785, 2.3e15].map(P.fmtDmg).join();
     [v.paragon, v.skills, v.calc, v.gear] = JSON.parse(saved); P.changed('all');
     return out;
   });
   check('Shadow Clone có Sentry → tính là Marksman + Trap (Tricks of the Trade) · Versatility 25% cho Poison Imbuement, không cho Flurry (kể cả đang bật tay) · Transfiguration "[x] Poison" nhân riêng, "All Damage Multiplier" vào rổ gear · thanh báo 1 dòng ghi tên chỉ số + sát thương',
     upd.no === 'false,false' && upd.yes === 'true,true' && upd.vers.join() === 'false,true' && /^misc_mult_list 0\.07/.test(upd.tfPoison) && /^gear_elem_mult_list 0\.07/.test(upd.tfAll) && upd.h <= 34 && upd.inCol &&
-    /\+10\.00% Base Skill .*[\d.,]+[MBTQ]? → [\d.,]+[MBTQ]? \(\+.*Test nguồn x0% → x10%/.test(upd.chip) && upd.fmt === '63.16T,4.20B,14,785', JSON.stringify(upd));
+    /\+10\.00% Base Skill .*[\d.,]+[MBTQ]? → [\d.,]+[MBTQ]? \(\+.*Test nguồn x0% → x10%/.test(upd.chip) && upd.fmt === '63.16T,4.20B,14,785,2300T', JSON.stringify(upd));
+  const ptype = await page.evaluate(() => {
+    const C = P.CLASS.paladin, t = (id, k) => C.dtype('Paladin_' + id, new Map(k ? [[k, {}]] : []));
+    return { t: [t('BlessedShield'), t('BlessedShield', 'UpgradeC'), t('Impale', 'UpgradeB'), t('LanceDive_OLD', 'UpgradeB'), t('Advance_lunge', 'UpgradeC'), t('Advance_lunge')].join(), ruby: P.calc.classifyLine('x32% Fire and Holy Damage Multiplier', 'str')[0].cond };
+  });
+  const thorn = await page.evaluate(async () => {
+    const was = P.build;
+    await D4READY('paladin');
+    P.setBuild(P.newBuild('paladin'));
+    const v = P.variant(), nodes = P.data().skillTree.nodes, put = (id, k, n) => { const i = nodes.findIndex((x) => x.power === id && (k ? x.mod === k : x.kind === 'skill')); v.skills.tree[i] = n; };
+    const sh = Object.values(P.data().bases).find((x) => x.itemType === 'Shield');
+    v.gear.Offhand = Object.assign(P.newGear('legendary'), { base: sh.id });
+    put('Paladin_BlessedShield', null, 1); put('Paladin_BlessedShield', 'UpgradeC', 1); put('Paladin_Punish', null, 1); put('Paladin_Punish', 'UpgradeA', 1);
+    v.skills.bar = ['Paladin_BlessedShield', 'Paladin_Punish', null, null, null, null];
+    const get = () => { P.changed('all'); return P.calc.skillBreakdown(v, 'Paladin_BlessedShield').dots.find((x) => x.part === 'Thorns'); };
+    const x = get(), on = x && x.pools.src.find((s) => /Punishment/.test(s.label) && /part:Thorns/.test(s.cond));
+    const r = x && { flat: x.flat, pct: x.pct, type: x.type, from: x.flatFrom.map((y) => y[0]).join(), buff: on && on.on && on.value, hit: P.calc.skillBreakdown(v, 'Paladin_BlessedShield').poolsHit.src.find((s) => s.key === on.key).on };
+    v.skills.bar[1] = null;
+    const no1 = get(); delete v.gear.Offhand; v.skills.bar[1] = 'Paladin_Punish';
+    const out = { r, less: !no1 || no1.flat < x.flat - 1000, noShield: !get() };
+    await D4READY(was.cls); P.setBuild(was); P.changed('all');
+    return out;
+  });
+  check('Shield of Retribution: có đòn Thorns (1 xung) tính theo Thorns của build, Physical; 20%[x] Thorns của Clash chỉ vào đòn này; không cầm Shield thì không có đòn',
+    thorn.r && thorn.r.flat > 1000 && Math.abs(thorn.r.pct - 70) < 1 && thorn.r.type === 'Physical' && /Clash — Punishment/.test(thorn.r.from) && thorn.r.buff === 0.2 && !thorn.r.hit && thorn.less && thorn.noShield, JSON.stringify(thorn));
+  check('Paladin: Shield of Retribution / Zealous Joust / Fanatic Descent là Physical, Flash of the Blade là Holy · gem Ruby ăn cả Fire và Holy',
+    ptype.t === 'Holy,Physical,Physical,Physical,Holy,Physical' && ptype.ruby === 'types:Fire,Holy', JSON.stringify(ptype));
 
   // ---- Bảng Multiplicative xếp theo loại nguồn; tăng rank skill không tính lại thừa ----
   const ord = await page.evaluate(() => {
