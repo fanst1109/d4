@@ -2533,6 +2533,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const after = await p2.evaluate(() => JSON.stringify(P.build));
   check('Share link mở lại khớp build', before === after, 'URL ' + url.length + ' ký tự');
 
+  // ---- js/fresh.js: trang cũ tự nạp lại 1 lần khi server có bản mới; server vẫn trả bản cũ thì không lặp ----
+  const html = require('fs').readFileSync(__dirname + '/../index.html', 'utf8'), old = html.replace(/\?v=\w+/g, '?v=old1');
+  const freshRun = async (stuck) => {
+    const c = await browser.newContext(), q = await c.newPage(); let n = 0, docs = 0;
+    await q.route((u) => /\/(index\.html)?$/.test(u.pathname), (r) => { const doc = r.request().resourceType() === 'document'; if (doc) docs += 1; n += 1; return r.fulfill({ contentType: 'text/html', body: doc && (stuck || docs === 1) ? old : html }); });
+    await q.goto(URL, { waitUntil: 'load' }); await q.waitForTimeout(2500);
+    const out = { docs, v: await q.evaluate(() => (document.querySelector('script[src*="fresh.js"]').src.match(/v=(\w+)/) || [])[1]), btn: await q.locator('.new-version').count(), app: await q.evaluate(() => !!(window.P && P.build)) };
+    await c.close(); return out;
+  };
+  const [fr, fs2] = await Promise.all([freshRun(false), freshRun(true)]);
+  check('Có bản mới: mở trang cũ trong cache tự nạp lại đúng 1 lần ra bản mới; vẫn bị trả bản cũ thì hiện nút, không lặp',
+    fr.docs === 2 && fr.v !== 'old1' && fr.btn === 0 && fr.app && fs2.docs === 2 && fs2.btn === 1 && fs2.app, JSON.stringify([fr, fs2]));
+
   check('Không lỗi console / JS', errors.length === 0, errors.slice(0, 3).join(' | '));
   check('Không request lỗi (404…)', failed.length === 0, failed.slice(0, 3).join(' | '));
   await browser.close();
