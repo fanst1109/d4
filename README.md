@@ -46,7 +46,7 @@ Nguồn chuẩn là **`data/formula/FORMULA.md`** (Season 16 · 3.3.0), cơ ch�
   - node paragon: thường / magic / rare vào additive; node Legendary `[x]` → `paragon_mult_list`.
   - glyph: phần "mỗi 5 stat trong bán kính" (Manhattan, bán kính 5) vào additive; phần `[x]` → `glyph_mult_list`.
 - `classifyLine` / `classifyPower`: đọc text để biết dòng nào vào rổ nào và đi kèm điều kiện gì (Close, Vulnerable, tên skill, tag skill, loại damage…). Điều kiện chưa rõ thì mặc định tắt; bật / tắt từng nguồn ở mục Stats.
-- `weaponOf`: sát thương vũ khí = `round((base − delta) × (1 + quality/100))`, cộng `2 × delta` ra max. Khớp maxroll: Bow 3,140–4,396, Dagger 1,440–2,016.
+- `weaponOf`: sát thương vũ khí = min = `(base − delta) × (1 + quality/100)`, max = min + `2 × delta`, chỉ làm tròn ở kết quả. Như trong game: Bow 3,140–4,396, Dagger / Wand / Focus 1,440–2,015 (maxroll làm tròn sớm nên ra 2,016).
 - skill: `base_skill_pct` lấy từ "N% damage" trong mô tả skill (nếu đã chọn nâng cấp "deals N% damage" thì lấy số đó). `skill_rank` = điểm đã cộng + dòng "+N to …". Cả hai đều nhập đè được.
 
 ## Data game

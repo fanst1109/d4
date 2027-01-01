@@ -1083,6 +1083,8 @@ type Stats struct {
 	// raw: số bị làm tròn khi hiển thị thì kèm giá trị gốc <span class="rv" data-v="9.75">9.8</span>
 	// (aspect / unique: JS nhân stack với giá trị gốc, FORMULA §6.4c)
 	raw bool
+	// whole: số % không ghi số chữ số lẻ ("|%x|") hiện số nguyên như game / maxroll (Emberfury 21.67 → 22%)
+	whole bool
 	// lowRoll: dòng random lấy giá trị nhỏ nhất thay vì MAX (khoảng min – max của affix)
 	lowRoll bool
 }
@@ -1103,6 +1105,9 @@ const unk = `<span class="c-unk">?</span>`
 func fmtNum(v float64, dec int) string {
 	if dec < 0 {
 		dec = 2
+	}
+	if dec == 0 { // 32.5 → 33 (FormatFloat làm tròn về số chẵn: 32)
+		v = math.Copysign(math.Floor(math.Abs(v)+0.5), v)
 	}
 	s := strconv.FormatFloat(v, 'f', dec, 64)
 	if strings.Contains(s, ".") {
@@ -1138,6 +1143,8 @@ func (s *Stats) formatVal(v float64, spec string) string {
 		dec = 1
 		if !pct {
 			dec = 2
+		} else if s.whole {
+			dec = 0
 		}
 	}
 	out := fmtNum(v, dec)
@@ -2560,8 +2567,8 @@ type Rune struct {
 }
 
 type Weapon struct {
-	Base  int     `json:"base"`
-	Delta int     `json:"delta"`
+	Base  float64 `json:"base"`
+	Delta float64 `json:"delta"`
 	Speed float64 `json:"speed"` // attacks per second
 }
 
@@ -3103,6 +3110,8 @@ func (b *Builder) rawDesc(a M, tpl string, mythic bool) string {
 	b.st.raw = true
 	defer func() { b.st.raw = false }()
 	if mythic {
+		b.st.whole = true
+		defer func() { b.st.whole = false }()
 		return b.mythicDesc(a, tpl)
 	}
 	return b.affixDesc(a, tpl)
@@ -3725,8 +3734,10 @@ func (b *Builder) addWeaponType(out *Out, itt, typ string) {
 		return
 	}
 	u := b.itemPowerDamage(maxItemPower)
-	base := math.Round(u * num(t["unk_b2500f1"]))
-	delta := math.Round(base * num(t["unk_4811bbe"]))
+	// giữ số lẻ: game chỉ làm tròn khi hiện (Wand / Focus Q25: 1,440 – 2,015; làm tròn sớm ra 2,016)
+	r4 := func(v float64) float64 { return math.Round(v*1e4) / 1e4 }
+	base := u * r4(num(t["unk_b2500f1"]))
+	delta := base * r4(num(t["unk_4811bbe"]))
 	speed := 1.0
 	for _, x := range arr(t["arInnateStatList"]) {
 		o := obj(x)
@@ -3737,7 +3748,7 @@ func (b *Builder) addWeaponType(out *Out, itt, typ string) {
 			speed -= num(o["flBonus"])
 		}
 	}
-	out.WeaponTypes[typ] = &Weapon{Base: int(base), Delta: int(delta), Speed: math.Round(speed*100) / 100}
+	out.WeaponTypes[typ] = &Weapon{Base: r4(base), Delta: r4(delta), Speed: math.Round(speed*100) / 100}
 }
 
 // itemPowerDamage = maxroll j5(): nội suy flHPScalar theo item power (nBaseItemPower + nItemPowerDelta) × 50
@@ -4252,7 +4263,11 @@ func (b *Builder) itemLines(it M) ([]ULine, string) {
 			continue
 		}
 		if ds := b.L.STL("Affix_" + an)["Desc"]; ds != "" {
-			if t := b.mythicDesc(a, ds); t != "" {
+			tx := b.mythicDesc
+			if desc == "" { // power: như unique, số làm tròn kèm giá trị gốc
+				tx = func(a M, ds string) string { return b.rawDesc(a, ds, true) }
+			}
+			if t := tx(a, ds); t != "" {
 				if desc == "" {
 					desc = t
 				} else {

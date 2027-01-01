@@ -716,13 +716,13 @@
 
   // Armor gốc của món giáp ở IP 900 (maxroll: 10018 × (1+quality/100) × tỉ lệ slot)
   const ARMOR_SLOT = { Chest: 0.28, Helm: 0.16, Gloves: 0.08, Pants: 0.2, Boots: 0.08, Offhand: 0.12 };
-  // Sát thương vũ khí: min = round((base−delta)·(1+quality/100)), max = min + 2·delta, + dòng +Weapon Damage (§6.1)
+  // Sát thương vũ khí: min = round((base−delta)·(1+quality/100)), max = round((base−delta)·(1+quality/100) + 2·delta), + dòng +Weapon Damage (§6.1)
   function weaponOf(slot, g, data) {
     const wt = (data.weaponTypes || {})[itemType(slot, g, data)];
     if (!wt) return null;
     const q = itemQuality(g, data);
-    let min = Math.round((wt.base - wt.delta) * (1 + q / 100));
-    let max = min + 2 * wt.delta;
+    const lo = (wt.base - wt.delta) * (1 + q / 100);
+    let min = Math.round(lo), max = Math.round(lo + 2 * wt.delta);
     const il = itemLines(slot, g, data);
     [...il.affixes, ...il.tempers, ...il.transfig].forEach((l) => {
       classifyLine(l.text, 'dex').forEach((c) => { if (c.bucket === 'weapon_flat') { min += l.value; max += l.value; } });

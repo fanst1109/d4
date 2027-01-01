@@ -135,7 +135,7 @@ Quy ước chung:
   node đúng độ hiếm trong bán kính có mọi chỉ số × (1 + value). Vd Efficacy: rare 3.975 (= 0.001 × (250 + 25 × 149)).
 - Node Rare: dòng ở `ptBonusAttributeIndices` nằm trong `stats` (dòng chính) VÀ là `bonus.text` (cộng thêm 1 lần khi đủ yêu cầu).
 - `aspects[].desc`, `uniques[].desc`: số bị làm tròn khi hiển thị kèm giá trị gốc
-  `<span class="rv" data-v="9.75">9.8</span>` (chỉ khi lệch ≥ 0.01). JS tính bằng giá trị gốc (`P.calc.rawVals`).
+  `<span class="rv" data-v="9.75">9.8</span>` (chỉ khi lệch ≥ 0.01). JS tính bằng giá trị gốc (`P.calc.rawVals`). Unique và charm: số % không ghi số chữ số lẻ trong text game hiện số nguyên (Emberfury 21.67 → 22%).
 - Aspect `slots` suy ra từ item label; có thể chứa `Offhand` (Rogue bỏ qua). Trùng tên giữa bản cũ/mới → giữ bản mới.
 - Affix: gồm affix rơi đồ thường + affix tempering (`tags: ["tempered"]`, chỉ tier cao nhất); `tags` có thể có `"greater"`.
   Affix có nhiều attribute → `text` nối bằng `<br>`.
@@ -172,7 +172,7 @@ Slot ID chuẩn dùng trong UI và build:
 - `runes` (Rune_*, không lấy rune theo season S15_Rune_*): name, kind condition|effect, desc ({s1} = flDynamicRuneValue), offering (dwRunicPowerAmount), phrase (tên runeword), overflow, icon (image maxroll).
 - Hằng số `ParagonPowerBudgetMultiplier*()` lấy từ `paragonBudget` trong data maxroll 3.3 (thứ tự: NodeNormal, NodeMagicOffensive, NodeMagicDefensive, NodeRareMajorOffensive, NodeRareMajorDefensive, NodeRareMinorOffensive, NodeRareMinorDefensive, NodeLegendary, GlyphStatBonusMagic, GlyphStatBonusRare, GlyphThresholdBonusRare) → glyph / node paragon hết "?".
 - Hệ số dòng item (js/calc.js itemLines, kiểm chứng tooltip maxroll): gốc × (2 nếu vũ khí 2 tay) × (1 + 0.25·greater + quality/100 + 0.5·upgrade). Quality 25 mở upgrade cho 1 dòng/món. Transfiguration "+X Item Quality" cộng vào quality.
-- `weaponTypes` { "<itemType>": { base, delta, speed } }: sát thương gốc vũ khí ở Item Power 900, theo công thức maxroll.
+- `weaponTypes` { "<itemType>": { base, delta, speed } }: sát thương gốc vũ khí ở Item Power 900, theo công thức maxroll nhưng giữ số lẻ (chỉ làm tròn khi ra min / max).
   - `u` = hpScalar nội suy tại IP 900 × 50 = 3838.94.
   - `base = round(u × ItemType.unk_b2500f1)`, `delta = round(base × ItemType.unk_4811bbe)`.
   - `speed = 1 + Weapon_Speed_Percent_Bonus − Reduction`.

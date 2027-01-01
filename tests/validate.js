@@ -626,7 +626,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('+Skill trên Amulet Q25 = +3 (Round(2 × 1.25)) như maxroll · Debilitating Toxins 30%', rk[0] === '+3 to All Skills' && rk[1] === '+2 to All Skills' && rk[2] === '30%', rk.join(' | '));
   const glaive = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && (!a.slots.length || (/Weapon Damage$/.test(P.plain(a.text)) && a.slots.some((s) => /Helm|Chest|Gloves|Pants|Boots|Amulet|Ring/.test(s))))).map((a) => a.id));
   check('Không còn affix roll được mọi slot (vd Weapon Damage của Glaive trên giáp)', glaive.length === 0, glaive.join(', '));
-  check('Sát thương vũ khí gốc Q25 khớp maxroll (Bow 3,140–4,396 · Dagger 1,440–2,016)', JSON.stringify(wpn) === '[[3140,4396,1.1],[1440,2016,1.2]]', JSON.stringify(wpn));
+  check('Sát thương vũ khí gốc Q25 như trong game (Bow 3,140–4,396 · Dagger / Wand / Focus 1,440–2,015)', JSON.stringify(wpn) === '[[3140,4396,1.1],[1440,2015,1.2]]', JSON.stringify(wpn));
+  const wholePct = await page.evaluate(() => { // Unique / charm: % hiện số nguyên như game, tính bằng số gốc
+    const u = Object.values(P.data().uniques).filter((x) => /class="rv"/.test(x.desc));
+    return [u.length, u.every((x) => [...x.desc.matchAll(/data-v="([\d.]+)">([\d.]+)</g)].every((m) => Math.abs(m[1] - m[2]) <= 0.5 && P.calc.rawVals(x.desc).includes(m[1])))];
+  });
+  check('Unique: số % hiện làm tròn, kèm số gốc để tính', wholePct[0] > 3 && wholePct[1], wholePct.join(' · '));
   const dw = await page.evaluate(() => {
     const d = P.data(), v = structuredClone(P.variant()), b = Object.values(d.bases).find((x) => x.itemType === 'Dagger');
     const g = () => ({ kind: 'legendary', base: b.id, quality: 25, affixes: [], tempers: [], transfig: [] });
@@ -634,7 +639,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const r = P.calc.run(v);
     return [r.inp.weapon_min, r.inp.weapon_max, r.inp.weapon_base_aps];
   });
-  check('Dual wield: weapon damage = TỔNG 2 vũ khí, APS = trung bình (như maxroll)', JSON.stringify(dw) === '[2880,4032,1.2]', JSON.stringify(dw));
+  check('Dual wield: weapon damage = TỔNG 2 vũ khí, APS = trung bình (như maxroll)', JSON.stringify(dw) === '[2880,4030,1.2]', JSON.stringify(dw));
   // dòng [x] trên Ring / vũ khí vào đúng rổ gear (§1); DoT / Poison chỉ bật khi đúng điều kiện
   const xl = await page.evaluate(() => {
     const d = P.data(), v = structuredClone(P.variant());
@@ -2264,7 +2269,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 3246.5906e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 3245.7397e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',
