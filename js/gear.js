@@ -13,7 +13,8 @@
   // items: [{ id, name, desc, sub, icon, cls }]
   P.picker = function picker(title, items, onPick, opts = {}) {
     let q = '';
-    const list = h('div.pick-list');
+    const list = h('div.pick-list' + (opts.groups ? '.grouped' : '')), tabs = opts.groups ? h('div.pick-tabs') : null;
+    let only = '';
     const count = h('span.muted');
     const render = () => {
       const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -23,18 +24,24 @@
         return words.every((w) => hay.includes(w));
       });
       count.textContent = hits.length + ' kết quả';
-      list.replaceChildren(...hits.slice(0, 300).map((it) => h('button.pick-item' + (it.cls ? '.' + it.cls : '') + (it.id === opts.current ? '.active' : ''), {
+      const row = (it) => { const el = h('button.pick-item' + (it.cls ? '.' + it.cls : '') + (it.id === opts.current ? '.active' : ''), {
         onclick: () => { close(); onPick(it); },
       },
       P.icon(it.icon, it.name),
       h('div.pick-text',
         h('div.pick-name', it.name, it.sub ? h('span.pick-sub', it.sub) : null),
-        it.desc ? h('div.pick-desc', { html: it.desc }) : null))));
+        it.desc ? h('div.pick-desc', { html: it.desc }) : null)); if (it.tip) P.tip(el, it.tip); return el; };
+      // opts.groups: chia nhóm theo it.group, đúng thứ tự cho trước; bấm tên nhóm ở trên để chỉ xem nhóm đó
+      if (opts.groups) {
+        const have = opts.groups.filter((g) => hits.some((it) => it.group === g));
+        tabs.replaceChildren(...['', ...opts.groups].map((g) => h('button.pick-tab' + (only === g ? '.on' : ''), { disabled: !!g && !have.includes(g), onclick: () => { only = g; render(); list.scrollTop = 0; } }, g || 'Tất cả')));
+        list.replaceChildren(...have.filter((g) => !only || g === only).flatMap((g) => [h('div.pick-group', g), h('div.pick-grid', hits.filter((it) => it.group === g).map(row))]));
+      } else list.replaceChildren(...hits.slice(0, 300).map(row));
       if (hits.length > 300) list.append(h('div.muted.center', 'Gõ thêm để lọc (đang hiện 300 đầu)'));
       if (!hits.length) list.append(h('div.muted.center', 'Không có kết quả'));
     };
     const search = h('input.input', { type: 'search', placeholder: 'Tìm theo tên hoặc mô tả…', oninput: (e) => { q = e.target.value; render(); } });
-    const close = P.modal(title, h('div.picker', h('div.pick-bar', search, count), opts.extra || null, list), { wide: true });
+    const close = P.modal(title, h('div.picker', h('div.pick-bar', search, count), tabs, opts.extra || null, list), { wide: true });
     render();
   };
 
@@ -98,6 +105,7 @@
   // ---------- Tooltip item kiểu game ----------
   const lineLi = (l) => `<li class="${l.cls}${l.ucls ? ' ' + l.ucls : ''}">${l.text}</li>`;
 
+  P.itemInfo = info; // tab Compare
   P.itemTooltip = function itemTooltip(slot, g) {
     const it = info(g, slot);
     if (!it) return '';
@@ -648,6 +656,12 @@
   };
 
   // ---------- Thanh skill (khung skillbar của game) ----------
+  // Nhóm skill của class: Ultimate, Core, Basic trước, rồi các nhóm còn lại theo thứ tự trên cây skill
+  function skillGroups(d) {
+    const cats = [...new Set(Object.values(d.skills).filter((x) => !x.isPassive).map((x) => x.category || 'Khác'))];
+    const onTree = ((d.skillTree || {}).roots || []).map((r) => cats.find((c) => r.name.startsWith(c))).filter(Boolean);
+    return [...new Set(['Ultimate', 'Core', 'Basic', ...onTree, ...cats])].filter((c) => cats.includes(c));
+  }
   function skillBar() {
     const d = D();
     const v = P.variant();
@@ -661,10 +675,10 @@
         style: s ? bg(s.icon) : {},
         onclick: () => P.picker('Chọn skill — ô ' + keys[i],
           Object.values(d.skills).filter((x) => !x.isPassive && !talents.has(x.id) && P.calc.granted(v, d, x.id) !== false).map((x) => ({
-            id: x.id, name: x.name, desc: x.desc, sub: (x.category || '') + (allocated.has(x.id) ? ' · đã học' : ''), icon: x.icon,
-          })),
+            id: x.id, name: x.name, desc: x.desc, group: x.category || 'Khác', sub: allocated.has(x.id) ? 'đã học' : '', cls: allocated.has(x.id) ? 'learned' : '', icon: x.icon, tip: () => P.skillTip(x.id),
+          })).sort((a, b) => allocated.has(b.id) - allocated.has(a.id)),
           (it) => { v.skills.bar[i] = it.id; P.changed('skills'); },
-          { current: id, extra: h('button.btn.ghost.sm', { onclick: () => { v.skills.bar[i] = null; P.changed('skills'); P.$('.modal-wrap').remove(); } }, 'Bỏ trống ô này') }),
+          { current: id, groups: skillGroups(d), extra: h('button.btn.ghost.sm', { onclick: () => { v.skills.bar[i] = null; P.changed('skills'); P.$('.modal-wrap').remove(); } }, 'Bỏ trống ô này') }),
       });
       // tooltip như maxroll: rank (tree + đồ / talisman), mô tả theo rank, cooldown sau CDR, mod đã học, nguồn rank
       P.tip(el, () => (s

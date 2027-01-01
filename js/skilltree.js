@@ -1,5 +1,5 @@
 /* skilltree.js — tab "Skill Tree": vẽ cây skill y như maxroll (div đặt tuyệt đối + CSS css/skilltree.css),
- * click trái = +1 rank (Shift = +5), click phải = -1 rank (Shift = -5).
+ * click trái = +1 rank (Shift = +5), click phải = -1 rank (Shift = -5). Cảm ứng: chạm node → bảng dưới đáy.
  *
  * Toạ độ: giống maxroll — left = x·0.1299629623 + 1277.46, top = y·0.2437424455 + 2558.42
  * trên nền 2560×5120 (tree-rogue.webp). Đường nối: thẳng, hoặc góc bo (corner) theo paths
@@ -10,7 +10,8 @@
  *  - Node cùng exclusiveGroup (>=0) chỉ chọn 1.
  *  - Không vượt maxRank, không vượt tổng điểm skill (như maxroll: min(70, level) − 1 + 14 điểm Renown = 83 ở level 70).
  *  - Root mở theo level; cluster là node trung chuyển, đi xuyên qua được.
- *  - Bỏ điểm không được làm đứt kết nối của node khác (nếu đứt → chặn).
+ *  - Cộng vào upgrade khi chưa học skill chính: tự cộng 1 điểm cho skill chính (và các node trên đường nối).
+ *  - Bỏ điểm cuối của 1 node: trả lại luôn điểm của các upgrade phía sau (không còn nối).
  */
 (function (P) {
   'use strict';
@@ -74,15 +75,76 @@
     return null;
   }
 
-  function canRemove(i) {
-    const a = alloc();
-    if (!(a[i] > 0)) return 'Chưa học';
-    if (a[i] > 1) return null;
-    const test = Object.assign({}, a);
+  // Node phải cộng để học được i: [i], hoặc cả đường ngắn nhất từ node đã học (skill chính → … → i).
+  // → { path } hoặc { why }
+  function planAdd(i) {
+    const why = canAdd(i);
+    if (!why) return { path: [i] };
+    const t = tree(), a = alloc(), n = t.nodes[i], lvl = P.variant().level;
+    if (n.kind === 'root' || isPass(n) || a[i] > 0) return { why };
+    const ok = reachable(a);
+    const taken = new Set(t.nodes.filter((m, j) => m.exclusiveGroup >= 0 && a[j] > 0).map((m) => m.exclusiveGroup));
+    const free = (j) => { const m = t.nodes[j]; return !ok.has(j) && m.kind !== 'root' && (m.reqLevel || 0) <= lvl && !(m.exclusiveGroup >= 0 && taken.has(m.exclusiveGroup)); };
+    if (!free(i)) return { why };
+    const from = new Map([[i, null]]), q = [i];
+    while (q.length) {
+      const j = q.shift();
+      if ([...neighbors(j)].some((k) => ok.has(k))) {
+        const path = [];
+        for (let k = j; k !== null; k = from.get(k)) if (!isPass(t.nodes[k])) path.push(k);
+        const groups = path.map((k) => t.nodes[k].exclusiveGroup).filter((x) => x >= 0);
+        if (new Set(groups).size < groups.length) return { why };
+        const left = maxPoints() - spent();
+        return path.length > left ? { why: `Cần ${path.length} điểm, còn ${Math.max(0, left)}` } : { path };
+      }
+      neighbors(j).forEach((k) => { if (!from.has(k) && free(k)) { from.set(k, j); q.push(k); } });
+    }
+    return { why };
+  }
+
+  // Node mất nối khi bỏ hết điểm của i (các upgrade phía sau)
+  function lostBy(i) {
+    const test = Object.assign({}, alloc());
     delete test[i];
     const ok = reachable(test);
-    const broken = Object.keys(test).filter((k) => test[k] > 0 && !ok.has(+k));
-    return broken.length ? 'Bỏ node này sẽ làm đứt ' + broken.length + ' node khác' : null;
+    return Object.keys(test).filter((k) => test[k] > 0 && !ok.has(+k)).map(Number);
+  }
+
+  function addPoints(i, k) {
+    const a = alloc();
+    let did = 0, extra = [];
+    while (k-- > 0) {
+      const p = planAdd(i);
+      if (p.why) { if (!did) { P.toast(p.why, 'warn'); return; } break; }
+      p.path.forEach((j) => { a[j] = (a[j] || 0) + 1; });
+      extra = extra.concat(p.path.filter((j) => j !== i));
+      did++;
+    }
+    P.changed('skills');
+    if (extra.length) P.toast('Cộng luôn: ' + extra.map((j) => nodeName(tree().nodes[j])).join(', '));
+  }
+  function removePoints(i, k) {
+    const a = alloc();
+    if (!(a[i] > 0)) { P.toast('Chưa học', 'warn'); return; }
+    let back = 0;
+    if (a[i] > k) a[i] -= k;
+    else if (a[i] > 1 && lostBy(i).length) a[i] = 1; // Shift (−5): dừng ở 1, bấm lần nữa mới trả cả upgrade
+    else { lostBy(i).forEach((j) => { back += a[j]; delete a[j]; }); delete a[i]; }
+    // gỡ skill khỏi skill bar nếu không còn học
+    const left = new Set(P.skilltree.allocatedPowers()), bar = P.variant().skills.bar, nodes = tree().nodes;
+    if (!(a[i] > 0)) bar.forEach((id, j) => { if (id && !left.has(id) && nodes.some((n) => n.power === id)) bar[j] = null; });
+    P.changed('skills');
+    if (back) P.toast(`Trả lại thêm ${back} điểm upgrade`);
+  }
+  // Cảm ứng: chạm node → bảng dưới đáy có nút cộng / bỏ
+  function nodeSheet(i) {
+    P.sheet(() => {
+      const n = tree() && tree().nodes[i], r = alloc()[i] || 0;
+      if (!n) return null;
+      const no = !!planAdd(i).why, many = (n.maxRank || 1) > 1;
+      return { html: nodeTooltip(i), btns: [['− 1', () => removePoints(i, 1), !r], ...(many ? [['− 5', () => removePoints(i, 5), !r]] : []),
+        ['+ 1', () => addPoints(i, 1), no, '.primary'], ...(many ? [['+ 5', () => addPoints(i, 5), no, '.primary']] : [])] };
+    });
   }
 
   function nodeName(n) {
@@ -177,12 +239,14 @@
   function nodeTooltip(i) {
     const d = P.data(), n = tree().nodes[i], a = alloc();
     const s = n.power && d.skills[n.power];
-    const why = canAdd(i);
-    // xem trước % sát thương: cộng 1 điểm (nếu còn cộng được) / bỏ 1 điểm (nếu đã cộng)
-    const tryAdd = !why && (a[i] || 0) < (n.maxRank || 1);
-    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip('Nếu cộng 1 điểm', () => { const o = a[i]; a[i] = (o || 0) + 1; return () => { if (o) a[i] = o; else delete a[i]; }; }) : '') +
-      (a[i] > 0 ? P.whatIfTip('Nếu bỏ 1 điểm', () => { const o = a[i]; if (o > 1) a[i] = o - 1; else delete a[i]; return () => { a[i] = o; }; }) : '') : '';
-    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Điểm: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(why)}</span> · ` : ''}Click trái +1 · Click phải −1</div>`;
+    const plan = planAdd(i), why = plan.why;
+    // xem trước % sát thương: cộng 1 điểm (nếu còn cộng được) / bỏ 1 điểm (nếu đã cộng) — kể cả node cộng / trả theo
+    const tryAdd = !why;
+    const more = tryAdd ? plan.path.filter((j) => j !== i) : [], lost = a[i] === 1 ? lostBy(i) : [];
+    const swap = (edit) => { const old = Object.assign({}, a); edit(); return () => { Object.keys(a).forEach((k) => delete a[k]); Object.assign(a, old); }; };
+    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip('Nếu cộng 1 điểm', () => swap(() => plan.path.forEach((j) => { a[j] = (a[j] || 0) + 1; }))) : '') +
+      (a[i] > 0 ? P.whatIfTip('Nếu bỏ 1 điểm', () => swap(() => { if (a[i] > 1) a[i]--; else { delete a[i]; lost.forEach((j) => delete a[j]); } })) : '') : '';
+    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Điểm: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(why)}</span> · ` : ''}${P.isTouch() ? '' : 'Click trái +1 · Click phải −1'}${more.length ? `<div>Cộng luôn: ${P.esc(more.map((j) => nodeName(tree().nodes[j])).join(', '))}</div>` : ''}${lost.length ? `<div>Bỏ điểm cuối trả lại luôn ${lost.reduce((t, j) => t + a[j], 0)} điểm upgrade</div>` : ''}</div>`;
     if (s && n.kind === 'skill') return skillTip(s.id, foot);
     const mod = s && n.kind === 'mod' && (s.mods || []).find((x) => x.key === n.mod);
     if (mod) return modTip(s, mod, foot);
@@ -295,29 +359,14 @@
       levelLocked(n) ? locked(n) : null);
       el.addEventListener('click', (e) => {
         if (dragged) return;
-        let k = e.shiftKey ? 5 : 1, did = 0;
-        while (k-- > 0 && !canAdd(i)) { a[i] = (a[i] || 0) + 1; did++; }
-        if (!did) { P.toast(canAdd(i), 'warn'); return; }
-        P.changed('skills');
+        if (P.isTouch()) nodeSheet(i); else addPoints(i, e.shiftKey ? 5 : 1);
       });
       el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        if (dragged) return;
-        let k = e.shiftKey ? 5 : 1, did = 0;
-        while (k-- > 0 && !canRemove(i)) {
-          if (--a[i] <= 0) delete a[i];
-          did++;
-        }
-        if (!did) { P.toast(canRemove(i), 'warn'); return; }
-        if (!(a[i] > 0)) { // gỡ skill khỏi skill bar nếu không còn học
-          const left = new Set(P.skilltree.allocatedPowers());
-          const bar = P.variant().skills.bar;
-          bar.forEach((id, k2) => { if (id && !left.has(id)) bar[k2] = null; });
-        }
-        P.changed('skills');
+        if (!dragged) removePoints(i, e.shiftKey ? 5 : 1);
       });
       el.dataset.i = i;
-      P.tip(el, () => nodeTooltip(i));
+      P.tip(el, () => nodeTooltip(i), { touch: false });
       graph.append(el);
     });
 
@@ -372,6 +421,11 @@
     const box = { x0: Math.min(...xs) - 140, x1: Math.max(...xs) + 140, y0: Math.min(...ys) - 140, y1: Math.max(...ys) + 140 };
     const fit = (all) => {
       const W = scroll.clientWidth || 900, H = scroll.clientHeight || 620;
+      if (!all && W < 600) { // điện thoại: cụm đầu tiên vừa khung như maxroll, kéo / 2 ngón để xem tiếp
+        view = { s: 0.5, x: W / 2 - px(roots[0][0].x) * 0.5, y: H * 0.5 - py(roots[0][0].y) * 0.5 };
+        apply();
+        return;
+      }
       const s = all ? Math.min(W / (box.x1 - box.x0), H / (box.y1 - box.y0)) : Math.min(0.5, W / (box.x1 - box.x0));
       view = { s, x: W / 2 - ((box.x0 + box.x1) / 2) * s, y: all ? H / 2 - ((box.y0 + box.y1) / 2) * s : 20 - box.y0 * s };
       apply();
@@ -383,6 +437,7 @@
       view.s = s;
       apply();
     };
+    const pinching = P.pinch(scroll, zoomAt, (dx, dy) => { view.x += dx; view.y += dy; });
     scroll.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = scroll.getBoundingClientRect();
@@ -392,20 +447,27 @@
       if (e.button !== 0 && e.button !== 1) return;
       const sx = e.clientX, sy = e.clientY, vx = view.x, vy = view.y;
       dragged = false;
+      let two = false;
       const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        if (pinching()) two = true;
+        if (two) { dragged = true; return; }
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (!dragged && Math.hypot(dx, dy) < 5) return;
         dragged = true;
         view.x = vx + dx; view.y = vy + dy;
         apply();
       };
-      const up = () => {
+      const up = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
         setTimeout(() => { dragged = false; }, 0);
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
     });
 
     const max = maxPoints();

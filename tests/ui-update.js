@@ -1,0 +1,164 @@
+/* ui-update.js — check cho: điểm upgrade tự cộng / tự trả, popup chọn skill theo nhóm, tab Compare Build, bố cục điện thoại. */
+'use strict';
+const fs = require('fs');
+const FILE = __dirname + '/rogue-flurry.json';
+
+module.exports = async ({ browser, URL, OUT, check }) => {
+  const sample = JSON.parse(fs.readFileSync(FILE, 'utf8')).build;
+  const errs = [];
+  const open = async (opt) => {
+    const c = await browser.newContext(opt), g = await c.newPage();
+    g.on('pageerror', (e) => errs.push(e.message));
+    await g.goto(URL, { waitUntil: 'load' });
+    return g;
+  };
+
+  const desk = async () => {
+    const g = await open({ viewport: { width: 1500, height: 1000 } });
+    // ---- Skill tree ----
+    await g.evaluate(() => { const b = P.newBuild('rogue'); P.setTab('skills'); P.setBuild(b); });
+    await g.waitForTimeout(300);
+    const ids = await g.evaluate(() => {
+      const t = P.data().skillTree.nodes, at = (power, mod) => t.findIndex((n) => n.power === power && (mod ? n.mod === mod : n.kind === 'skill'));
+      return { skill: at('Rogue_Flurry'), up: at('Rogue_Flurry', 'UpgradeA'), other: at('Rogue_Flurry', 'UpgradeB') };
+    });
+    const press = (i, button, modifiers) => g.evaluate(([k, t, shiftKey]) => { document.querySelector(`.d4t-node[data-i="${k}"]`).dispatchEvent(new MouseEvent(t, { shiftKey, bubbles: true, cancelable: true })); }, [i, button === 'right' ? 'contextmenu' : 'click', !!modifiers]);
+    const tree = () => g.evaluate(() => ({ ...P.variant().skills.tree }));
+    await press(ids.up);
+    const t1 = await tree();
+    check('Skill tree: bấm upgrade khi chưa học skill → tự cộng 1 điểm skill chính', t1[ids.up] === 1 && t1[ids.skill] === 1, JSON.stringify(t1));
+    await press(ids.other);
+    const t2 = await tree();
+    check('Skill tree: nhánh loại trừ nhau vẫn chỉ chọn 1', !t2[ids.other] && t2[ids.up] === 1, JSON.stringify(t2));
+    await press(ids.skill, 'left', true);
+    await g.evaluate(() => { P.variant().skills.bar[0] = 'Rogue_Flurry'; P.changed('skills'); });
+    await press(ids.skill, 'right'); await press(ids.skill, 'right', true); // 6 → 5 → Shift (−5) dừng ở 1 vì còn upgrade
+    const t3 = await tree();
+    await press(ids.skill, 'right');
+    const t4 = await tree(), bar = await g.evaluate(() => P.variant().skills.bar[0]);
+    check('Skill tree: bỏ điểm cuối của skill → về 0, trả luôn điểm upgrade, gỡ khỏi thanh skill', t3[ids.skill] === 1 && t3[ids.up] === 1 && !Object.keys(t4).length && !bar, JSON.stringify([t3, t4, bar]));
+    const full = await g.evaluate((i) => { // còn đúng 1 điểm → không đủ cho skill + upgrade
+      const v = P.variant(), t = P.data().skillTree.nodes;
+      let left = P.skilltree.maxPoints() - 1;
+      t.forEach((n, k) => { if (n.kind === 'skill' && n.power !== 'Rogue_Flurry' && left > 0) { const r = Math.min(n.maxRank, left); v.skills.tree[k] = r; left -= r; } });
+      P.changed('skills');
+      document.querySelector(`.d4t-node[data-i="${i}"]`).click();
+      return [P.skilltree.maxPoints() - P.skilltree.spent(), v.skills.tree[i] || 0];
+    }, ids.up);
+    check('Skill tree: không đủ điểm thì không cộng dở dang', full[0] === 1 && full[1] === 0, JSON.stringify(full));
+
+    // ---- Popup chọn skill: mọi class ----
+    const groups = {};
+    for (const cls of await g.evaluate(() => P.CLASSES.map((c) => c.id))) {
+      await g.evaluate(async (c) => { await window.D4READY(c); P.setTab('gear'); P.setBuild(P.newBuild(c)); }, cls);
+      await g.locator('.skillbar .sk').first().click();
+      groups[cls] = await g.evaluate(() => {
+        const d = P.data(), G = P.$$('.pick-group').map((x) => x.textContent);
+        const right = P.$$('.pick-grid').every((x, i) => P.$$('.pick-name', x).every((n) => Object.values(d.skills).some((s) => s.name === n.firstChild.textContent && s.category === G[i])));
+        return [G, right, P.$$('.pick-item').length];
+      });
+      if (cls === 'rogue') {
+        await g.locator('.pick-tab', { hasText: 'Core' }).click();
+        groups.only = await g.evaluate(() => P.$$('.pick-group').map((x) => x.textContent));
+        await g.locator('.pick-tab').first().click();
+        await g.screenshot({ path: OUT + '/12-skill-picker.png' });
+      }
+      await g.keyboard.press('Escape');
+    }
+    const list = Object.entries(groups).filter(([k]) => k !== 'only');
+    check('Popup chọn skill: chia nhóm Ultimate, Core, Basic… theo từng class, lọc 1 nhóm được', list.length === 8 && list.every(([, x]) => x[0].slice(0, 3).join() === 'Ultimate,Core,Basic' && x[0].length > 4 && x[1] && x[2] > 15) && groups.only.join() === 'Core',
+      JSON.stringify(list.map(([k, x]) => [k, x[0].length, x[1], x[2]])));
+
+    // ---- Compare ----
+    const B = JSON.parse(JSON.stringify(sample));
+    B.name = 'Build B <b>';
+    delete B.variants[0].gear.Ring1;
+    fs.writeFileSync(OUT + '/../compare-b.json', JSON.stringify({ build: B }));
+    const before = await g.evaluate(() => JSON.stringify(P.build));
+    await g.locator('.sec-tab', { hasText: 'Compare' }).click();
+    const order = await g.evaluate(() => P.$$('.sec-tab').map((x) => x.dataset.tab).join());
+    const [fc] = await Promise.all([g.waitForEvent('filechooser'), g.locator('.cp-A .btn').first().click()]);
+    await fc.setFiles([FILE, OUT + '/../compare-b.json']);
+    await g.waitForSelector('.cp-sum .cp-bar');
+    const cp = await g.evaluate(([a, b]) => {
+      const real = (x) => { const keep = P.build; P.build = P.normalizeBuild(x); const r = P.dmgNow(); P.build = keep; return r; };
+      const ra = real(a), rb = real(b), rows = P.$$('.cp-row').map((r) => [...r.children].map((x) => x.textContent));
+      const f = rows.find((r) => r[0] === ra.skill);
+      return { want: [P.fmtDmg(ra.total), P.fmtDmg(rb.total), P.fmtPct(P.dmgPct(rb.total, ra.total))], got: f && f.slice(1), name: document.querySelector('.cp-B .cp-who b').textContent,
+        gear: P.$$('.cp-sec').find((s) => /Trang bị/.test(s.textContent)).querySelectorAll('.cp-row').length, hidden: getComputedStyle(document.querySelector('#sec-calc')).display };
+    }, [sample, B]);
+    check('Compare Build: tab cạnh Mercenary, tải 2 file JSON, sát thương khớp khi mở từng build', /merc,compare$/.test(order) && JSON.stringify(cp.want) === JSON.stringify(cp.got) && cp.name === 'Build B <b>', JSON.stringify([order, cp]));
+    check('Compare Build: chỉ hiện món khác nhau, không đụng build đang mở', cp.gear === 1 && cp.hidden === 'none' && before === await g.evaluate(() => JSON.stringify(P.build)), String(cp.gear));
+    await g.screenshot({ path: OUT + '/12-compare.png', fullPage: true });
+    await g.reload({ waitUntil: 'load' });
+    const kept = await g.locator('.cp-sum .cp-bar').count();
+    await g.locator('.cp-A .btn', { hasText: 'Dùng build đang mở' }).click();
+    await g.waitForFunction(() => /build đang mở/.test(document.querySelector('.cp-A .cp-sub').textContent));
+    check('Compare Build: tải lại trang còn 2 build, so được build khác class', kept === 2 && await g.locator('.cp-sec').count() > 4, String(kept));
+    await g.context().close();
+  };
+
+  const phone = async (w) => {
+    const g = await open({ viewport: { width: w, height: 800 }, isMobile: true, hasTouch: true });
+    await g.evaluate((b) => P.setBuild(b), sample);
+    const wide = [];
+    for (const t of ['gear', 'skills', 'paragon', 'merc', 'compare']) {
+      await g.locator(`.sec-tab[data-tab="${t}"]`).tap();
+      await g.waitForTimeout(250);
+      const x = await g.evaluate(() => {
+        const out = [document.documentElement.scrollWidth - innerWidth];
+        // phần tử thò ra ngoài khối chứa nó mà không vuốt ngang được
+        P.$$('#sec-calc *, #sec-dmg *, .stats-card *, .eq-slots *, .classbar *').forEach((e) => {
+          const r = e.getBoundingClientRect();
+          if (!r.width || r.right <= innerWidth + 1) return;
+          for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return;
+          out.push(e.className + ' ' + Math.round(r.right));
+        });
+        return out;
+      });
+      if (x[0] > 0 || x.length > 1) wide.push([t, ...x.slice(0, 4)]);
+      if (w === 390) await g.screenshot({ path: `${OUT}/12-phone-${t}.png`, fullPage: true });
+    }
+    await g.locator('.sec-tab[data-tab="gear"]').tap();
+    const look = await g.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect(), cols = P.$$('.eq-col').map((x) => x.getBoundingClientRect());
+      const st = document.querySelector('.st-list'), last = [...st.querySelectorAll('li')].pop().getBoundingClientRect();
+      return { one: cols[1].top >= cols[0].bottom, calc: r('.calc-content').width > innerWidth * 0.8 && r('.calc-content').height > 200, dock: Math.abs(r('.dock').bottom - innerHeight) < 2, stats: last.bottom <= r('.stats-card').bottom + 1 };
+    });
+    check(`Điện thoại ${w}px: không tràn ngang ở mọi tab, đồ 1 cột, Calculations hết chiều rộng, Stats không bị cắt, nút lưu ở đáy`, !wide.length && Object.values(look).every(Boolean), JSON.stringify([wide, look]));
+    if (w !== 390) { await g.context().close(); return; }
+
+    await g.locator('.skillbar .sk').first().tap();
+    const picker = await g.locator('.pick-tab').count();
+    await g.locator('.pick-item').first().tap();
+    await g.evaluate(() => { P.setBuild(P.newBuild('rogue')); P.setTab('skills'); document.querySelector('#sec-build').scrollIntoView(); });
+    await g.waitForTimeout(400);
+    const i = await g.evaluate(() => P.$$('.d4t-node-skill-v2').find((e) => { const r = e.getBoundingClientRect(); return r.top > 130 && r.bottom < 420 && r.left > 20 && r.right < 320; }).dataset.i);
+    await g.locator(`.d4t-node[data-i="${i}"]`).tap();
+    await g.locator('.sheet-foot .btn', { hasText: '+ 5' }).tap();
+    await g.locator('.sheet-foot .btn', { hasText: '− 1' }).tap();
+    const pts = await g.evaluate((k) => P.variant().skills.tree[k], i);
+    await g.screenshot({ path: OUT + '/12-phone-sheet.png' });
+    const scale = () => g.evaluate(() => +document.querySelector('.d4t-TreeGraph').style.transform.match(/scale\(([\d.]+)/)[1]);
+    await g.locator('.sheet-x').tap();
+    const s0 = await scale(), cdp = await g.context().newCDPSession(g);
+    const two = (d) => [{ x: 190 - d, y: 260, id: 0 }, { x: 190 + d, y: 260, id: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(40) });
+    for (const d of [50, 60, 80]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(d) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const s1 = await scale();
+    check('Điện thoại: chạm ô skill mở popup, chạm node có nút cộng / bỏ điểm, 2 ngón zoom cây', picker > 4 && pts === 4 && Math.abs(s1 / s0 - 2) < 0.05, JSON.stringify([picker, pts, s0, s1]));
+    await g.context().close();
+  };
+
+  const tablet = async () => {
+    const g = await open({ viewport: { width: 820, height: 1100 } });
+    await g.evaluate((b) => P.setBuild(b), sample);
+    const x = await g.evaluate(() => { const t = P.$$('.sec-tab').pop().getBoundingClientRect(), d = document.querySelector('.dock').getBoundingClientRect(), s = document.querySelector('.stats-card').getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, t.right <= innerWidth, d.top >= s.bottom]; });
+    check('Máy tính bảng 820px: không tràn ngang, đủ 5 tab, Profile không đè lên Stats', x[0] <= 0 && x[1] && x[2], JSON.stringify(x));
+    await g.context().close();
+  };
+
+  await Promise.all([desk(), phone(390), phone(360), tablet()]);
+  check('Skill tree / popup / Compare / điện thoại: không lỗi JS', !errs.length, errs.slice(0, 3).join(' | '));
+};

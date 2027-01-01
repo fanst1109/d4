@@ -139,7 +139,7 @@
       if (id) {
         const ic = h('div.d4t-icon', { style: bg(S[id].icon) });
         if (n.power) {
-          ic.addEventListener('click', () => click(mv, m, i));
+          ic.addEventListener('click', () => click(mv, m, i, P.isTouch() && mv.tree.includes(n.id))); // cảm ứng: chạm lại = bỏ
           ic.addEventListener('contextmenu', (e) => { e.preventDefault(); click(mv, m, i, true); });
           // node cùng nhóm: gạch chéo khi rê chuột (chỉ chọn 1)
           ic.addEventListener('mouseenter', () => m.nodes.forEach((o, k) => { if (k !== i && o.group === n.group) graph.children[k].classList.add('d4t-disabled'); }));
@@ -219,7 +219,8 @@
     h('div.mercenary_MercenaryButton__icon' + (m ? '.mercenary_icon_' + m.portrait : '.mercenary_empty'), m ? null : '+'),
     h('div.mercenary_MercenaryButton__name', m ? m.name : 'None'));
   }
-  const mercPicker = (skip, onpick) => h('div.mercenary_MercenaryPicker', D().list.map((m) => mercButton(m.id, { disabled: skip.includes(m.id), onclick: () => { closePop(); onpick(m.id); } })));
+  // onnone: cảm ứng không có chuột phải → thêm ô "None" để bỏ
+  const mercPicker = (skip, onpick, onnone) => h('div.mercenary_MercenaryPicker', P.isTouch() && onnone ? mercButton(null, { onclick: () => { closePop(); onnone(); } }) : null, D().list.map((m) => mercButton(m.id, { disabled: skip.includes(m.id), onclick: () => { closePop(); onpick(m.id); } })));
 
   function skillButton(mv, i) {
     const id = mv.supportSkills[i], s = i ? trigger(id) : id && D().skills[id];
@@ -234,7 +235,7 @@
             h('div.mercenary_SkillPicker__icon', { style: bg(o.icon) }), h('div.mercenary_SkillPicker__name', o.name));
           P.tip(row, () => (i ? P.esc(o.text) : skillTip(x)));
           return row;
-        })));
+        }), P.isTouch() && mv.supportSkills[i] ? h('div.mercenary_SkillPicker__skill', { onclick: () => { closePop(); mv.supportSkills[i] = null; P.changed('mercenary'); } }, h('div.mercenary_SkillPicker__name', '✕ Bỏ')) : null));
       },
       oncontextmenu: (e) => { e.preventDefault(); if (mv.supportSkills[i]) { mv.supportSkills[i] = null; P.changed('mercenary'); } },
     }, s ? h('div.mercenary_SkillButton__icon', { style: bg(s.icon) }) : null);
@@ -252,12 +253,12 @@
       onclick: () => openPop(hired, mercPicker([], (id) => {
         if (id === mv.id) return;
         set(Object.assign({ id, tree: [] }, id === mv.support ? { support: null, supportSkills: [null, null] } : null));
-      })),
+      }, mv.id && (() => set(empty())))),
       onright: () => mv.id && set(empty()),
     });
     const sup = mercButton(mv.support, {
       disabled: !mv.id,
-      onclick: () => openPop(sup, mercPicker([mv.id], (id) => { if (id !== mv.support) set({ support: id, supportSkills: [null, mv.supportSkills[1]] }); })),
+      onclick: () => openPop(sup, mercPicker([mv.id], (id) => { if (id !== mv.support) set({ support: id, supportSkills: [null, mv.supportSkills[1]] }); }, mv.support && (() => set({ support: null, supportSkills: [null, null] })))),
       onright: () => mv.support && set({ support: null, supportSkills: [null, null] }),
     });
     root.replaceChildren(h('div.mercenary_MercenaryView',
@@ -268,5 +269,11 @@
       h('div.mercenary_MercenaryView__treeWrapper', m ? treeView(mv, m) : null)));
   };
 
-  P.merc = { has: () => !!D(), empty, normalize, sources, active, byId, FX };
+  // tên lính thuê, skill đã chọn trên cây, chi viện (tab Compare)
+  const names = (mv) => {
+    const m = mv && byId(mv.id), r = mv && byId(mv.support), nm = (id) => (D().skills[id] || P.data().skills[id] || { name: id }).name;
+    return m ? [m.name + (mv.tree.length ? ': ' + m.nodes.filter((n) => mv.tree.includes(n.id) && n.power).map((n) => nm(n.power)).join(' + ') : ''),
+      ...(r ? ['chi viện ' + r.name + (mv.supportSkills[0] ? ': ' + nm(mv.supportSkills[0]) : '')] : [])] : [];
+  };
+  P.merc = { has: () => !!D(), names, empty, normalize, sources, active, byId, FX };
 })(window.P);

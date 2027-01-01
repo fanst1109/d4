@@ -361,5 +361,5 @@
   // dòng seal "Set" chỉ có tác dụng khi bộ đó đạt ≥ 2 món (arEnableCondition … _Equipped)
   const setActive = (set, st = setState()) => !!set && (st.count[set] || 0) >= 2;
 
-  P.talisman = { panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf, horadricOf, horadricPool, setActive };
+  P.talisman = { panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf, lines: itemLines, horadricOf, horadricPool, setActive };
 })(window.P);

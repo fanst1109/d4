@@ -27,8 +27,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Trang load, có data', await page.evaluate(() => !!P.data()), await page.evaluate(() => P.data() && P.data().meta.gameVersion));
   const secTabs = await page.locator('.sec-tab').allTextContents();
   const secs = await page.locator('.sec-title').allTextContents();
-  check('Tab Equipment | Skills | Paragon | Mercenary cùng hàng, Stats ở sidebar, section riêng là Calculations rồi Damage Modifiers, không còn Variant',
-    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary' && secs.join(',') === 'Calculations,Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
+  check('Tab Equipment | Skills | Paragon | Mercenary | Compare Build cùng hàng, Stats ở sidebar, section riêng là Calculations rồi Damage Modifiers, không còn Variant',
+    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary,Compare Build' && secs.join(',') === 'Calculations,Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
   const myth = await page.evaluate(() => { const u = Object.values(P.data().uniques).find((x) => x.name === 'Crown of Lucion'); return P.plain(u.desc); });
   check('Power unique ở bậc Mythic ×1.3 (Crown of Lucion 9.8%[x] như maxroll)', /9\.8%\[x\]/.test(myth), myth.slice(0, 90));
   const thorns = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && /Thorns/.test(a.text)).map((a) => P.plain(a.text)));
@@ -163,7 +163,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // ---- Skill bar 6 ô ----
   for (let i = 0; i < 6; i++) {
     await page.locator('.skillbar .sk').nth(i).click();
-    await page.locator('.pick-item').nth(i).click();
+    await page.evaluate((k) => { // skill thứ k theo data (không phụ thuộc cách popup chia nhóm)
+      const d = P.data(), tal = d.skillTree.talents || [], name = Object.values(d.skills).filter((x) => !x.isPassive && !tal.includes(x.id))[k].name;
+      P.$$('.pick-item').find((x) => x.querySelector('.pick-name').firstChild.textContent === name).click();
+    }, i);
     await wait(60);
   }
   const bar = await page.locator('.skillbar .sk').evaluateAll((els) => els.filter((e) => /url\(/.test(e.style.backgroundImage)).length);
@@ -1948,6 +1951,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     check(N + ': % sát thương và hệ của skill mẫu khớp mô tả', !!r.nums && r.nums.length > 0 && r.nums.every((x) => x[3] && x[4]), JSON.stringify(r.nums));
     if ((r.extra || []).length) check(N + ': cơ chế riêng vào đúng rổ', r.extra.every((x) => x[1]), JSON.stringify(r.extra));
   });
+
+  // ---- update: cộng / trả điểm upgrade tự động, popup skill theo nhóm, tab Compare, điện thoại ----
+  await require('./ui-update')({ browser, URL, OUT, check });
 
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));

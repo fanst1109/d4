@@ -11,11 +11,12 @@
     { id: 'paragon', title: 'Paragon', render: (el) => P.renderParagon(el) },
     // chỉ có khi version data có mercenary
     ...(P.merc.has() ? [{ id: 'merc', title: 'Mercenary', render: (el) => P.renderMercenary(el) }] : []),
+    { id: 'compare', title: 'Compare Build', render: (el) => P.renderCompare(el) },
     // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
     { id: 'calc', title: 'Calculations', render: (el) => P.renderCalc(el) },
     { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
   ];
-  const TABS = ['gear', 'skills', 'paragon', 'merc'].filter((id) => SECTIONS.some((s) => s.id === id));          // chung 1 card, chọn bằng tab
+  const TABS = ['gear', 'skills', 'paragon', 'merc', 'compare'].filter((id) => SECTIONS.some((s) => s.id === id));          // chung 1 card, chọn bằng tab
   const TAB_KEY = 'd4planner.tab';
   let tab = (() => { try { return TABS.includes(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : 'gear'; } catch (e) { return 'gear'; } })();
   const visible = (id) => !TABS.includes(id) || id === tab;
@@ -101,6 +102,8 @@
     tab = id;
     try { localStorage.setItem(TAB_KEY, id); } catch (e) { /* */ }
     P.hideTip();
+    P.closeSheet();
+    markTab();
     P.$$('.sec-tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
     TABS.forEach((t) => {
       const el = bodies[t];
@@ -111,11 +114,14 @@
     });
   }
   P.setTab = setTab;
+  // tab Compare: Calculations / Damage Modifiers là của build đang mở → ẩn (css .on-compare)
+  const markTab = () => document.body.classList.toggle('on-compare', tab === 'compare');
+  markTab();
 
   function tabCard() {
     const head = h('div.sec-head.sec-tabs',
       TABS.map((id) => h('button.sec-tab' + (id === tab ? '.on' : ''), { 'data-tab': id, onclick: () => setTab(id) },
-        SECTIONS.find((s) => s.id === id).title)));
+        id === 'compare' ? ['Compare', h('span.tab-more', ' Build')] : SECTIONS.find((s) => s.id === id).title)));
     const wraps = TABS.map((id) => {
       const body = h('div.sec-body#sec-' + id, { hidden: id !== tab });
       bodies[id] = body;
@@ -138,7 +144,7 @@
       h('div.side-head', '☰ Contents'),
       h('nav.toc', SECTIONS.map((s, i) => h('a', {
         href: '#sec-' + s.id,
-        onclick: (e) => { e.preventDefault(); if (TABS.includes(s.id)) setTab(s.id); P.$(TABS.includes(s.id) ? '#sec-build' : '#sec-' + s.id).scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+        onclick: (e) => { e.preventDefault(); if (!TABS.includes(s.id) && tab === 'compare') setTab('gear'); if (TABS.includes(s.id)) setTab(s.id); P.$(TABS.includes(s.id) ? '#sec-build' : '#sec-' + s.id).scrollIntoView({ behavior: 'smooth', block: 'start' }); },
       }, h('span', String(i + 1).padStart(2, '0')), s.title))));
     // Profile: dock nổi (sticky đáy cột phải) như maxroll ._Dock — luôn thấy nút Lưu dù cuộn tới đâu
     const profile = h('div.card.dock',
@@ -257,6 +263,7 @@
     if (last) P.showDmgChange(what, last, now);
     P._lastDmg = now;
   };
+  P.on('build', () => P.closeSheet());
   P.on('change', (what) => { trackDmg(what); renderPart(what); scheduleSave(); fitSide(); });
 
   // Cột phải (như maxroll đo --sb-dock-h): phần trên (Contents / Calculations / Stats) chỉ cao tới chỗ còn trống

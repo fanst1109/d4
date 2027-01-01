@@ -660,6 +660,7 @@
   P.fmtDmg = (x) => { const a = Math.abs(x); for (const [n, u] of [[1e15, 'Q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M']]) if (a >= n) return (x / n).toFixed(2) + u; return Math.round(x).toLocaleString('en-US'); };
   const pctCls = (x) => (Math.abs(x) < 0.0005 ? '' : x > 0 ? 'up' : 'down');
   const kTxt = (f, k) => (f.fmt === 'flat' ? Math.round(k).toLocaleString('en-US') : f.fmt === 'pct' ? num((k - 1) * 100, 1).replace(/\.0$/, '') + '%' : '×' + num(k, 2));
+  P.poolText = (f) => kTxt(f, f.k); // tab Compare
   // so 2 lần đo → { total, switched, pools: [{ label, txt, x }], ranks, barAdd, barDel }; pools = lý do (x: % riêng của rổ, không hiện ra)
   P.dmgDiff = (A, B) => {
     const d = P.data(), nm = (id) => (d.skills[id] || {}).name || id;

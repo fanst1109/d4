@@ -99,6 +99,7 @@ window.P = window.P || {};
   }
   function placeTip(e) {
     const t = ensureTip();
+    if (touch) { t.style.left = t.style.top = ''; t.scrollTop = 0; return; } // CSS gắn đáy màn hình
     const pad = 14;
     let x = e.clientX + pad, y = e.clientY + pad;
     const r = t.getBoundingClientRect();
@@ -122,8 +123,71 @@ window.P = window.P || {};
     sc.addEventListener('click', (e) => { if (e.target.isConnected && !e.target.closest('.cbx')) close(); });
   };
 
-  P.tip = function tip(el, getHtml) {
-    el.addEventListener('mouseenter', (e) => {
+  // ---------- Cảm ứng (điện thoại / máy tính bảng) ----------
+  // Chạm = tooltip gắn đáy màn hình; chạm giữ ở chỗ bấm được (mở dialog…) = chỉ xem tooltip.
+  let touch = false, swallow = false, tapTimer = 0;
+  P.isTouch = () => touch;
+  document.addEventListener('pointerdown', (e) => {
+    touch = e.pointerType === 'touch';
+    swallow = false;
+    document.documentElement.classList.toggle('touch', touch);
+    if (touch && !(tipEl && tipEl.contains(e.target))) P.hideTip();
+  }, true);
+  document.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('scroll', (e) => { if (touch && !(tipEl && tipEl.contains(e.target))) P.hideTip(); }, { passive: true, capture: true });
+  // chạm giữ không phải "chuột phải" (tránh xoá nhầm); ô nhập chữ giữ menu copy / dán của máy
+  document.addEventListener('contextmenu', (e) => { if (touch && !e.target.closest('input, textarea')) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+  // Kéo 2 ngón để zoom: zoomAt(hệ số, x, y) + pan(dx, dy) theo toạ độ trong el. Trả hàm: có đang dùng 2 ngón không
+  P.pinch = function pinch(el, zoomAt, pan) {
+    const pts = new Map();
+    let last = null;
+    const now = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+    const drop = (e) => { pts.delete(e.pointerId); last = null; };
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; if (e.isPrimary) pts.clear(); pts.set(e.pointerId, [e.clientX, e.clientY]); last = pts.size === 2 ? now() : null; }, true);
+    el.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size !== 2 || !last) return;
+      const p = now(), r = el.getBoundingClientRect();
+      pan(p.x - last.x, p.y - last.y);
+      zoomAt(p.d / last.d, p.x - r.left, p.y - r.top);
+      last = p;
+    });
+    ['pointerup', 'pointercancel'].forEach((t) => el.addEventListener(t, drop));
+    return () => pts.size > 1;
+  };
+
+  // Bảng dưới đáy cho node trên cây skill / Paragon khi dùng cảm ứng: nội dung tooltip + nút cộng / bỏ điểm.
+  // view() trả { html, btns: [[nhãn, việc, tắt?, class]] }; bấm nút xong vẽ lại bảng theo trạng thái mới
+  let sheetEl = null;
+  P.closeSheet = () => { if (sheetEl) { sheetEl.remove(); sheetEl = null; } };
+  P.sheet = function sheet(view) {
+    P.closeSheet();
+    P.hideTip();
+    const el = sheetEl = P.h('div.sheet');
+    const draw = () => {
+      const v = view();
+      if (!v) { P.closeSheet(); return; }
+      const body = P.h('div.sheet-body', { html: v.html });
+      if (!v.html.startsWith('<div class="gtip')) markVi(body);
+      el.replaceChildren(body, P.h('div.sheet-foot',
+        v.btns.map(([label, fn, off, cls]) => P.h('button.btn' + (cls || ''), { disabled: !!off, onclick: () => { fn(); if (sheetEl === el) draw(); } }, label)),
+        P.h('button.btn.ghost.sheet-x', { onclick: P.closeSheet }, 'Đóng')));
+    };
+    draw();
+    if (sheetEl === el) document.body.append(el);
+  };
+
+  // opts.touch === false: chỗ này có bảng riêng khi chạm (P.sheet), không hiện tooltip
+  P.tip = function tip(el, getHtml, opts) {
+    if (!opts || opts.touch !== false) {
+      let timer = 0;
+      const stop = () => clearTimeout(timer);
+      el.addEventListener('touchstart', () => { stop(); timer = setTimeout(() => { swallow = true; el.dispatchEvent(new MouseEvent('mouseenter')); }, 450); }, { passive: true });
+      ['touchmove', 'touchend', 'touchcancel'].forEach((t) => el.addEventListener(t, stop, { passive: true }));
+    }
+    const show = (e) => {
       const html = getHtml();
       if (!html) return;
       const t = ensureTip();
@@ -133,15 +197,23 @@ window.P = window.P || {};
       t.classList.toggle('bare', game); // tooltip kiểu game tự có khung
       t.classList.add('show');
       placeTip(e);
+    };
+    el.addEventListener('mouseenter', (e) => {
+      if (!touch) { show(e); return; }
+      if (opts && opts.touch === false) return;
+      // chạm: đợi cú bấm xử lý xong (mở dialog → hideTip huỷ), không thì tooltip hiện ra che mất chỗ đang chạm
+      clearTimeout(tapTimer);
+      if (swallow) show(e); else tapTimer = setTimeout(() => { if (el.isConnected) show(e); }, 80);
     });
     el.addEventListener('mousemove', placeTip);
     el.addEventListener('mouseleave', () => ensureTip().classList.remove('show'));
   };
-  P.hideTip = () => tipEl && tipEl.classList.remove('show');
+  P.hideTip = () => { clearTimeout(tapTimer); if (tipEl) tipEl.classList.remove('show'); };
 
   // Modal dùng chung
   P.modal = function modal(title, body, opts = {}) {
-    const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); opts.onClose && opts.onClose(); };
+    P.hideTip();
+    const close = () => { P.hideTip(); wrap.remove(); document.removeEventListener('keydown', onKey); opts.onClose && opts.onClose(); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     const wrap = P.h('div.modal-wrap', { onmousedown: (e) => { if (e.target === wrap) close(); } },
       P.h('div.modal' + (opts.wide ? '.wide' : ''),
@@ -151,7 +223,7 @@ window.P = window.P || {};
     document.body.append(wrap);
     document.addEventListener('keydown', onKey);
     const first = wrap.querySelector('input,select,textarea');
-    if (first) setTimeout(() => first.focus(), 0);
+    if (first && !touch) setTimeout(() => first.focus(), 0); // điện thoại: không tự bật bàn phím
     return close;
   };
 

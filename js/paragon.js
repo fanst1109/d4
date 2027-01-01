@@ -344,6 +344,19 @@
     P.changed('paragon');
   }
 
+  // Cảm ứng: chạm ô → bảng dưới đáy có nút cộng / bỏ
+  function cellSheet(bi, idx) {
+    P.sheet(() => {
+      const b = pv().boards[bi], n = b && nodeAt(boardDef(b), idx);
+      if (!n) return null;
+      const has = (b.alloc || []).includes(idx), on = has || (b.cut || []).includes(idx);
+      const btns = isStart(n) ? [] : [['Bỏ', () => unclickCell(bi, idx), !on], ['Bỏ cả phía sau', () => unclickCell(bi, idx, true), !on], ['Cộng', () => clickCell(bi, idx, buildGrid()), has, '.primary']];
+      if (has && n.rarity === 'socket') btns.push(['Chọn glyph', () => { P.closeSheet(); pickGlyph(bi); }, false, '.primary']);
+      if (has && n.rarity === 'gate' && !pv().boards.some((c) => c.parent === bi && c.gateIdx === idx)) btns.push(['Gắn board', () => { P.closeSheet(); attachBoard(bi, idx); }, false, '.primary']);
+      return { html: cellTooltip(b, idx), btns };
+    });
+  }
+
   function pickGlyph(bi) {
     const b = pv().boards[bi];
     const used = new Set(pv().boards.map((x) => x.glyph).filter(Boolean));
@@ -570,10 +583,10 @@
           el.addEventListener('mouseleave', () => markAttr(null));
         }
         if (!isPending) {
-          el.addEventListener('click', () => { if (dragged) return; selectedBoard = bi; clickCell(bi, idx, grid); });
+          el.addEventListener('click', () => { if (dragged) return; selectedBoard = bi; if (P.isTouch()) cellSheet(bi, idx); else clickCell(bi, idx, grid); });
           el.addEventListener('contextmenu', (e) => { e.preventDefault(); unclickCell(bi, idx, e.shiftKey); });
         }
-        P.tip(el, () => cellTooltip(b, idx));
+        P.tip(el, () => cellTooltip(b, idx), { touch: isPending });
         gridEl.append(el);
       });
       // nhãn trái: số thứ tự · tên board / glyph (như maxroll .d4t-labels, phóng ×2 cho dễ đọc khi thu nhỏ)
@@ -649,6 +662,7 @@
       apply();
     };
     let dragged = false;
+    const pinching = P.pinch(scroll, zoomAt, (dx, dy) => { view.x += dx; view.y += dy; });
     scroll.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = scroll.getBoundingClientRect();
@@ -658,16 +672,20 @@
       if (e.button !== 0 && e.button !== 1) return;
       const sx = e.clientX, sy = e.clientY, ox = view.x, oy = view.y;
       dragged = false;
+      let two = false;
       const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        if (pinching()) two = true;
+        if (two) { dragged = true; return; }
         if (!dragged && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 5) return;
         dragged = true;
         view.x = ox + ev.clientX - sx;
         view.y = oy + ev.clientY - sy;
         apply();
       };
-      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); setTimeout(() => { dragged = false; }, 0); };
+      const up = (ev) => { if (ev.pointerId !== e.pointerId) return; window.removeEventListener('pointermove', move); ['pointerup', 'pointercancel'].forEach((t) => window.removeEventListener(t, up)); setTimeout(() => { dragged = false; }, 0); };
       window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+      ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, up));
     });
     const center = () => { const r = scroll.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
 

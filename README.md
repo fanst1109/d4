@@ -7,8 +7,10 @@ Planner build Diablo 4 chạy hoàn toàn trên trình duyệt: HTML/JS thuần,
 - **Giao diện kiểu maxroll**: 1 trang cuộn gồm hero, thanh class, các section Equipment / Skills / Paragon / Stats, sidebar Contents / Stats / Profile.
 - **Equipment**: paperdoll 11 ô (Rogue), mỗi món có 1 hình cố định theo loại item. Mỗi món là **Legendary** (base + aspect) hoặc **Mythic** (mọi unique, luôn ở bậc mythic, giá trị max). Dialog Select / Edit / Aspect tách riêng từng phần: Modifiers (4; ★ Greater +25%, ◆ Masterwork upgrade +50%; Mythic cũng sửa được), Tempering (1, luôn Greater, nhóm theo recipe), Transfiguration (1), Aspect / Unique Power, Sockets (gem hoặc Rune; condition + effect → runeword). Quality 0–25 (mặc định 25, +1%/điểm). Giá trị hiển thị = max × hệ số như maxroll 3.3 (vũ khí 2 tay ×2). Tooltip giống tooltip trong game. Thanh skill 6 ô.
 - Không có trong datamine nên chưa làm: Horadric Aspect, Talisman, Runes, Specialization.
-- **Skill Tree**: vẽ cây skill theo toạ độ trong game. Click trái +1 rank, click phải −1 rank. Có kiểm tra node nối nhau, nhóm chỉ được chọn 1, nhánh mở theo level. Passive (talent) ở panel bên phải.
+- **Skill Tree**: vẽ cây skill theo toạ độ trong game. Click trái +1 rank, click phải −1 rank. Cộng vào upgrade thì tự cộng skill chính; bỏ điểm cuối của skill thì trả lại luôn điểm upgrade. Có kiểm tra node nối nhau, nhóm chỉ được chọn 1, nhánh mở theo level. Passive (talent) ở panel bên phải.
 - **Paragon**: ghép nhiều board qua gate, xoay board, gắn glyph (có hiện vùng bán kính), cộng điểm theo luật ô kề nhau.
+- **Compare Build**: tải 2 file JSON (Export) để so sát thương, từng rổ nhân, chỉ số, đồ, skill, Paragon; chỉ hiện chỗ khác nhau.
+- **Điện thoại**: bố cục 1 cột; chạm node skill / Paragon để mở bảng cộng / bỏ điểm, 2 ngón để zoom, chạm giữ để xem tooltip.
 - **Stats**: tổng stat từ mọi nguồn, chi tiết theo nguồn, và kết quả tính theo `data/formula/FORMULA.md`.
 - **Variant**: mỗi build có nhiều variant (ví dụ leveling / endgame).
 
