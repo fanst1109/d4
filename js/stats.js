@@ -482,11 +482,17 @@
     const gearOf = (c) => c.p.gear * (critOn ? critGear(c) : 1), indOf = (c) => indBase(c.p) * (critOn ? critAll(c) / critGear(c) / (addOf(c) / c.p.add) : 1);
     const totOf = (c, crit) => c.p.gear * c.p.add * indBase(c.p) * potOf(c) * (crit ? critAll(c) : 1);
     // đòn thêm: aspect / unique / set tạo ra đòn riêng (không phải hệ số nhân) → ghi % vũ khí ở đúng cột của đòn đó
-    // cách ra số % vũ khí của đòn: "393.8% mỗi Meteorite × 120% × 6 = 2,835.4% vũ khí, trong 4s"
+    // cách ra số % vũ khí của đòn: "393.8% mỗi Meteorite × 120% × 6 Meteorite (Air Burst) = 2,835.4% vũ khí, trong 4s"
+    // số lần lấy từ nhánh skill đã học có ghi đúng "N <tên đòn>" ("rains down 6 Meteorites") → ghi kèm tên nhánh
+    const countFrom = (n, name) => {
+      const v2 = P.variant(), s = P.data().skills[bk.clone ? bk.clone.of : bk.id], re = new RegExp(`\\b${n} ${name.replace(/[^\w ]/g, '\\$&')}s?\\b`, 'i');
+      const m = ((P.data().skillTree || {}).nodes || []).map((x, i) => (x.kind === 'mod' && x.power === s.id && v2.skills.tree[i] > 0 ? (s.mods || []).find((y) => y.key === x.mod) : null)).find((y) => y && re.test(P.plain(y.desc)));
+      return m ? ` (${m.name})` : '';
+    };
     const howMade = (q) => {
       const from = bk.dots.find((y) => y !== q && y.raw && q.label.startsWith(y.label + ' · ')), n = q.count > 1 && q.each ? q.count : 1, one = q.each || q.raw;
       const parts = from && from.each ? [`${num(from.each, 1)}% mỗi ${from.label}`, num(one / from.each * 100, 1).replace(/\.0$/, '') + '%'] : [num(one, 1) + '%'];
-      if (n > 1) parts.push(String(n));
+      if (n > 1) parts.push(from ? `${n} ${from.label}${countFrom(n, from.label)}` : `${n} lần`);
       return (parts.length > 1 ? parts.join(' × ') + ' = ' : '') + num(q.raw, 1) + '% vũ khí' + (q.sec ? `, trong ${num(q.sec, 1).replace(/\.0$/, '')}s` : '');
     };
     const extraRows = (bk ? P.calc.partSources(P.variant(), bk.id) : []).map((x) => {

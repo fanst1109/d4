@@ -297,7 +297,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
         const row = [...document.querySelectorAll('.dm-extra')].find((x) => x.textContent.includes(asp));
         const sum = P.calc.skillBreakdown(v, hit), part = (x, kr) => x.base * x.pools.total * kr;
         const k = (s) => parseFloat(s.replace(/[×,]/g, ''));
-        o.note = ((z) => !!z && Math.abs(m.raw * z[1] / 100 - bn.raw) < 0.1 && Math.abs(k(z[2]) - bn.raw) < 0.1)(row.textContent.match(/mỗi Meteorite × ([\d.]+)% × \d+ = ([\d,.]+)% vũ khí, trong 4s/)) && !/\+[\d,.]+%$/.test(row.textContent);
+        o.note = ((z) => !!z && Math.abs(m.raw * z[1] / 100 - bn.raw) < 0.1 && Math.abs(k(z[2]) - bn.raw) < 0.1)(row.textContent.match(/mỗi Meteorite × ([\d.]+)% × 6 Meteorite \(Air Burst\) = ([\d,.]+)% vũ khí, trong 4s/)) && !/\+[\d,.]+%$/.test(row.textContent);
         o.crit = m.final > 0 && bn.final > 0 && Math.abs(m.final / part(m, m.pools.crit.k) - 1) < 1e-9 && m.pools.crit.k > 1.4 && Math.abs(bn.final / part(bn, 1) - 1) < 1e-9 && Math.abs(m.pools.crit.gear * m.pools.crit.add * m.pools.crit.ind * m.pools.vuln * m.pools.dr / (m.pools.total * m.pools.crit.k) - 1) < 1e-9 && Math.abs((sum.hitFinal + sum.dots.reduce((q2, x) => q2 + x.final, 0)) / sum.total - 1) < 1e-9; // trực tiếp luôn Crit, Overtime không Crit
       }
       o[asp] = !!hit && [...document.querySelectorAll('.dm-extra .dm-name')].some((x) => x.textContent === asp);
