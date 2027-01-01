@@ -507,5 +507,14 @@
           h('button.btn', { title: 'Về đầu cây', onclick: () => fit(false) }, '⌖'),
           h('button.btn', { title: 'Xem toàn bộ cây', onclick: () => fit(true) }, '⤢'))));
     if (view) apply(); else requestAnimationFrame(() => fit(false));
+    // đưa 1 node vào giữa khung (js/goto.js) → element của node
+    focusNode = (i) => {
+      const n = t.nodes[i], el = graph.querySelector(`[data-i="${i}"]`), s = Math.max(0.5, view ? view.s : 0.5);
+      view = { s, x: (scroll.clientWidth || 900) / 2 - px(n.x) * s, y: (scroll.clientHeight || 620) / 2 - py(n.y) * s };
+      apply();
+      return el ? [el] : [];
+    };
   };
+  let focusNode = null;
+  P.focusSkillNode = (i) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(focusNode(i)))));
 })(window.P);

@@ -514,7 +514,10 @@
   let selectedBoard = 0;
   let sumClosed = false;            // thu gọn bảng Total Stats
 
-  P.paragon = { spent, view: () => view && Object.assign({}, view) };
+  let focusCells = null;
+  // đưa các ô [[board, ô]] vào giữa khung (js/goto.js) → element của các ô
+  const focus = (cells) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(focusCells ? focusCells(cells) : []))));
+  P.paragon = { spent, focus, view: () => view && Object.assign({}, view) };
 
   P.renderParagon = function renderParagon(root) {
     const pd = pdata();
@@ -695,6 +698,7 @@
       view = { s: z, x: r.width / 2 - (b.x * EM + w / 2) * z, y: r.height / 2 - (b.y * EM + w / 2) * z };
       apply();
     };
+    focusCells = (cells) => { focusBoard(cells[0][0]); return cells.map(([bi, idx]) => boardEls.get(boards[bi]).querySelector(`.d4t-node[data-idx="${idx}"]`)).filter(Boolean); };
     const summary = () => {
       const lines = totalStats(), lit2 = [];
       const off = () => lit2.splice(0).forEach((el) => el.classList.remove('d4t-search'));

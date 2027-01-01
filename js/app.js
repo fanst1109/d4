@@ -37,6 +37,7 @@
     const b = P.build;
     const updated = P.store.currentId ? (P.store.list().find((x) => x.id === P.store.currentId) || {}).updated || P.store.currentBase : null;
     return h('section.card.hero',
+      syncBar(),
       h('div.hero-main',
         h('div.hero-avatar', { style: { backgroundImage: `url(assets/ui/class-${b.cls}.webp)` } }),
         h('div.grow',
@@ -148,10 +149,43 @@
         h('button.btn.primary', { title: 'Lưu vào danh sách chung, ai mở trang cũng thấy', onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); afterSave(); } }, '💾 Lưu build'),
         h('button.btn.sm', { onclick: myBuilds }, 'Danh sách build')),
       h('div.side-actions', { style: { paddingTop: 0 } },
-        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); afterSave(); } }, 'Lưu bản mới'),
+        h('button.btn.sm', { title: 'Lưu thành build riêng, phải đặt tên mới', onclick: saveAsNew }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
         h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
     return [h('div.side-scroll', toc, P.sideStats()), profile];
+  }
+
+  // Lưu bản mới: bắt buộc tên mới, không trùng build nào trong danh sách
+  function saveAsNew() {
+    const norm = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase(), old = P.build.name || '';
+    const why = (s) => (!norm(s) ? 'Nhập tên cho bản mới.' : norm(s) === norm(old) ? 'Tên này là của bản đang mở, đặt tên khác.' : P.store.all().some((x) => norm(x.name || '') === norm(s)) ? 'Đã có build tên này, đặt tên khác.' : '');
+    const input = h('input.input', { value: old, maxLength: 120, 'aria-label': 'Tên bản mới', oninput: () => check(), onkeydown: (e) => { if (e.key === 'Enter') go(); } });
+    const note = h('p.sm.c-warn'), ok = h('button.btn.primary', { onclick: () => go() }, 'Lưu bản mới');
+    const check = () => { const w = why(input.value); note.textContent = w || '\u00a0'; ok.disabled = !!w; return !w; };
+    const go = () => {
+      if (!check()) return;
+      P.build.name = input.value.trim().replace(/\s+/g, ' ');
+      P.store.save(true);
+      close();
+      P.toast('Đã lưu bản mới "' + P.build.name + '"');
+      P.changed('meta'); // vẽ lại tên ở đầu trang và cột phải
+    };
+    const close = P.modal('Lưu bản mới', h('div', h('p.muted.sm', 'Đặt tên mới. Bản "' + old + '" giữ nguyên.'), input, note), { footer: (x) => [h('span.grow'), h('button.btn.ghost', { onclick: x }, 'Huỷ'), ok] });
+    check();
+    setTimeout(() => input.select(), 0);
+    P.cloud.load().then(check, () => {}); // tên build người khác vừa lưu
+  }
+
+  // Build chung: đang xem bản mới của người khác (bản sửa dở đã cất) / có bản mới hơn trong lúc đang sửa
+  function syncBar() {
+    const S = P.store, d = S.draft();
+    if (!d && !S.newer) return null;
+    return h('div.sync-bar', d
+      ? [h('span', 'Đang xem bản mới nhất trên danh sách chung. Phần bạn sửa chưa lưu (' + new Date(d.at).toLocaleString('vi-VN') + ') đã được cất lại.'),
+        h('button.btn.sm', { onclick: () => S.openDraft() }, 'Mở bản đang sửa'), h('button.btn.sm.ghost', { onclick: () => { if (confirm('Bỏ hẳn phần sửa chưa lưu?')) S.dropDraft(); } }, 'Bỏ')]
+      : [h('span', 'Có người vừa lưu bản mới hơn của build này.'),
+        h('button.btn.sm.primary', { onclick: async () => { try { await S.takeServer(await P.cloud.get(S.currentId)); } catch (e) { P.toast('Không mở được: ' + e.message, 'err'); } } }, 'Xem bản mới'),
+        h('button.btn.sm.ghost', { title: 'Lưu thì bản của bạn thành build riêng', onclick: () => { S.skip = S.newer; S.newer = 0; S.autosave(); P.emit('store'); } }, 'Giữ bản của tôi')]);
   }
 
   // Lưu build không đổi nội dung nào ngoài giờ "Lưu lần cuối" → chỉ vẽ lại hero, phần còn lại (Stats…) đứng yên
@@ -297,6 +331,12 @@
     P._lastDmg = now;
   };
   P.on('build', () => P.closeSheet());
+  P.on('store', () => afterSave());
+  // quay lại tab / cửa sổ: xem server có bản mới không (cách nhau ít nhất 20 giây)
+  let asked = Date.now();
+  const ask = () => { if (document.visibilityState !== 'visible' || Date.now() - asked < 20000 || !P.build) return; asked = Date.now(); P.store.refresh(); };
+  document.addEventListener('visibilitychange', ask);
+  window.addEventListener('focus', ask);
   P.on('change', (what) => { trackDmg(what); renderPart(what); scheduleSave(); fitSide(); });
 
   // Cột phải (như maxroll đo --sb-dock-h): phần trên (Contents / Calculations / Stats) chỉ cao tới chỗ còn trống
@@ -348,7 +388,7 @@
       await window.D4READY(b.cls);
       P.setBuild(b);
       restoreScroll();
-      P.cloud.flush().then(() => P.store.refresh());
+      P.cloud.flush().then(() => P.store.refresh(true));
     } catch (e) {
       showBootError(e);
     }

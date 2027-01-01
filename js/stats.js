@@ -279,6 +279,7 @@
 
   // ======================================================================
   // Damage Modifiers (section riêng dưới card Equipment): 3 loại hệ số damage theo FORMULA.md §4, tách riêng, không trộn
+  // thứ tự như Calculations: Additive → Multiplier → Multiplicative
   //   [+] Additive   : mọi dòng "+X% … Damage" cộng chung 1 rổ → × (1 + Σ)
   //   [x] Gear       : 4 rổ gear (Crit / Vulnerable / DoT / Element) — cộng trong rổ, nhân giữa các rổ
   //   ×  Multiplicative: mỗi nguồn [x] (aspect, unique, paragon, glyph, skill, talisman…) nhân riêng
@@ -379,7 +380,9 @@
       return ['Hit', 'Overtime', 'Nổ', 'Đòn phụ'].filter(only).map((k) => 'chỉ ' + k)[0] || '';
     };
     const cell = (txt, on) => h('td.dm-c' + (on ? '' : '.no'), txt);
-    const head = (badge, cls, title, desc) => h('tr.dm-gh.' + cls, h('th', { colSpan: 1 + cols.length }, h('span.dm-badge', badge), h('span.dm-title', title), h('span.dm-desc', desc)));
+    const head = (badge, cls, title, desc) => h('tr.dm-gh.' + cls, h('th', { colSpan: 2 + cols.length }, h('span.dm-badge', badge), h('span.dm-title', title), h('span.dm-desc', desc)));
+    // ô cuối dòng: nút ↗ đi tới gốc của bonus (js/goto.js)
+    const withGo = (tr, targets) => { tr.append(h('td.dm-go', P.goto.button(targets))); return tr; };
     const foot = (label, f) => h('tr.dm-foot', h('td', label), cols.map((c) => h('td.dm-c', xv(f(c)))));
 
     // [x] Multiplier: 4 rổ gear — cộng trong rổ, nhân giữa các rổ
@@ -392,7 +395,7 @@
         h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v && (critOn || bkt !== 'gear_crit_mult_list'))));
       P.tip(tr, tip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân${note ? ' (' + note + ')' : ''}`, items, 'x'));
-      return tr;
+      return withGo(tr, P.goto.of(items));
     }).filter(Boolean);
 
     // [+] Additive: gom theo tên stat, cộng chung 1 rổ
@@ -410,7 +413,7 @@
         h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
       P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
-      return tr;
+      return withGo(tr, P.goto.of(items));
     });
 
     // × Multiplicative: từng nguồn nhân riêng; checkbox bật / tắt nguồn (lưu ở v.calc.on / off như Calculations)
@@ -440,7 +443,7 @@
         cols.map((c) => { const on = onIn(c, x.members[0]); return cell(on ? 'x' + pct(x.value) : '—', on && (critOn || !crit)); }));
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
-      return tr;
+      return withGo(tr, P.goto.of(x.members));
     });
     // Potency (FORMULA-rogue R2): chỉ nhân vào phần do Imbuement gây ra; temper [+] cộng chung 1 rổ, mỗi nguồn [x] nhân riêng
     const hasPot = cols.some((c) => c.imbue);
@@ -454,7 +457,7 @@
             h('span.dm-name', x.label), x.target ? h('span.dm-note', 'chỉ ' + x.target) : null)),
         cols.map((c) => cell(on && forCol(c) ? (plus ? '+' : 'x') + pct(x.value) : '—', on && forCol(c))));
       P.tip(tr, tip(x.label, plus ? '+' + pct(x.value) : '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">Potency của Imbuement: ${plus ? 'temper cộng chung' : 'nhân riêng'}, chỉ vào phần sát thương do Imbuement gây ra</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}`, [g], plus ? '+' : 'x'));
-      return tr;
+      return withGo(tr, P.goto.of([x]));
     }).filter(Boolean);
     const potOf = (c) => c.pot || 1;
     const indBase = (p) => p.ind * (p.vuln || 1);
@@ -481,7 +484,7 @@
       const tr = h('tr.dm-row.dm-extra', h('td', h('span.dm-fixed', h('span.dm-name', x.name), h('span.dm-note', der ? `thêm ${num(der, 1)}% sát thương trực tiếp thành sát thương theo thời gian` : made ? 'tạo ra đòn này: ' + howMade(made) : 'đổi % của đòn này'))),
         val.map((y) => cell(y ? (made ? '' : y > 0 ? '+' : '−') + num(Math.abs(y), 1) + '%' : '—', !!y)));
       P.tip(tr, tip(x.name, '', `<span class="d4-color-lightgray">Phần % vũ khí của đòn có được nhờ món này; đã tính vào sát thương cuối</span><br>${esc(x.text)}`, [], ''));
-      return tr;
+      return withGo(tr, P.goto.byName(x.name));
     }).filter(Boolean);
     const empty = () => h('tr.dm-row.zero', h('td', '—'), cols.map(() => h('td.dm-c.no', '')));
 
@@ -489,19 +492,20 @@
       h('thead', h('tr.dm-colh', h('th', 'Nguồn'), cols.map((c) => h('th.dm-c', h('div', c.label), c.sub ? h('div.dm-csub', c.sub) : null)))),
       h('tbody',
         extraRows.length ? [head('+', 'dm-ext', 'Đòn thêm', 'aspect / unique / set tạo ra hoặc tăng đòn riêng, tính theo % vũ khí'), extraRows] : null,
-        head('[x]', 'dm-gear', 'Multiplier', 'cộng trong từng rổ gear, nhân giữa các rổ'),
-        gearRows.length ? gearRows : [empty()],
-        foot('Multiplier', gearOf),
         head('[+]', 'dm-add', 'Additive', 'mọi dòng [+] cộng chung: × (1 + Σ)'),
         addRows.length ? addRows : [empty()],
         foot('Additive', addOf),
+        head('[x]', 'dm-gear', 'Multiplier', 'cộng trong từng rổ gear, nhân giữa các rổ'),
+        gearRows.length ? gearRows : [empty()],
+        foot('Multiplier', gearOf),
         head('×', 'dm-ind', 'Multiplicative', 'mỗi nguồn [x] nhân riêng (1 + x)'),
         baseRows, indRows,
         foot('Multiplicative', indOf),
         hasPot ? [head('[x]', 'dm-pot', 'Potency', 'chỉ nhân vào sát thương do Imbuement gây ra'), potRows.length ? potRows : [empty()],
           h('tr.dm-foot', h('td', 'Potency'), cols.map((c) => h('td.dm-c', c.imbue ? xv(potOf(c)) : '—')))] : null,
-        h('tr.dm-total', h('td', 'Tổng hệ số = Multiplier × Additive × Multiplicative' + (hasPot ? ' × Potency' : ''), critOn ? h('span.dm-note', 'đòn Crit') : null), cols.map((c) => h('td.dm-c', xv(totOf(c, critOn))))),
+        h('tr.dm-total', h('td', 'Tổng hệ số = Additive × Multiplier × Multiplicative' + (hasPot ? ' × Potency' : ''), critOn ? h('span.dm-note', 'đòn Crit') : null), cols.map((c) => h('td.dm-c', xv(totOf(c, critOn))))),
         h('tr.dm-total.dm-crit', h('td', critOn ? 'Không Crit ' : 'Khi Crit ', h('span.dm-note', critOn ? 'bỏ × 1.5 và các dòng Critical Strike Damage' : '× 1.5 × các dòng Critical Strike Damage')), cols.map((c) => h('td.dm-c', !c.crit ? '—' : xv(totOf(c, !critOn)))))));
+    table.querySelectorAll('tr').forEach((tr) => { if (!tr.querySelector('.dm-go') && !tr.matches('.dm-gh')) tr.append(h(tr.matches('.dm-colh') ? 'th.dm-go' : 'td.dm-go')); });
     // chọn skill để xem (mọi skill gây damage trên bar) — cùng lựa chọn với Calculations → Skills
     const d = P.data(), v = P.variant();
     const ids = barSkills(v);

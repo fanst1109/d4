@@ -453,7 +453,7 @@
     maxEssence, minions, minionSpeed,
     sources(e) {
       const out = [], d = e.text(SURGE), v = N(d, /up to ([\d.]+)%\[x\]/) / 100;
-      if (e.sk && e.sk.id === SURGE && !e.mod(SURGE, 'Mod3') && v) out.push({ key: 'buff:surge', src: 'Buff', label: 'Blood Surge (hút máu 10 quái)', text: d, bucket: 'misc_mult_list', value: v, cond: 'skill:Blood Surge&main' });
+      if (e.sk && e.sk.id === SURGE && !e.mod(SURGE, 'Mod3') && v) out.push({ key: 'buff:surge', at: 'buff:' + SURGE, src: 'Buff', label: 'Blood Surge (hút máu 10 quái)', text: d, bucket: 'misc_mult_list', value: v, cond: 'skill:Blood Surge&main' });
       return out;
     },
   });

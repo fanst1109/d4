@@ -75,9 +75,33 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     const fresh = await c.evaluate(() => P.build.name);
     await c.evaluate(() => { P.build.name = 'Cloud test đang sửa'; P.changed('meta'); P.store.autosave(); });
     await save(a, 'Cloud test 3b');
-    await go(short);
-    await c.waitForTimeout(1500);
+    await go(short); // đang sửa dở: vẫn hiện bản mới nhất, bản sửa dở cất lại, lấy lại được
+    await c.locator('.sync-bar').waitFor({ timeout: 8000 }).catch(() => {});
+    const seen = await c.evaluate(() => P.build.name);
+    await c.locator('.hero').screenshot({ path: OUT + '/17-sync.png' });
+    await c.locator('.sync-bar button', { hasText: 'Mở bản đang sửa' }).click();
+    await c.waitForFunction(() => P.build.name === 'Cloud test đang sửa');
+    await c.evaluate(() => P.store.autosave());
+    await go(short); // đã chọn giữ bản của mình → không bị thay lần nữa
+    await c.waitForTimeout(1200);
     const mine = await c.evaluate(() => P.build.name);
+    // chỉ đổi skill đang xem / tick ở Calculations: không tính là sửa, lên thẳng bản mới, không hiện thanh báo
+    await c.evaluate((i) => P.store.open(i), id2).catch(() => {});
+    await c.evaluate(async (i) => { const o = await P.cloud.get(i); P.store.show(i, o.updated, o.data); P.variant().calc.overpower = 2; P.changed('stats'); P.store.autosave(); }, id2);
+    await save(a, 'Cloud test 3d');
+    await go(short);
+    await c.waitForFunction(() => P.build.name === 'Cloud test 3d', null, { timeout: 8000 }).catch(() => {});
+    const view = await c.evaluate(() => P.build.name + (P.$('.sync-bar') ? ' +thanh' : ''));
+    // đang mở trang và đang sửa, người khác lưu: chỉ báo, không tự đổi; bấm Xem bản mới mới đổi
+    await c.evaluate(() => { P.build.name = 'Cloud test sửa 2'; P.changed('meta'); });
+    await save(a, 'Cloud test 3b');
+    await c.evaluate(() => P.store.refresh());
+    const live = [await c.evaluate(() => P.build.name), await c.locator('.sync-bar').count()];
+    await c.locator('.sync-bar button', { hasText: 'Xem bản mới' }).click();
+    await c.waitForFunction(() => P.build.name === 'Cloud test 3b', null, { timeout: 8000 }).catch(() => {});
+    live.push(await c.evaluate(() => P.build.name + '|' + P.store.draft().data.name));
+    check('Build chung: reload thấy bản mới nhất người khác vừa lưu, kể cả khi đang sửa dở (bản dở cất lại, mở lại được); đổi skill đang xem không tính là sửa; đang ngồi sửa thì chỉ báo',
+      seen === 'Cloud test 3b' && view === 'Cloud test 3d' && live.join() === 'Cloud test sửa 2,1,Cloud test 3b|Cloud test sửa 2', JSON.stringify([seen, mine, view, live]));
     await c.evaluate(() => { P.store.currentId = null; P.setBuild(P.newBuild('rogue')); P.store.autosave(); });
     const empty = await c.evaluate(() => location.hash);
     await c.locator('.hero button', { hasText: 'Share' }).click();
@@ -93,6 +117,19 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await c.waitForFunction(() => P.$('.dock'));
     check('Link ngắn #id=: thanh địa chỉ gọn, mở ra đúng build và bản mới nhất, sửa dở không mất; chưa lưu thì Share nhắc Lưu; link sai vẫn vào được trang',
       hash === '#id=' + id2 && short.endsWith(hash) && rows === 2 && first && fresh === 'Cloud test 3c' && mine === 'Cloud test đang sửa' && empty === '' && only === 1, JSON.stringify([hash, short, rows, first, fresh, mine, empty, only]));
+
+    // Lưu bản mới: bắt buộc tên mới, không trùng
+    await a.locator('.dock button', { hasText: 'Lưu bản mới' }).click();
+    const box = a.locator('.modal input'), sure = a.locator('.modal-foot button', { hasText: 'Lưu bản mới' }), lock = [await sure.isDisabled()], n0 = await a.evaluate(() => P.store.list().length), id0 = await a.evaluate(() => P.store.currentId);
+    for (const s of ['   ', 'cloud  TEST 2', 'Cloud test bản mới']) { await box.fill(s); lock.push(await sure.isDisabled()); }
+    await a.locator('.modal').screenshot({ path: OUT + '/19-save-new.png' });
+    await box.press('Enter');
+    await a.evaluate(() => P.cloud.flush());
+    const nw = await a.evaluate(() => [P.build.name, P.$('.hero-title').value, P.store.list().length, P.store.currentId]);
+    made.add(nw[3]);
+    check('Lưu bản mới: phải đặt tên khác (trống / tên cũ / trùng build khác thì không cho lưu), bản cũ giữ nguyên',
+      lock.join() === 'true,true,true,false' && nw[0] === 'Cloud test bản mới' && nw[1] === nw[0] && nw[2] === n0 + 1 && nw[3] !== id0 && /Cloud test 3b/.test(await names(a)), JSON.stringify([lock, nw, n0]));
+    await a.evaluate(async (i) => { await P.store.remove(P.store.currentId); await P.cloud.load(); await P.store.open(i); }, id0);
 
     // build lưu từ trước khi có danh sách chung: không tự đưa lên
     await b.evaluate(() => { const l = P.store.list(); l.push({ id: 'cloudtestold', name: 'Cloud test cũ', cls: 'rogue', updated: 1, data: P.clone(P.build) }); localStorage.setItem('d4planner.builds', JSON.stringify(l)); });

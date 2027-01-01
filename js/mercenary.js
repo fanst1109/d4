@@ -134,7 +134,7 @@
       const cls = n.root === 1 ? ' d4t-node-merc-root' : n.root === 2 ? ' d4t-node-joint' : n.passive ? ' d4t-node-merc-passive' : ' d4t-node-merc-skill';
       const on = lit(m, mv.tree, i), en = !on && (n.root === 2 ? mv.tree.length < MAX_POINTS && linked(m, mv.tree, i) : canAdd(m, mv.tree, i));
       const el = h('div', { class: 'd4t-node' + cls + (on ? ' d4t-active' : en ? ' d4t-enabled' : ''), style: { left: px(n.x).toFixed(1) + 'px', top: py(n.y).toFixed(1) + 'px' } });
-      if (n.power) el.dataset.nodeId = n.id;
+      if (n.power) { el.dataset.nodeId = n.id; el.dataset.power = n.power; }
       const id = n.root === 1 ? m.root : n.power;
       if (id) {
         const ic = h('div.d4t-icon', { style: bg(S[id].icon) });

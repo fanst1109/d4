@@ -664,7 +664,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     };
   });
   check('Damage Modifiers: section riêng dưới Calculations (không trong Stats), tách Additive / Gear / Multiplicative, khớp calc',
-    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-calc,sec-dmg' && !dm.inStats && dm.toc && dm.groups === 'Multiplier,Additive,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
+    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-calc,sec-dmg' && !dm.inStats && dm.toc && dm.groups === 'Additive,Multiplier,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
   await page.locator('#sec-dmg').screenshot({ path: OUT + '/6-dmg-mods.png' });
   const resRow = await page.evaluate(() => [...document.querySelectorAll('.stats-card li')].filter((l) => / Resistance$/.test(l.firstChild.textContent)).map((l) => l.textContent));
   check('Resistances có 6 hệ (gồm All Resist của trang sức)', resRow.length === 6, resRow.join(' | '));
@@ -1139,7 +1139,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return out.map((g) => g.t + ' (' + g.n + ')');
   });
   const dmDiag = await page.evaluate(() => { const c = {}; P.calc.collect(P.variant()).src.forEach((x) => { c[x.bucket] = (c[x.bucket] || 0) + 1; }); return JSON.stringify(c) + ' gear=' + Object.keys(P.variant().gear).length; });
-  check('Damage Modifiers (bảng, Multiplier lên đầu) với build đủ đồ: có dòng trong các nhóm', dmFull.length === 3 && dmFull.some((x) => !/\(0\)$/.test(x)), dmFull.join(' | ') + ' · ' + dmDiag);
+  // nút ↗ cuối dòng: 1 gốc → mở thẳng, nhiều gốc → danh sách; đi tới món đồ, skill
+  const goTo = {};
+  goTo.btn = await page.evaluate(() => [...document.querySelectorAll('#sec-dmg .dm-gear-row')].every((r) => r.lastElementChild.querySelector('.go-btn')));
+  await page.locator('#sec-dmg .dm-gear-row', { hasText: 'Vulnerable Damage' }).locator('.go-btn').click();
+  await wait(150);
+  if (await page.locator('.go-menu').count()) { goTo.list = await page.locator('.go-menu button').allTextContents(); await page.locator('.go-menu button', { hasText: 'Left Ring' }).click(); await wait(150); }
+  goTo.item = await page.evaluate(() => [!!document.querySelector('.modal-wrap .dlg'), [...document.querySelectorAll('.ed-line.go-flash')].map((x) => x.textContent).join()]);
+  await page.screenshot({ path: OUT + '/18-goto.png' });
+  await page.keyboard.press('Escape'); await wait(150);
+  check('Damage Modifiers: nút ↗ cuối dòng mở đúng món đồ và nháy đúng dòng Vulnerable Damage', goTo.btn && goTo.item[0] && /Vulnerable Damage/.test(goTo.item[1]), JSON.stringify(goTo));
+  check('Damage Modifiers (bảng, Additive lên đầu) với build đủ đồ: có dòng trong các nhóm', dmFull.length === 3 && dmFull.some((x) => !/\(0\)$/.test(x)), dmFull.join(' | ') + ' · ' + dmDiag);
   // Multiplicative: mỗi nguồn có checkbox (kể cả nguồn có điều kiện) → tick là tính
   const chk0 = await page.evaluate(() => {
     const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
@@ -2209,6 +2219,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     o.after = row(); P.setBuild(JSON.parse(keep)); return { bad, ...o };
   });
   check('Energy / Fury / Mana… Regeneration, On Kill, Maximum đúng tên ở mọi class, có trên Pants / Boots; Stats cộng vào Regeneration ((8 + 2 × 5) × (1 + Core stat) = 18.1/s)', !reso.bad.length && /8(\.0)?\/s/.test(reso.before) && /18\.1\/s/.test(reso.after) && !/;/.test(reso.after), JSON.stringify(reso));
+  // ---- Shadow Clone: N% theo rank (datamine 40% × Table 37: rank 1 = 40, 15 = 56, 25 = 61.6, từ 31 = 64) ----
+  const cl37 = await page.evaluate(async () => { await D4READY('rogue'); const s = window.D4DATA.rogue.skills.Rogue_ShadowClone; return [1, 2, 15, 25, 31, 45].map((r) => +P.plain(P.calc.rankText(s.desc, s.rk, r)).match(/deals ([\d.]+)% of your/)[1]); });
+  check('Shadow Clone: N% damage nhân vật theo đúng rank (40 → 64%)', cl37.join() === '40,41.6,56,61.6,64,64', cl37.join());
+
   // ---- Masterwork upgrade cho dòng Transfiguration (như maxroll): +50%, mỗi món 1 dòng, không có Greater ----
   await page.evaluate(async () => {
     await D4READY('rogue'); window.__keepT = JSON.stringify(P.build); P.setBuild(P.newBuild('rogue')); const D = P.data(), base = Object.values(D.bases).find((b) => b.itemType === 'Ring').id;
@@ -2220,6 +2234,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const tfRow = page.locator('.ed-sec[data-sec=transfig] .ed-line');
   const tfUp = { n: [await tfRow.nth(0).locator('.buff.upgrade').count(), await tfRow.nth(1).locator('.buff.upgrade').count(), await tfRow.locator('.buff.greater').count()], before: (await tfRow.nth(0).locator('.txt').innerText()).trim() };
   await tfRow.nth(0).locator('.buff.upgrade').click(); await wait(200);
+  tfUp.lock = await tfRow.nth(1).locator('.buff.locked').count();
   tfUp.after = (await tfRow.nth(0).locator('.txt').innerText()).trim();
   tfUp.up = await page.evaluate(() => { const g = P.variant().gear.Ring1; return [!!g.affixes[0].upgrade, !!g.transfig[0].upgrade]; });
   await page.screenshot({ path: OUT + '/transfig-masterwork.png' });
@@ -2227,7 +2242,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.evaluate(() => P.setBuild(JSON.parse(window.__keepT))); await wait(200);
   // Quality 25 + 15 = 40: 180 × 1.4 = 252 → 180 × 1.9 = 342
   check('Dòng Transfiguration nâng Masterwork được: 252 → 342 Dexterity (Quality 40), chuyển từ Modifier sang; Item Quality không nâng; không có nút Greater',
-    String(tfUp.n) === '1,0,0' && /^\+?252\s+Dex/.test(tfUp.before) && /^\+?342\s+Dex/.test(tfUp.after) && String(tfUp.up) === 'false,true', JSON.stringify(tfUp));
+    String(tfUp.n) === '1,0,0' && tfUp.lock === 1 && /^\+?252\s+Dex/.test(tfUp.before) && /^\+?342\s+Dex/.test(tfUp.after) && String(tfUp.up) === 'false,true', JSON.stringify(tfUp));
 
   // ---- Utility: hồi / giảm cost từ unique, aspect, Core stat; không đụng damage ----
   const util = await page.evaluate(async () => {

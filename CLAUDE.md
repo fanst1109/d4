@@ -48,7 +48,8 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
   - `classes/<class>.js`: phần riêng từng class (base stat, main stat, resource, tag, slot, chọn vũ khí, Imbuement). Cách thêm class: `js/classes/README.md`. Không viết cơ chế riêng của 1 class vào `calc.js`.
   - `classes/kit.js`: khung bảng (FX, PARTS, điều kiện…) cho các class khai báo bằng `P.kit.define`.
   - `mechanic.js`: cơ chế riêng dưới Talisman như maxroll (Specialization, Enchantments, Spirit Boons, Book of the Dead, Spirit Hall, Oath, Soul Shards), lưu ở `variant.mechanic`.
-  - `storage.js`: lưu build trong trình duyệt, link share, Export / Import. `cloud.js`: danh sách build chung, không cần mã, qua API riêng `server/d4-api` (PHP + MySQL; mật khẩu DB chỉ nằm trên server). Test luôn dùng máy chủ giả `tests/cloud.js`, không ghi vào server thật.
+  - `goto.js`: nút ↗ cuối dòng Damage Modifiers, đi tới gốc của bonus (theo `key` của nguồn).
+  - `storage.js`: lưu build trong trình duyệt, link share, Export / Import. Mở lại trang / quay lại tab: lấy bản mới nhất trên server; bản sửa dở cất vào draft. `cloud.js`: danh sách build chung, không cần mã, qua API riêng `server/d4-api` (PHP + MySQL; mật khẩu DB chỉ nằm trên server). Test luôn dùng máy chủ giả `tests/cloud.js`, không ghi vào server thật.
   - `compare.js`: tab Compare Build, so 2 build từ file JSON; đọc số bằng chính các hàm của trang, chạy trên bản sao (`within`).
   - `util.js`: helper chung; phần cảm ứng (`P.isTouch`, `P.sheet` = bảng node dưới đáy, `P.pinch` = zoom 2 ngón). Bố cục điện thoại ở cuối `css/app.css`.
   - `rules/<major.minor>.js`: mọi thứ đổi theo version game và dùng chung mọi class (hằng số, rune, aspect / unique viết tay, `NOTES` = món không tính vào damage kèm lý do). Bản mới ghi `base` và chỉ ghi chỗ khác. Không viết hằng số theo version vào `calc.js`.

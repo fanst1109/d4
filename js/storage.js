@@ -10,7 +10,8 @@
   'use strict';
 
   const LS_LIST = 'd4planner.builds';     // [{ id, name, cls, updated, data, base, dirty }] — base / dirty: xem js/cloud.js
-  const LS_CURRENT = 'd4planner.current'; // { id, base, data }
+  const LS_CURRENT = 'd4planner.current'; // { id, base, sum, core, skip, data }
+  const LS_DRAFT = 'd4planner.draft';     // { id, base, over, at, data } — bản sửa dở cất lại khi mở bản mới hơn từ server
 
   // ---- nén / giải nén ----
   const b64url = {
@@ -58,15 +59,23 @@
 
   const sum = (b) => { const s = JSON.stringify(b); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return s.length + '.' + h; };
 
+  // như sum nhưng bỏ phần chỉ để xem (skill đang chọn, bật / tắt nguồn ở Calculations): đổi cái đó không tính là sửa build
+  const core = (b) => sum({ ...b, active: 0, variants: (b.variants || []).map((v) => ({ ...v, calc: 0 })) });
+
   P.store = {
     currentId: null,   // id build trong danh sách đã lưu (null = chưa lưu)
     currentBase: 0,    // giờ bản trên server mà build đang mở dựa vào (0 = chưa có trên server)
 
     savedSum: '',      // dấu của nội dung lúc mở / lưu: khác → đang có sửa chưa lưu
 
+    savedCore: '',     // như savedSum, không kể phần chỉ để xem
+    skip: 0,           // bản trên server user đã xem nhưng chọn giữ bản của mình
+    newer: 0,          // server có bản mới hơn trong lúc đang sửa dở (chờ user bấm xem)
+
     encode, decode,
 
     edited() { return !this.currentId || sum(P.build) !== this.savedSum; },
+    touched() { return this.savedCore ? core(P.build) !== this.savedCore : this.edited(); },
     onServer() { const it = readList().find((x) => x.id === this.currentId); return !!this.currentId && this.currentBase > 0 && !(it && it.dirty); },
     shortUrl() { return location.href.split('#')[0] + '#id=' + this.currentId; },
     idFromHash() { const m = location.hash.match(/^#id=([\w-]{1,64})$/); return m ? m[1] : null; },
@@ -88,13 +97,13 @@
     },
 
     autosave() {
-      try { localStorage.setItem(LS_CURRENT, JSON.stringify({ id: this.currentId, base: this.currentBase, sum: this.savedSum, data: P.build })); } catch (e) { /* đầy quota */ }
+      try { localStorage.setItem(LS_CURRENT, JSON.stringify({ id: this.currentId, base: this.currentBase, sum: this.savedSum, core: this.savedCore, skip: this.skip, data: P.build })); } catch (e) { /* đầy quota */ }
       this.syncHash();
     },
     loadAutosave() {
       try {
         const o = JSON.parse(localStorage.getItem(LS_CURRENT));
-        if (o && o.data) { this.currentId = o.id || null; this.currentBase = o.base || 0; this.savedSum = o.sum || ''; return o.data; }
+        if (o && o.data) { this.currentId = o.id || null; this.currentBase = o.base || 0; this.savedSum = o.sum || ''; this.savedCore = o.core || ''; this.skip = o.skip || 0; return o.data; }
       } catch (e) { /* bỏ qua */ }
       return null;
     },
@@ -113,6 +122,8 @@
       Object.assign(item, { name: P.build.name, cls: P.build.cls, updated: now, data: P.clone(P.build), base: this.currentBase, dirty: true });
       writeList(list);
       this.savedSum = sum(P.build);
+      this.savedCore = core(P.build);
+      this.newer = 0;
       this.autosave();
       if (P.cloud) P.cloud.push([id]);
       return item;
@@ -179,19 +190,52 @@
         throw new Error('build này bị hỏng');
       }
       this.savedSum = sum(P.build);
+      this.savedCore = core(P.build);
+      this.skip = this.newer = 0;
       this.autosave();
+      P.emit('store');
     },
 
-    // Mở lại trang: build đang mở có bản mới hơn trên server và mình chưa sửa gì → lên bản mới
-    async refresh() {
-      const id = this.currentId, base = this.currentBase;
-      if (!id || !base || this.edited()) return;
-      const o = await P.cloud.get(id).catch(() => null);
-      if (!o || o.updated === base || this.currentId !== id || this.currentBase !== base || this.edited()) return;
+    // Mở lại trang (boot) / quay lại tab: server có bản mới hơn của build đang mở → lên bản mới.
+    // Đang sửa dở: mở lại trang → vẫn hiện bản mới, bản sửa dở cất vào draft, bấm là lấy lại được; đang ngồi sửa → chỉ báo, không tự đổi.
+    async refresh(boot) {
+      const id = this.currentId, base = this.currentBase, it0 = readList().find((x) => x.id === id);
+      if (!id || (it0 && it0.dirty)) return;
+      let o;
+      try { o = await P.cloud.get(id); } catch (e) {
+        if (boot && base && e.status !== 404) P.toast('Chưa tải được bản mới nhất (' + e.message + '). Đang xem bản lưu trên máy này.', 'warn');
+        return;
+      }
+      if (o.updated === base || o.updated === this.skip || this.currentId !== id || this.currentBase !== base) return;
+      if (this.touched() && !boot) { if (this.newer !== o.updated) { this.newer = o.updated; P.emit('store'); } return; }
+      await this.takeServer(o);
+    },
+
+    async takeServer(o) {
+      const id = o.id || this.currentId;
+      if (this.touched()) { try { localStorage.setItem(LS_DRAFT, JSON.stringify({ id, base: this.currentBase, over: o.updated, at: Date.now(), data: P.build })); } catch (e) { return; } } // không cất được thì không thay
       const list = readList(), it = list.find((x) => x.id === id);
       if (it) { Object.assign(it, { name: o.name, cls: o.cls, updated: o.updated, data: o.data, base: o.updated }); writeList(list); }
       if (window.D4READY) await window.D4READY(o.cls);
-      if (this.currentId === id && !this.edited()) this.show(id, o.updated, o.data);
+      if (this.currentId !== id) return;
+      this.show(id, o.updated, o.data);
+      P.toast('Đã cập nhật bản mới nhất của "' + P.build.name + '"');
+    },
+
+    // bản sửa dở đã cất của build đang mở
+    draft() { try { const d = JSON.parse(localStorage.getItem(LS_DRAFT)); return d && d.id === this.currentId && d.data ? d : null; } catch (e) { return null; } },
+    dropDraft() { localStorage.removeItem(LS_DRAFT); P.emit('store'); },
+    async openDraft() {
+      const d = this.draft();
+      if (!d) return;
+      if (window.D4READY) await window.D4READY(d.data.cls);
+      this.currentBase = d.base; // base cũ: bấm Lưu thì thành build riêng, không đè bản của người kia
+      this.skip = d.over;
+      this.savedSum = this.savedCore = 'draft';
+      P.setBuild(d.data);
+      localStorage.removeItem(LS_DRAFT);
+      this.autosave();
+      P.emit('store');
     },
 
     async remove(id) {

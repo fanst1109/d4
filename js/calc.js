@@ -1502,7 +1502,7 @@
         runeSeen.add(rw.e.id);
         const lab = `${rw.e.name} Rune (${sn})`, txt = P.plain(rw.e.desc) + (fx.note ? ` — tính: ${fx.note}` : '');
         (fx.raw || []).forEach((t) => rawAdd('Rune', lab, t));
-        (fx.b || []).forEach(([bucket, value], j) => add({ key: `rune:${rw.e.id}:${j}`, src: 'Rune', label: lab, text: txt, bucket, value }));
+        (fx.b || []).forEach(([bucket, value], j) => add({ key: `rune:${rw.e.id}:${j}`, at: `${slot}:rune`, src: 'Rune', label: lab, text: txt, bucket, value }));
         if (fx.rank) rankBonus.push({ key: `rune:${rw.e.id}:rank`, src: 'Rune', label: lab, text: txt, n: fx.rank, target: 'All' });
       }
       // Horadric Aspect (Season 16): dòng seal "Set" — chỉ tính khi bộ đó ≥ 2 món; "+1 Set count" tính ở talisman.setState

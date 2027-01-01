@@ -405,6 +405,9 @@
     }
     const kindKey = (kind) => ({ affix: 'affixes', temper: 'tempers', transfig: 'transfig' }[kind]);
 
+    // dòng Transfiguration không nâng được: vẫn hiện nút mờ để biết lý do
+    const lockedMw = (why) => h('button.buff.locked', { type: 'button', title: why, 'aria-label': why, onclick: () => P.toast(why, 'warn') });
+
     function lineRow(key, arr, i, kind, line) {
       const l = arr[i];
       const q = P.calc.itemQuality(g, D());
@@ -434,7 +437,7 @@
             const on = !l.upgrade;
             [...(g2.affixes || []), ...(g2.tempers || []), ...(g2.transfig || [])].forEach((x) => { delete x.upgrade; });
             if (on) g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key][i].upgrade = true;
-          }) : null,
+          }) : kind === 'transfig' ? lockedMw(q < P.calc.MAX_QUALITY ? 'Cần Quality 25 mới nâng Masterwork được' : line.def.text.includes('Item Quality') ? '"+15 Item Quality" là dòng cố định, game không cho Masterwork tăng. Các dòng Transfiguration khác nâng được' : 'Dòng này không nâng Masterwork được') : null,
           tipBtn(h('button.x', { onclick: () => { if (kind === 'affix') ensureCustom(); (kind === 'affix' ? g.affixes : arr).splice(i, 1); openSec = null; commit(); draw(); } }, '✕'),
             'Bỏ dòng này', (g2) => { if (kind === 'affix') unCustom(g2); g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key].splice(i, 1); })),
         repl ? h('div.ed-repl', comboPanel({
