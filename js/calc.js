@@ -1229,7 +1229,7 @@
     return [...rows, ...fill].sort((a, b) => b.frames - a.frames);
   }
   function breakpoint(v, id, res) {
-    const data = P.data(), sk = data.skills[id], def = (clsDef().breakpoints || {})[id];
+    const data = P.data(), sk = data.skills[id], def = (clsDef().breakpoints || (P.BREAKPOINTS || {})[P.build.cls] || {})[id];
     if (!sk || !def) return null;
     if (def.channel) return { channel: true };
     const aps = res.inp.weapon_base_aps;

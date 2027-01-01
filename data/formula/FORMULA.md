@@ -239,6 +239,10 @@ total_attack_speed_bonus = min(sum(as_bucket_1_list), 1.0) + min(sum(as_bucket_2
 # Tốc độ đánh thực tế (Hits per second):
 actual_aps = weapon_base_aps * (1 + total_attack_speed_bonus)
 
+# Mốc Attack Speed (breakpoint), mọi class: game chạy 60 khung / giây nên 1 lần tung là số khung nguyên.
+#   Có bảng đo của maxroll thì dùng bảng; chưa có thì ước tính: số khung = 1 + ceil((khung gốc - 1) / (Weapon Speed * (1 + Attack Speed)))
+#   Khung gốc = arInterruptFrames[1] * 60 / flFrameRate của animation trong datamine. Chỉ hiện tốc độ tung, không nhân vào Hit.
+
 # DPS trung bình (Expected DPS):
 expected_hit_damage = non_crit_damage * (1 - effective_crit_chance) + crit_damage * effective_crit_chance
 expected_dps = expected_hit_damage * actual_aps

@@ -2254,6 +2254,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const bpHere = await page.locator('.sk-line[data-id^="bpr"]', { hasText: 'đang ở đây' }).allTextContents();
   check('Attack Speed Breakpoint: đúng bảng maxroll (Puncture, Flurry, Barrage, Penetrating Shot), chỗ chưa đo ghi ước tính, mốc luôn tăng dần',
     JSON.stringify(bpt.t) === JSON.stringify([[58.8, false], [72.5, false], [187.1, false], [186.6, false], [128, false]]) && bpt.gap && bpt.gap[1] === true && bpt.mono && bpt.dance === true, JSON.stringify([bpt.t, bpt.gap, bpt.mono]));
+  const bpAll = await page.evaluate(() => {
+    const B = P.BREAKPOINTS, rows = (c, id, a) => P.calc.breakpointRows(B[c][id], a), need = (c, id, a, n) => { const r = rows(c, id, a).find((x) => x.frames === n); return r && [r.need, r.est]; }, bad = [];
+    Object.entries(B).forEach(([c, l]) => Object.entries(l).filter(([, x]) => !x.channel).forEach(([id, x]) => [0.9, 1, 1.1, 1.15, 1.2].forEach((a) => { const q = P.calc.breakpointRows(x, a); if (!q.length || q.some((r, i) => i && (r.need <= q[i - 1].need || r.frames >= q[i - 1].frames))) bad.push(id + '@' + a); })));
+    return { cls: Object.keys(B).length, bad, v: [need('barbarian', 'Barbarian_LungingStrike', 0.9, 30), need('necromancer', 'Necromancer_BoneSpear', 1.2, 20), need('sorcerer', 'Sorcerer_FrozenOrb', 1, 20), need('paladin', 'Paladin_Brandish', 1.1, 30), need('spiritborn', 'Spiritborn_Eagle_Core', 1.1, 12)], meteor: rows('sorcerer', 'Sorcerer_Meteor', 1.2)[0], ch: B.sorcerer.Sorcerer_Incinerate.channel };
+  });
+  check('Attack Speed Breakpoint: đủ 7 class ngoài Rogue, đúng bảng maxroll, mốc luôn tăng dần, Meteor ước tính từ animation',
+    bpAll.cls === 7 && !bpAll.bad.length && JSON.stringify(bpAll.v) === '[[50.5,false],[71.8,false],[156.2,false],[48.5,false],[141.2,false]]' && bpAll.meteor.frames === 42 && bpAll.meteor.est && bpAll.ch === true, JSON.stringify(bpAll));
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
