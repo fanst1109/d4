@@ -666,7 +666,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const offNames = [...off.querySelectorAll('li > span:first-child')].map((e) => e.textContent);
     const res = P.calc.run(P.variant()), o = res.out;
     const b = P.calc.skillBreakdown(P.variant());
-    const foot = (lab) => { const tr = [...last.querySelectorAll('tr.dm-foot')].find((r) => r.cells[0].textContent === lab); return tr ? tr.cells[1].textContent : null; };
+    const foot = (lab) => { const tr = [...last.querySelectorAll('tr.dm-foot')].find((r) => r.querySelector('.dm-title').textContent === lab); return tr ? tr.cells[1].textContent : null; };
     const f2 = (x) => '×' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return {
       last: last.querySelector('.sec-title').textContent, order: order.filter(Boolean).join(','),
