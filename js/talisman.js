@@ -3,6 +3,7 @@
  *  - Charm: Set (bộ 5 món, bonus (2)/(3)/(5)), Unique / Mythic (power riêng). Mỗi charm 2 dòng random.
  *  - Seal: dòng cố định + power (Mythic) + tối đa 3 dòng random.
  * State: P.variant().talisman = { seal: { id, affixes: [{ id, greater }] } | null, charms: [ {…} | null ×6 ] }
+ *   Hellfire Torch: { id, torch: <bộ +1 Set count>, ga: [id dòng cố định được Greater] }
  * Giá trị luôn max. Greater +25% (dòng skill rank của charm: Round(gốc × 1.25), như maxroll). */
 (function (P) {
   'use strict';
@@ -25,7 +26,9 @@
   // ---------- giá trị dòng random ----------
   function lineOf(l) {
     const def = l && D().affixes[l.id];
-    if (!def) return null;
+    return def ? scaled(def, l) : null;
+  }
+  function scaled(def, l) {
     const greater = !!l.greater;
     const k = def.gscale ? 1 + (greater ? GREATER : 0) : def.nomod ? 1 : 1 + (greater ? GREATER : 0);
     const text = k === 1 ? def.text : String(def.text).split(/(<[^>]*>)/).map((p) => (p.startsWith('<') ? p
@@ -37,9 +40,11 @@
     return { id: l.id, def, text, greater, cls: greater ? 'l-greater' : 'l-affix' };
   }
 
+  const isTorch = (id) => /HellfireTorch/.test(id);
   // tất cả dòng chỉ số của 1 món talisman (cố định + random) — dùng cho tooltip và tính toán
   function itemLines(def, x) {
-    const fixed = (def.lines || []).map((l) => ({ id: l.id, text: l.text, cls: 'l-affix', fixed: true }));
+    const ga = (x && x.ga) || []; // dòng cố định được Greater Affix (chỉ Hellfire Torch)
+    const fixed = (def.lines || []).map((l) => ({ ...(isTorch(def.id) && ga.includes(l.id) ? scaled(l, { id: l.id, greater: true }) : { id: l.id, text: l.text, cls: 'l-affix' }), fixed: true }));
     const rnd = ((x && x.affixes) || []).map(lineOf).filter(Boolean);
     return [...fixed, ...rnd];
   }
@@ -116,9 +121,9 @@
       `<ul>${lis.join('')}</ul></div>`;
   }
 
-  // Dòng random charm ra được (user chốt): rank skill, kháng (từng hệ / mọi hệ / %), Maximum Resource, % Total Armor, Movement Speed.
+  // Dòng random charm ra được (user chốt): rank nhóm skill (không có skill cụ thể), kháng (từng hệ / mọi hệ / %), Maximum Resource, % Total Armor, Movement Speed.
   // Các dòng còn lại trong datamine (Lucky Hit, Virtue, All Stats, Life…) không cho chọn.
-  const CHARM_ROLL = /^Talisman_Charm_(SkillRankBonus_|Resistance_|MaxResource_|Armor_Percent$|Movement_Speed$)/;
+  const CHARM_ROLL = /^Talisman_Charm_(SkillRankBonus_\w+_Category_|Resistance_|MaxResource_|Armor_Percent$|Movement_Speed$)/;
 
   // ---------- dialog chọn / sửa ----------
   // which: 'seal' | số thứ tự ô charm (0..5)
@@ -143,7 +148,6 @@
 
     // dòng "+1 Set count to <bộ>" của Hellfire Torch: chỉ các bộ của class (như maxroll), mặc định bộ đầu tiên
     const torchPool = () => Object.values(D().affixes).filter((a) => a.kind === 'torch' && !/_Generic_/.test(a.id));
-    const isTorch = (id) => /HellfireTorch/.test(id);
     const pick = (id, affixes) => (isTorch(id) && torchPool().length ? { id, affixes: [], torch: (x && x.torch) || torchPool()[0].id } : { id, affixes });
     // chọn cả bộ như maxroll: món đầu còn thiếu vào ô đang mở, các món sau vào ô TRỐNG; không ghi đè charm ở ô khác
     function fillSet(id) {
@@ -234,7 +238,13 @@
         h('div.ed-sec',
           h('div.ed-sec-head', 'Modifiers', max ? h('span.lim', `${x.affixes.length}/${max}`) : null),
           // như maxroll: dòng cố định + power nằm chung mục Modifiers
-          (def.lines || []).map((l) => h('div.ed-line', h('span.bul.l-affix'), h('div.txt', { html: l.text }))),
+          itemLines(def, x).filter((l) => l.fixed).map((l) => h('div.ed-line', h('span.bul.' + l.cls), h('div.txt', { html: l.text }),
+            torch ? h('div.ctl', h('button.buff.greater' + (l.greater ? '.on' : ''), { title: 'Greater Affix (+25%)', onclick: () => {
+              const ga = (x.ga || []).filter((i) => i !== l.id);
+              if (!l.greater) ga.push(l.id);
+              if (ga.length) x.ga = ga; else delete x.ga;
+              commit(); draw();
+            } })) : null)),
           torch ? (() => {
             const cur = D().affixes[x.torch], open = adding === 'torch';
             return h('div.ed-line.power.torch' + (open ? '.open.cbx' : ''), h('span.bul.star'),

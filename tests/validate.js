@@ -1839,15 +1839,27 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const a = run();
     v.talisman.charms[0] = { id: 'S15_Charm_Unique_HellfireTorch', affixes: [], torch: 'HellfireTorch_Rogue_04' };
     const b = run();
+    v.talisman.charms[0].ga = ['HellfireTorch_All_Stats_20pct', 'HellfireTorch_All_Skills_4'];
+    const g = run(), gTip = P.plain(P.talisman.charmTooltip(v.talisman.charms[0]));
     [v.talisman, v.skills, v.calc] = JSON.parse(saved);
     const flat = P.calc.run(v).inp;
-    return { flat: flat.main_stat_flat * (1 + flat.main_stat_pct) === flat.main_stat, inc: +((b.main - a.main) / a.main).toFixed(4), str: +((b.str - a.str) / a.str).toFixed(4), same: Math.abs(b.main - b.dex) < 1e-6, rank: b.rank - a.rank, set: b.set - a.set, up: b.k > a.k,
+    return { ga: [g.rank - a.rank, +((g.main - b.main) / a.main).toFixed(4), /\+25% All Stats/.test(gTip) && /\+20% Resistance/.test(gTip) && /\+5 to All Skills/.test(gTip)], flat: flat.main_stat_flat * (1 + flat.main_stat_pct) === flat.main_stat, inc: +((b.main - a.main) / a.main).toFixed(4), str: +((b.str - a.str) / a.str).toFixed(4), same: Math.abs(b.main - b.dex) < 1e-6, rank: b.rank - a.rank, set: b.set - a.set, up: b.k > a.k,
       dex10: P.calc.classifyLine('+10% Dexterity', 'dex')[0], str10: P.calc.classifyLine('+10% Strength', 'dex').length };
   });
   check('Hellfire Torch: +20% All Stats nhân tổng stat (Dexterity vào sát thương, cả Strength), +4 rank, +1 set count; "+10% Dexterity" cũng tính',
     torch.flat && torch.inc > 0.1 && torch.inc <= 0.2 && torch.str > 0.1 && torch.str <= 0.2 && torch.same && torch.rank === 4 && torch.set === 1 && torch.up && torch.dex10 && torch.dex10.bucket === 'main_stat_pct' && torch.dex10.value === 0.1 && !torch.str10, JSON.stringify(torch));
 
-  // ---- Charm: chỉ chọn được rank skill, kháng, Maximum Resource, Total Armor, Movement Speed ----
+  check('Hellfire Torch: Greater Affix trên dòng cố định (+25% All Stats, +5 rank), dòng không bật giữ nguyên', torch.ga[0] === 5 && torch.ga[1] > 0.02 && torch.ga[1] <= 0.05 && torch.ga[2], JSON.stringify(torch.ga));
+  const gaUi = await page.evaluate(() => {
+    const t = P.variant().talisman, saved = JSON.stringify(t); t.charms[0] = { id: 'S15_Charm_Unique_HellfireTorch', affixes: [], torch: 'HellfireTorch_Rogue_04' };
+    P.talisman.dialog(0);
+    const q = () => [...document.querySelectorAll('.dlg .ed-line .buff.greater')], o = { n: q().length };
+    q()[2].click(); o.on = P.variant().talisman.charms[0].ga; o.txt = q()[2].closest('.ed-line').textContent; q()[2].click(); o.off = P.variant().talisman.charms[0].ga || null;
+    document.querySelector('.dlg .dlg-x').click(); P.variant().talisman = JSON.parse(saved); return o;
+  });
+  check('Hellfire Torch: nút ★ trên cả 3 dòng chỉ số, bấm bật / tắt', gaUi.n === 3 && gaUi.on.join() === 'HellfireTorch_All_Skills_4' && /\+5 to All Skills/.test(gaUi.txt) && !gaUi.off, JSON.stringify(gaUi));
+
+  // ---- Charm: chỉ chọn được rank nhóm skill, kháng, Maximum Resource, Total Armor, Movement Speed ----
   const chOpt = await page.evaluate(() => {
     const t = P.variant().talisman, saved = JSON.stringify(t), d = P.data();
     t.charms[0] = { id: Object.values(d.charms).find((c) => c.rarity === 'set').id, affixes: [] };
@@ -1858,8 +1870,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.variant().talisman = JSON.parse(saved);
     return o;
   });
-  const chOk = /^\+\d+ to |Resistance|Maximum Resource$|Total Armor$|Movement Speed$/;
-  check('Charm: danh sách modifier chỉ có rank skill, kháng, Maximum Resource, % Total Armor, Movement Speed', chOpt.length > 30 && chOpt.every((x) => chOk.test(x) && !/Lucky|Attack Speed/.test(x)) &&
+  const chOk = /^\+\d+ to .+ Skills$|Resistance|Maximum Resource$|Total Armor$|Movement Speed$/;
+  check('Charm: danh sách modifier chỉ có rank nhóm skill (không có skill cụ thể), kháng, Maximum Resource, % Total Armor, Movement Speed', chOpt.length > 15 && chOpt.every((x) => chOk.test(x) && !/Lucky|Attack Speed/.test(x)) &&
     ['+8% Total Armor', '+16% Movement Speed', '+20 Maximum Resource', '+8% Resistance to All Elements', '+3 to Cutthroat Skills'].every((x) => chOpt.includes(x)), chOpt.join(' | ').slice(0, 900));
 
   // ---- Tải lại trang giữ chỗ đang cuộn ----
