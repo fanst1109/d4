@@ -79,7 +79,7 @@
     'Aspect of Reanimation': (n) => [[n[0], 'part:Ancient']],
     'Hellbent Commander Aspect': (n) => [[n[0], 'part:Ancient']],
     // --- unique ---
-    "Ramaladni's Magnum Opus": (n) => [[(e) => n[0] * e.maxFury]],
+    "Ramaladni's Magnum Opus": (n) => [[(e) => n[0] * e.maxResource]],
     'Sabre of Tsasgal': (n) => [[(e) => (n[0] + n[1]) * e.damaging.length]],
     "Ancients' Oath": (n) => [[n[0], 'onbar:Steel Grasp']],
     'Battle Trance': (n) => [[n[0], 'onbar:Frenzy'], [n[1], 'onbar:Frenzy&notskill:Frenzy', AS]],
@@ -153,10 +153,10 @@
     [B + 'DoubleSwing:Upgrade1']: (n) => [[n[0], 'skill:Double Swing']],
     [B + 'DoubleSwing:Upgrade3']: (n) => [[n[0], 'skill:Double Swing']],
     [B + 'GroundStomp:UpgradeC']: (n) => [[n[1], 'skill:Ground Stomp']],
-    [B + 'HammeroftheAncients:Upgrade1']: () => [[(e) => Math.min(Math.floor(e.maxFury / 20), 10) * 0.02, 'skill:Hammer of the Ancients', CC]],
+    [B + 'HammeroftheAncients:Upgrade1']: () => [[(e) => Math.min(Math.floor(e.maxResource / 20), 10) * 0.02, 'skill:Hammer of the Ancients', CC]],
     [B + 'HammeroftheAncients:Upgrade4']: (n) => [[n[0], 'skill:Hammer of the Ancients&op']],
     [IM + ':Upgrade2']: (n) => [[n[0], 'crit&skill:Iron Maelstrom&ars:blunt', CRIT, 'Bludgeoning'], [n[1], 'skill:Iron Maelstrom&ars:slash&vuln', null, 'Slashing'], [n[2], 'skill:Iron Maelstrom&ars:dual', CS, 'Dual Wield']],
-    [B + 'Kick:UpgradeA']: (n) => [[(e) => n[1] * Math.min(e.maxFury, 150), 'skill:Kick']],
+    [B + 'Kick:UpgradeA']: (n) => [[(e) => n[1] * Math.min(e.maxResource, 150), 'skill:Kick']],
     [B + 'Kick:Upgrade1']: (n) => [[n[0], 'skill:Kick']],
     [B + 'LungingStrike:UpgradeA']: (n) => [[n[2], 'skill:Lunging Strike']],
     [B + 'LungingStrike:Upgrade4']: (n) => [[n[0], 'skill:Lunging Strike', CC]],
@@ -463,13 +463,6 @@
       return out;
     },
     ancients: (e) => (e.mod(CALL, 'UpgradeB') || e.mod(CALL, 'UpgradeC') ? 1 : 3) + (e.setCount("Bul-Kathos' Pride", 5) ? 1 : 0),
-    maxFury(e) {
-      let flat = 100, pct = 0;
-      e.raw.forEach((r) => {
-        const m = String(r.text).match(/^\+?([\d.]+)(%?) Maximum (?:Fury|(?:Primary )?Resource)$/i);
-        if (m) { if (m[2]) pct += +m[1] / 100; else flat += +m[1]; }
-      });
-      return (flat + (e.setCount("Sescheron's Fury", 5) ? 50 : 0)) * (1 + pct);
-    },
+    resourceExtra: (e) => [["Sescheron's Fury (5)", e.setCount("Sescheron's Fury", 5) ? 50 : 0]],
   };
 })(window.P);

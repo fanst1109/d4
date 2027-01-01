@@ -51,7 +51,8 @@
   }
 
   // SB6. Chỉ số khác của build
-  const maxVigor = (e) => (100 + rawSum(e, /^\+?([\d.]+) (?:Maximum (?:Primary )?(?:Resource|Vigor)|primary Resource)$/i)) * (1 + (e.wears('Ring of the Midday Hunt') ? 0.5 : 0) + (e.wears('Melted Heart of Selig') ? 1 : 0));
+  const maxVigor = (e) => e.maxResource;
+  const resourceExtra = (e) => [['Ring of the Midday Hunt', e.wears('Ring of the Midday Hunt') ? 0.5 : 0, true]];
   const blockChance = (e) => Math.min(1, rawSum(e, /^\+?([\d.]+)% Block Chance$/) / 100 + (e.setCount("Wumba's Embrace", 3) ? 0.3 : 0) + (e.wears('Aspect of Reactive Armor') ? 0.1 : 0)
     + (e.aspect('Aspect of Interdiction') ? N(P.plain(e.aspect('Aspect of Interdiction').desc), /([\d.]+)% Block/) / 100 * resolve(e) : 0));
   const moveSpeed = (e) => 1 + Math.min(1, rawSum(e, /^\+?([\d.]+)% Movement Speed$/) / 100);
@@ -333,7 +334,7 @@
     mainStat: 'dex',
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 110, int: 80, wil: 90 },
-    resource: { name: 'Vigor', base: 100, regen: 0 },
+    resource: { name: 'Vigor', base: 100, regen: 0 }, resourceExtra,
     tags: ['Defensive', 'Focus', 'Potency', ...SPIRITS, 'Incarnate', 'Mobility', 'Summon'],
     // 1 vũ khí 2 tay (Quarterstaff / Glaive / Polearm), không có Offhand
     slots: { left: ['Helm', 'Chest', 'Gloves', 'Pants', 'Boots', 'Weapon1'], right: ['Amulet', 'Ring1', 'Ring2'] },

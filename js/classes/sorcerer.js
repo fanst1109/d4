@@ -31,8 +31,7 @@
   const overpower = (e) => +e.ctx.overpower || 0;
   const sumRaw = (e, re) => e.raw.reduce((a, r) => { const m = String(r.text).replace(/,/g, '').match(re); return a + (m ? +m[1] : 0); }, 0);
 
-  const maxMana = (e) => (100 + sumRaw(e, /^\+?([\d.]+) Maximum (?:Mana|(?:Primary )?Resource)$/i))
-    * (1 + sumRaw(e, /^\+?([\d.]+)% Maximum (?:Mana|(?:Primary )?Resource)$/i) / 100) * (e.wears('Melted Heart of Selig') ? 2 : 1);
+  const maxMana = (e) => e.maxResource;
   // Critical Strike Damage Bonus của nhân vật (chỉ tính dòng chỉ số)
   const critBonus = (e) => 1.5 * (1 + sumRaw(e, /^\+?([\d.]+)% Critical Strike Damage$/) / 100) * (1 + sumRaw(e, /^x([\d.]+)% Critical Strike Damage Multiplier$|^\+?([\d.]+)%\[x\] Critical Strike Damage$/) / 100) - 1;
   const heads = (e) => N(e.text(HYDRA), /Summon a (\d+)-headed/) + (e.mod(HYDRA, 'Mod3') && e.ctx.healthy ? 1 : 0) + (e.mod(HYDRA, 'Upgrade2') ? Math.floor(overpower(e) / 2) : 0);
@@ -345,7 +344,7 @@
     mainStat: 'int',
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 110, wil: 90 },
-    resource: { name: 'Mana', base: 100, regen: 10 },
+    resource: { name: 'Mana', base: 100, regen: 10, seligTimes: true },
     tags: ['Defensive', 'Mastery', 'Conjuration', 'Pyromancy', 'Shock', 'Frost', 'Channeled', 'Mobility'],
     FX, PARTS, TYPES, FREE,
     KIND: { 'Ice Spike': /Ice Spikes?/, Meteorite: /Meteorites?/, 'Crackling Energy': FORMS_ENERGY },

@@ -52,14 +52,8 @@
   const companions = (e) => COMPANIONS.filter((id) => e.onBar(id) || has(e, 'Accord of the Wilds')).reduce((a, id) => a + countOf(e, id), 0) + bears(e);
 
   // D7. Chỉ số khác của build
-  function maxSpirit(e) {
-    let add = 100 + (e.mech(D + 'Passive_Deer_02') ? 100 : 0), pct = has(e, 'Melted Heart of Selig') ? 1 : 0;
-    e.raw.forEach((r) => {
-      const m = String(r.text).match(/^\+?([\d.]+)(%?) (?:Maximum (?:Spirit|(?:Primary )?Resource)|primary Resource)$/i);
-      if (m) { if (m[2]) pct += +m[1] / 100; else add += +m[1]; }
-    });
-    return add * (1 + pct);
-  }
+  const maxSpirit = (e) => e.maxResource;
+  const resourceExtra = (e) => [['Deer', e.mech(D + 'Passive_Deer_02') ? 100 : 0]];
   const maxResolve = (e) => 8 + (e.wears("Aspect of Glynn's Anvil") ? 2 : 0) + e.raw.reduce((a, r) => a + N(r.text, /^\+?(\d+) Resolve Maximum Stacks$/), 0);
   // Lacerate: mô tả trong data đã gồm sẵn boon Calamity (10 nhát × 1.35 = 13.5) → bỏ ra, chỉ nhân khi chọn boon
   const CALAMITY = 1.35;
@@ -368,7 +362,7 @@
     mainStat: 'wil',
     mainStatRate: 0.00125, // FORMULA §3
     baseStats: { str: 80, dex: 80, int: 90, wil: 110 },
-    resource: { name: 'Spirit', base: 100, regen: 0 },
+    resource: { name: 'Spirit', base: 100, regen: 0 }, resourceExtra,
     tags: ['Defensive', 'Wrath', 'Nature Magic', 'Earth', 'Storm', 'Shapeshifting', 'Werebear', 'Werewolf', 'Human', 'Versatile', 'Mobility', 'Shout', 'Trap', 'Channeled'],
     FX, PARTS, LINES,
     KIND: { 'Dancing Bolt': /Dancing Bolt/, 'Tectonic Spike': /Tectonic Spike/ },

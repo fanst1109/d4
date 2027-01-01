@@ -66,12 +66,11 @@
   const uniqueN = (e, name, re) => N(plainOf(e.unique(name) || e.unique(name + ' (Crucible)')), re);
   const hasNode = (e, name) => ((e.v.paragon || {}).boards || []).some((b) => { const def = e.data.paragon.boards[b.id]; return def && (b.alloc || []).some((i) => (e.data.paragon.nodes[def.cells[i]] || {}).name === name); });
   const sumRaw = (e, re) => e.raw.reduce((a, r) => { const m = String(r.text).match(re); return a + (m ? +m[1] : 0); }, 0);
-  function maxEssence(e) {
-    const flat = 100 + sumRaw(e, /^\+?([\d.]+) (?:Maximum (?:Essence|(?:Primary )?Resource)|Primary Resource)$/i)
-      + (e.minionType(MAGE) === 'Shadow' && sacrificed(e, MAGE) ? 40 * sacBonus(e) : 0) + (hasNode(e, 'Bone Graft') ? 10 : 0)
-      + aspectN(e, 'Requiem Aspect', /gain ([\d.]+) Maximum/) * minions(e) + (e.onBar(S + 'BoneSpirit') && e.mod(S + 'BoneSpirit', 'Upgrade4') ? 20 : 0);
-    return flat * (1 + sumRaw(e, /^\+?([\d.]+)% Maximum (?:Essence|(?:Primary )?Resource)$/i) / 100 + (e.wears('Melted Heart of Selig') ? 1 : 0));
-  }
+  const maxEssence = (e) => e.maxResource;
+  const resourceExtra = (e) => [
+    ['Skeleton Mage (Shadow, Sacrifice)', e.minionType(MAGE) === 'Shadow' && sacrificed(e, MAGE) ? 40 * sacBonus(e) : 0], ['Bone Graft', hasNode(e, 'Bone Graft') ? 10 : 0],
+    ['Requiem Aspect', aspectN(e, 'Requiem Aspect', /gain ([\d.]+) Maximum/) * minions(e)], ['Bone Spirit — Maximum Essence', e.onBar(S + 'BoneSpirit') && e.mod(S + 'BoneSpirit', 'Upgrade4') ? 20 : 0],
+  ];
   const maxFerocity = (e) => 4 + aspectN(e, 'Ferocious Aspect', /increased by ([\d.]+)/) + Math.floor(uniqueN(e, 'Thousand-Eye Reaver', /Maximum Ferocity is increased by ([\d.]+)/));
   // Attack Speed + Cast Speed của Minion (node Cult Leader)
   function minionSpeed(e) {
@@ -411,7 +410,7 @@
     mainStat: 'int',
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 110, wil: 90 },
-    resource: { name: 'Essence', base: 100, regen: 3 },
+    resource: { name: 'Essence', base: 100, regen: 3 }, resourceExtra,
     tags: ['Corpse', 'Macabre', 'Curse', 'Minion', 'Summon', 'Blood', 'Bone', 'Darkness', 'Profane', 'Mobility', 'Channeled'],
     FX, PARTS, TYPES, FREE, COND, COND_LABEL,
     KIND: { 'Blood Orb': /forms? (?:a|up to [\d.]+) Blood Orbs?|chance to form a Blood Orb/, 'Desecrated Ground': /Desecrated Ground/, Corrupting: /Corrupting|Frostbite/ },

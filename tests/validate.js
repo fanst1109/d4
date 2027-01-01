@@ -1827,6 +1827,31 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',
     /Shadow Imbuement — Ferocity/.test(bpt.from) && /Concealment — Ferocity/.test(bpt.from) && bpt.free === 'Side' && bpt.cast === '[["as_bucket_2_list",0.4],["charm_mult_list",2.5]]', JSON.stringify([bpt.from, bpt.free, bpt.cast]));
+  // ---- Rain of Arrows: aspect ×2 trên vũ khí 2 tay cho cả số không có %, Ferocity thật của build, damage theo Maximum Energy, "up to N%[x]" ----
+  const roa = await page.evaluate((build) => {
+    P.setBuild(build);
+    const d = P.data(), v = P.variant(), R = 'Rogue_RainofArrows', r4 = (x) => Math.round(x * 1e4) / 1e4, cp = (f) => { const x = JSON.parse(JSON.stringify(v)); f(x); return x; };
+    const get = (x, re) => { const q = P.calc.run(x, { skill: R }).src.find((y) => re.test(y.label) && y.bucket !== 'skill_rank'); return q && [r4(q.value), q.on]; };
+    const fa = Object.keys(d.aspects).find((k) => d.aspects[k].name === 'Ferocious Aspect');
+    const slot = Object.keys(v.gear).find((k) => v.gear[k] && (v.gear[k].aspect === fa || v.gear[k].aspect2 === fa));
+    const bare = cp((x) => { const g = x.gear[slot]; if (g.aspect === fa) g.aspect = null; else g.aspect2 = null; }), amu = cp((x) => { const g = x.gear[slot]; if (g.aspect === fa) g.aspect = null; else g.aspect2 = null; x.gear.Amulet = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((b) => b.itemType === 'Amulet').id, aspect: fa }); });
+    const noBoost = cp((x) => { x.gear.Helm = null; }), by = (n, k) => JSON.stringify(P.calc.classifyPower(Object.values(d[k]).find((x) => x.name === n).desc, 'M', 1, n).map((c) => [r4(c.value), c.cond]));
+    const mod = (id, k) => JSON.stringify(P.calc.classifyPower(d.skills[id].mods.find((m) => m.key === k).desc, 'M', 1, id + ':' + k).map((c) => r4(c.value)));
+    const all = [v, bare, amu].map((x) => [get(x, /^Ferocity \(/)[0], get(x, /^Scoundrel's Kiss/)[0], get(x, /Rain of Arrows — Ferocity/)[0]]);
+    const parts = P.calc.resourceParts(P.calc.classEnv(v, d)), e2 = P.calc.classEnv(noBoost, d).maxResource;
+    const off = cp((x) => { x.calc = { ...x.calc, off: { ...((x.calc || {}).off || {}), ferocity: true } }; });
+    return { slot, tip: P.plain(P.calc.scaleAspectDesc(d.aspects[fa].desc, 2)), all, off: get(off, /^Scoundrel's Kiss/)[1], energy: r4(parts.total), boots: get(v, /^Beastfall/), boots2: r4(get(noBoost, /^Beastfall/)[0] - 0.0098 * e2),
+      dbl: get(v, /Double Damage, trung bình/), storms: by('Aspect of Arrow Storms', 'aspects'), trap: by('Aspect of Entrapment', 'aspects'), ctl: JSON.stringify(P.calc.classifyPower(Object.values(d.paragon.glyphs).find((g) => g.name === 'Control').bonus, 'M', 1, 'glyph:Control+').map((c) => c.value)),
+      up: [mod('Rogue_Flurry', 'UpgradeC'), mod('Rogue_Flurry', 'Side3'), mod('Rogue_Heartseeker', 'UpgradeB'), mod('Rogue_ShadowStep', 'UpgradeA'), mod('Rogue_Barrage', 'UpgradeC')].join(), stat: [...document.querySelectorAll('.stats-card li')].map((x) => x.textContent).find((x) => /^Maximum Energy/.test(x)) };
+  }, JSON.parse(require('fs').readFileSync(__dirname + '/rogue-roa.json', 'utf8')).build);
+  await wait(300);
+  await page.screenshot({ path: OUT + '/9-roa.png', fullPage: true });
+  check('Aspect ×2 trên vũ khí 2 tay / ×1.5 trên Amulet cho cả số không có %: Ferocious Aspect +12 / +9 → Ferocity 16 / 13 stack; Scoundrel\'s Kiss và nhánh Ferocity của Rain of Arrows nhân theo số stack đó, tắt Ferocity thì tắt theo',
+    roa.slot === 'Ranged' && /increased by 12/.test(roa.tip) && JSON.stringify(roa.all) === '[[0.8,3.12,0.64],[0.2,0.78,0.16],[0.65,2.535,0.52]]' && roa.off === false, JSON.stringify(roa));
+  check('Damage theo resource: Beastfall Boots 0.98%[x] × Maximum Energy (cùng số ở card Stats), đổi đồ thì đổi theo',
+    roa.energy === 305.9 && JSON.stringify(roa.boots) === '[2.9978,true]' && Math.abs(roa.boots2) < 1e-3 && /306/.test(roa.stat), JSON.stringify([roa.energy, roa.boots, roa.boots2, roa.stat]));
+  check('"N%[x], up to M%[x]" lấy mức tối đa; glyph Control chỉ lấy 20%[x]; 25% Double Damage = ×1.25 trung bình; Aspect of Arrow Storms chỉ cho Arrow Storm',
+    roa.up === '[0.75],[0.45],[0.4],[0.75],[0.75]' && roa.ctl === '[0.2]' && JSON.stringify(roa.dbl) === '[0.25,true]' && roa.storms === '[[1.2,"tags:Arrow Storm"]]' && roa.trap === '[[0.6,"tags:Trap,Grenade"]]', JSON.stringify(roa));
   await page.evaluate((k) => P.setBuild(k), bpt.keep);
   await wait(200);
 

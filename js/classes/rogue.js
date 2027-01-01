@@ -18,7 +18,22 @@
   // R6. Specialization (chọn 1, ô dưới Talisman). Combo Points: % sát thương thêm khi tiêu đủ 3 điểm (maxroll)
   const COMBO = { Flurry: 0.75, Barrage: 0.6, 'Penetrating Shot': 0.9, 'Twisting Blades': 0.9, 'Dance of Knives': 0.9, 'Rapid Fire': 0.4 };
   const combo = (e) => (!e.sk ? 0 : e.sk.id === 'Rogue_SmokeBomb' ? (e.mod(e.sk.id, 'UpgradeC') ? 0.75 : 0) : COMBO[e.sk.s.name] || 0);
+  // Maximum Energy của Rogue: số nằm trong mô tả aspect / unique (không phải dòng chỉ số)
+  const num = (txt, re) => { const m = String(txt || '').match(re); return m ? parseFloat(m[1]) : 0; };
+  const resourceExtra = (e) => {
+    const slash = e.aspect("Galvanized Slasher's  Aspect") || e.aspect("Galvanized Slasher's Aspect"), sea = e.unique("Sea Lord's Fine Gloves");
+    return [["Galvanized Slasher's Aspect", slash ? num(P.plain(slash.desc), /Maximum Energy is increased by ([\d.]+)/) : 0],
+      ["Sea Lord's Fine Gloves (10 Momentum)", sea ? num(P.plain(sea.desc), /([\d.]+)% Maximum Energy/) / 100 * num(P.plain(sea.desc), /up to (\d+)/) : 0, true]];
+  };
   const FX = {
+    // tiêu hết Energy: luôn tính lúc Energy đầy (Maximum Energy)
+    'Beastfall Boots': (b, n) => [{ bucket: b, value: 0, dyn: (e) => n[0] * e.maxResource, cond: 'tags:Ultimate&nochannel', part: '× Maximum Energy' }],
+    // "10%[x] per Skill Rank of the Imbued Skill": damage của Shadow Imbuement × rank skill đang tính
+    'Aspect of Volatile Shadows': (b, n) => [{ bucket: b, value: 0, dyn: (e) => n[0] * e.rank, cond: 'skill:Shadow Imbuement', part: '× Skill Rank' }],
+    // "their damage" = damage của Arrow Storm, không phải mọi skill; đủ stack 120%[x]
+    'Aspect of Arrow Storms': (b, n) => [{ bucket: b, value: n[1], cond: 'tags:Arrow Storm' }],
+    // 20%[x] + 25% cơ hội gây gấp đôi = trung bình ×1.25
+    'Rogue_RainofArrows:Side2': (b, n) => [{ bucket: b, value: n[0], cond: 'skill:Rain of Arrows' }, { bucket: b, value: n[1], cond: 'skill:Rain of Arrows', part: 'Double Damage, trung bình' }],
     'mech:Rogue_Talent_Mechanic_T1_N3': () => [{ bucket: 'passive_mult_list', value: 0, dyn: combo, cond: 'combo', part: '3 điểm' }],
     'mech:Rogue_Talent_Mechanic_T1_N2': () => [{ bucket: 'dr_sources_list', value: 0.15, cond: null }],
     'mech:Rogue_Talent_Mechanic_T1_N1': () => [{ bucket: 'crit_chance', value: 0.25, cond: null }, { bucket: 'crit_ind_list', value: 0.25, cond: 'crit' }],
@@ -40,9 +55,10 @@
       right: ['Amulet', 'Ring1', 'Ring2', null, 'Weapon1', 'Weapon2'],
     },
 
-    fx: (name) => (FX[name] ? FX[name]() : null),
-    cond: (c, e) => (c === 'combo' ? !e.ctx.noImbued && combo(e) > 0 : undefined), // Overtime của Imbuement không nhận Combo Points (R2)
-    condLabel: (c) => (c === 'combo' ? 'skill dùng Combo Points' : undefined),
+    resourceExtra,
+    fx: (name, html, bucket) => { const f = FX[name && name.replace(/ \(Crucible\)$/, '')]; return f ? f(bucket, P.kit.pcts(html)) : null; },
+    cond: (c, e) => (c === 'nochannel' ? !!e.sk && !e.sk.tags.includes('Channeled') : c === 'combo' ? !e.ctx.noImbued && combo(e) > 0 : undefined), // Overtime của Imbuement không nhận Combo Points (R2)
+    condLabel: (c) => ({ combo: 'skill dùng Combo Points', nochannel: 'không phải Channeled' })[c],
 
     // Vũ khí dùng để tung chiêu (FORMULA-rogue R1): Marksman → tầm xa; còn lại → 2 vũ khí 1 tay
     pickWeapons(sk, ws) {

@@ -89,8 +89,8 @@
   const hexGlyph = (e) => ((e.v.paragon || {}).boards || []).reduce((a, b, i) => { const g = P.calc.glyphInfo(b, i, e.data); return a + (g && g.active && g.per && g.g.name === 'Destruction' ? g.per.value / 100 : 0); }, 0);
   const hexBonus = (e) => 0.15 + rawSum(e, /^\+?([\d.]+)% Hex Damage Bonus$/) / 100 + hexGlyph(e);
   const sinDemon = (e) => (onlyIf(e, META, 'UpgradeA') ? 0.5 : 0);
-  const wrathMax = (e) => (100 + rawSum(e, /^\+?([\d.]+) Maximum (?:Wrath|(?:Primary )?Resource)$/) + (e.mech(RITUALIST) ? 40 * pot(e) : 0))
-    * (1 + rawSum(e, /^\+?([\d.]+)% Maximum (?:Wrath|(?:Primary )?Resource)$/) / 100 + sinDemon(e) + (owned(e, 'Melted Heart of Selig') ? 1 : 0));
+  const wrathMax = (e) => e.maxResource;
+  const resourceExtra = (e) => [['Ritualist', e.mech(RITUALIST) ? 40 * pot(e) : 0], ['Metamorphosis — Sin Demon', sinDemon(e), true]];
   const domMax = (e) => (30 + rawSum(e, /^\+?([\d.]+) Maximum Dominance$/) + (e.aspect('Aspect of Authority') ? N(plain(e.aspect('Aspect of Authority').desc), /\+?([\d.]+) Maximum Dominance/) : 0))
     * (1 + rawSum(e, /^\+?([\d.]+)% Maximum Dominance$/) / 100 + sinDemon(e));
   const bonusLife = (e) => (P.calc.BASE_LIFE + rawSum(e, /^\+?([\d.]+) Maximum Life$/)) * (1 + rawSum(e, /^\+?([\d.]+)% Maximum Life$/) / 100 + (demonform(e) ? 0.2 : 0)) - P.calc.BASE_LIFE;
@@ -450,7 +450,7 @@
     mainStat: 'wil',
     mainStatRate: 0.00125,
     baseStats: { str: 80, dex: 80, int: 90, wil: 110 },
-    resource: { name: 'Wrath', base: 100, regen: 10 },
+    resource: { name: 'Wrath', base: 100, regen: 10 }, resourceExtra,
     tags: ['Defensive', 'Archfiend', 'Sigil', 'Soul Shard', 'Occult', 'Abyss', 'Hellfire', 'Demonology', 'Lesser Demon', 'Greater Demon', 'Summon', 'Recast', 'Mobility', 'Channeled'],
     FX, PARTS, TYPES, FREE, COND, COND_LABEL, LINES, GLYPH,
 

@@ -7,6 +7,7 @@
 | `name`, `ready` | Tên hiển thị; `ready: true` thì class hiện trong ô chọn Class |
 | `mainStat`, `mainStatRate`, `baseStats` | FORMULA §2, §3 |
 | `resource` | Tài nguyên chính (Energy, Mana…) |
+| `resourceExtra(env)` | Nguồn Maximum <resource> riêng của class: `[[tên, giá trị, là %?]]`. Hiệu ứng theo lượng resource dùng `env.maxResource` |
 | `baseCooldown` | Cooldown gốc của skill mà mô tả trong data không ghi |
 | `tags` | Tag skill riêng của class |
 | `slots` | Bố cục trang bị (cột trái / phải) |
@@ -16,7 +17,7 @@
 | `arsenals(sk, ws)`, `arsenalWeapons`, `arsenalName` | Class có nhiều bộ vũ khí (Barbarian): bộ nào skill dùng được; `calc.js` tự lấy bộ mạnh nhất hoặc bộ user chọn (`v.calc.arsenal`) |
 | `parts(env)`, `partType`, `fromHit` | Từng đòn của skill `{ hit, more: [{ label, pct, sec, type, burst, part }] }`; mỗi phần có bộ nguồn riêng. Không có thì `calc.js` tự đọc mô tả |
 | `fx(name, html, bucket)`, `glyphCond`, `line` | Nguồn của aspect / unique / node / glyph / set / nhánh skill và dòng item riêng của class. Trả `null` thì `calc.js` tự đọc |
-| `sources(env)`, `berserkFrom`, `maxFury`, `ancients` | Nguồn riêng: Berserking, Weapon Expertise, buff của skill trên bar |
+| `sources(env)`, `berserkFrom`, `ancients` | Nguồn riêng: Berserking, Weapon Expertise, buff của skill trên bar |
 | `cond(c, env)`, `condLabel(c)` | Điều kiện riêng và chữ hiện ra |
 | `dtype`, `extraTags`, `freeMods`, `cost`, `cooldownOf` | Đổi hệ, thêm tag, nhánh miễn phí, cost / cooldown theo nhánh |
 | `dropTags` | Tag bị thay khi nhánh "becomes a … Skill": `{ skill: { nhánh: [tag] } }` hoặc hàm `(skill, mod)` |
