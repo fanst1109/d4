@@ -396,7 +396,7 @@
     if (/^\+?[\d.]+% Critical Strike Chance$/.test(t)) return [{ bucket: 'crit_chance', value: pct }];
     if (/^\+?[\d.]+% Attack Speed$/.test(t)) return [{ bucket: 'as_bucket_1_list', value: pct }];
     if (/^\+?[\d.]+% Damage Reduction$/.test(t)) return [{ bucket: 'dr_sources_list', value: pct }];
-    if (/^\+?[\d.]+% Resource Cost Reduction$/.test(t)) return [{ bucket: 'resource_cost_red', value: pct }];
+    if (/^\+?[\d.]+% (?:Resource|Mana|Fury|Energy|Spirit|Essence|Vigor|Faith|Wrath) Cost Reduction$/.test(t)) return [{ bucket: 'resource_cost_red', value: pct }];
     if (/^\+?[\d.]+% Imbuement Potency$/.test(t)) return [{ bucket: 'imbue_potency_add', value: pct }]; // temper: cộng chung (FORMULA-rogue R2)
     // 4 rổ gear [x]
     if (/^x[\d.]+% Critical Strike Damage Multiplier$/.test(t)) return [{ bucket: 'gear_crit_mult_list', value: pct, cond: 'crit' }];

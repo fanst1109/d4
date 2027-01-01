@@ -249,12 +249,13 @@
       utility.push(statRow('Maximum ' + rs.name, num(maxR), () => heroTip('Maximum ' + rs.name, num(maxR), null, [
         { title: 'Sum', total: num(sumV(flat)), unit: 'flat', items: flat },
         { title: 'Increased', total: '+' + pct(sumV(resInc)), unit: '%', items: resInc }])));
-      if (rs.regen) {
+      const regFlat = [' Regeneration', ' Regeneration per Second', ' per Second'].flatMap((x) => take(rs.name + x).flat); // dòng "4 Energy Regeneration" (Helm / Chest / Pants / Boots)
+      if (rs.regen || regFlat.length) {
         const gen = S['Resource Generation'] || EMPTY();
         const genInc = [...gen.inc, ...(S['Resource generation'] || EMPTY()).inc];
-        const reg = rs.regen * (1 + sumV(genInc));
+        const reg = (rs.regen + sumV(regFlat)) * (1 + sumV(genInc)); // maxroll Resource_Regen_Total
         utility.push(statRow(rs.name + ' Regeneration', num(reg, 1) + '/s', () => heroTip(rs.name + ' Regeneration', num(reg, 1) + '/s',
-          [`Gốc ${rs.regen}/giây × (1 + Resource Generation)`], [{ title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
+          [`(Gốc ${rs.regen}/giây + Σ ${rs.name} Regeneration) × (1 + Resource Generation)`], [{ title: rs.name + ' Regeneration', total: '+' + num(sumV(regFlat), 1), unit: 'flat', items: regFlat }, { title: 'Resource Generation', total: '+' + pct(sumV(genInc)), unit: '%', items: genInc }])));
       }
     }
     rest(() => true).forEach((n) => utility.push(genericRow(n, take(n))));

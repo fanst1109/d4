@@ -381,6 +381,7 @@ Chung cho MỌI aspect, MỌI class:
   Vd gốc 100, +30, +11% và Selig: 130 × (1 + 0.11 + 1.00) = 274.3.
 - Hiệu ứng "per <resource> consumed / you have": tính lúc đầy (Maximum <resource>).
   Vd Beastfall Boots 0.98%[x] × 306 Energy = 299.8%[x].
+- Hồi <resource> mỗi giây = (gốc + Σ "N <resource> Regeneration") × (1 + Σ Resource Generation) (như maxroll Resource_Regen_Total).
 ```
 
 ### 6.5 Skill tree (passive)

@@ -91,6 +91,9 @@ var reUnkLife = regexp.MustCompile(`\s*(?:<span class="c-[a-z]+">)?\((?:<span cl
 // Weapon Expertise (Barbarian) rank tối đa
 const expertiseMaxRank = 10
 
+// nParam của attribute Resource_*: loại resource (maxroll uiStrings.resourceType), không phải hệ damage
+var resourceTypes = map[int]string{0: "Mana", 1: "Fury", 3: "Energy", 5: "Spirit", 6: "Essence", 7: "Vigor", 9: "Faith", 10: "Wrath", 11: "Dominance"}
+
 var damageTypes = []string{"Physical", "Fire", "Lightning", "Cold", "Poison", "Shadow", "Holy"}
 
 // Item label (arAllowedItemLabels / arItemLabels) → slot planner.
@@ -1856,6 +1859,11 @@ func (b *Builder) paramName(attr string, param int) string {
 	if strings.Contains(attr, "Damage_Type") || strings.Contains(attr, "Resistance") && param >= 0 && param < len(damageTypes) {
 		if param >= 0 && param < len(damageTypes) {
 			return damageTypes[param]
+		}
+	}
+	if strings.HasPrefix(attr, "Resource_") {
+		if n, ok := resourceTypes[param]; ok {
+			return n
 		}
 	}
 	if t, ok := b.skillTags[uint32(int32(param))]; ok {

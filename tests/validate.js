@@ -2192,6 +2192,23 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.evaluate((k) => P.setBuild(k), bpt.keep);
   await wait(200);
 
+  // ---- Dòng resource mang đúng tên resource của class (không phải hệ damage) + cộng vào Regeneration ở Stats ----
+  const reso = await page.evaluate(async () => {
+    const keep = JSON.stringify(P.build), names = { barbarian: 'Fury', druid: 'Spirit', necromancer: 'Essence', paladin: 'Faith', rogue: 'Energy', sorcerer: 'Mana', spiritborn: 'Vigor', warlock: 'Wrath' }, bad = [], o = {};
+    for (const [cls, n] of Object.entries(names)) {
+      await D4READY(cls); const D = window.D4DATA[cls], txt = Object.values(D.affixes).map((a) => P.plain(a.text));
+      const reg = Object.values(D.affixes).find((a) => a.kind === 'affix' && P.plain(a.text) === '4 ' + n + ' Regeneration');
+      if (!reg || !['Pants', 'Boots'].every((s) => reg.slots.includes(s))) bad.push(cls + ': thiếu Regeneration');
+      const all = JSON.stringify(D.paragon).replace(/<[^>]*>/g, '') + txt.join('|');
+      const m = all.match(/(?:Maximum (?:Fire|Cold|Shadow|Holy|Physical|Lightning|Poison|\?)(?! Res)\b|(?:Fire|Cold|Shadow|Holy|Physical|\?) (?:Regeneration|On Kill|every 10 Kills|Cost Reduction))/); if (m) bad.push(cls + ': ' + m[0]);
+    }
+    await D4READY('rogue'); P.setBuild(P.newBuild('rogue')); const D = P.data(), v = P.variant(), id = Object.values(D.affixes).find((a) => a.kind === 'affix' && P.plain(a.text) === '4 Energy Regeneration').id;
+    const row = () => { P.changed('all'); return [...document.querySelectorAll('.stats-card li')].map((x) => x.textContent).filter((x) => /Energy Regeneration/.test(x)).join(' ; '); };
+    o.before = row();
+    ['Pants', 'Boots'].forEach((s) => { v.gear[s] = Object.assign(P.newGear('legendary'), { base: Object.values(D.bases).find((b) => b.itemType === s).id, affixes: [{ id }], quality: 25 }); });
+    o.after = row(); P.setBuild(JSON.parse(keep)); return { bad, ...o };
+  });
+  check('Energy / Fury / Mana… Regeneration, On Kill, Maximum đúng tên ở mọi class, có trên Pants / Boots; Stats cộng vào Regeneration (8 + 2 × 5 = 18/s)', !reso.bad.length && /8(\.0)?\/s/.test(reso.before) && /18(\.0)?\/s/.test(reso.after) && !/;/.test(reso.after), JSON.stringify(reso));
   // ---- Nhập số cho dòng của đồ Legendary (Modifier / Transfiguration); Greater, Tempering, Mythic luôn MAX ----
   await page.evaluate(async () => {
     await D4READY('rogue'); window.__keep = JSON.stringify(P.build); P.setBuild(P.newBuild('rogue')); const D = P.data(), v = P.variant(), id = (re, k) => Object.values(D.affixes).find((x) => x.kind === k && re.test(P.plain(x.text)) && (!x.slots.length || x.slots.includes('Ring1'))).id;
