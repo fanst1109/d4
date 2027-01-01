@@ -328,6 +328,30 @@
     const ctx = ctxOf();
     members.forEach((x) => { delete ctx.off[x.key]; delete ctx.on[x.key]; if (want !== !!autoOf(x)) (want ? ctx.on : ctx.off)[x.key] = true; });
   }
+  // ---- dùng chung cho Damage Modifiers và Calculations: hai bên phải ra cùng dòng, cùng thứ tự, cùng ô tick ----
+  const statName = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
+  const ADD_B = ['overpower_base', 'dmg_add_list', 'overpower_add'];
+  // Additive: gom theo tên stat. Overpower gốc ở trên cùng, nguồn thêm stack thụt vào ngay dưới (user chốt), rồi All Damage, còn lại theo tên
+  function addGroups(src, res) {
+    const by = {};
+    src.filter((x) => ADD_B.includes(x.bucket)).map((x) => (x.bucket === 'overpower_add' ? { ...x, value: x.value * (+res.ctx.overpower || 0) } : x)) // dòng "mỗi stack" × số stack
+      .forEach((x) => { const n = statName(x); (by[n] = by[n] || []).push(x); });
+    const isOp = (n) => by[n][0].key.startsWith('op:'), rank = (n) => (by[n][0].key === 'base:overpower' ? 0 : isOp(n) ? 1 : n === 'All Damage' ? 2 : 3);
+    return Object.keys(by).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((n) => ({ name: n, items: by[n], op: isOp(n) }));
+  }
+  // Ferocity / Resolve (FORMULA §6.5c): dòng gốc, nguồn thêm stack, và các dòng sát thương nhân theo số stack
+  const DMG_B = new Set([...IND_B, 'crit_ind_list', 'dmg_add_list']);
+  const stackKinds = (res, src) => (res.env ? ['Ferocity', 'Resolve'] : []).map((k) => {
+    const per = new RegExp(`\\b(?:per|each|every)\\b[^.]*\\b${k}\\b|\\b${k}\\b[^.]*\\bper stack\\b`, 'i'), key = k.toLowerCase(), main = src.find((x) => x.key === key);
+    const cut = !!((P.variant().calc || {}).off || {})[key];
+    return main && (main.on || cut) ? { k, main, cut, info: P.calc.stackInfo(res.env, k), deps: src.filter((x) => DMG_B.has(x.bucket) && !x.unmet && per.test(P.plain(x.text || ''))) } : null;
+  }).filter(Boolean);
+  const flipStack = (k, cut) => { const o = ctxOf(), key = k.toLowerCase(); delete o.off[key]; if (!cut) o.off[key] = true; P.changed('stats'); };
+  const flipStackSrc = (x) => { const o = ctxOf(); delete o.on[x.key]; delete o.off[x.key]; if (x.on) o.off[x.key] = true; P.changed('stats'); };
+  const vulnTick = () => !((P.variant().calc || {}).off || {})[P.calc.VULN_KEY];
+  const flipVuln = () => { const c = ctxOf(), K = P.calc.VULN_KEY, on = vulnTick(); delete c.off[K]; if (on) c.off[K] = true; P.changed('stats'); };
+  const flipCrit = () => { const v = P.variant(), on = P.calc.critOn(v), dot = P.calc.dotBuild(v), c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!on === dot) (on ? c.off : c.on)[K] = true; P.changed('stats'); };
+  const BASE_GRP = 'Mặc định của game';
   // phần sát thương ngoài đòn đánh: Overtime (DoT) hoặc vụ nổ infection của Shadow Imbuement (sát thương trực tiếp)
   const kindOf = (x) => x.kindName || (x.burst ? 'Nổ' : 'Overtime');
   // tooltip 1 dòng bonus (Damage Modifiers, Calculations): tên + giá trị, mô tả, danh sách nguồn
@@ -341,7 +365,6 @@
     const bk = P.calc.skillBreakdown(P.variant());
     if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of, as: bk.id }); // clone: nguồn của skill nó bắt chước + bonus theo tag của chính nó
     const { out } = res;
-    const nameOf = (s) => { const p = parseLine(s.text || ''); return p ? statNames(p.name, p.pct)[0] : s.label; };
     const tip = dmTip;
     const row = (name, value, t, off) => { const li = h('li' + (off ? '.zero' : ''), h('span', name), h('span', value)); if (t) P.tip(li, t); return li; };
     const xv = (x) => '×' + num(x, 2);
@@ -420,22 +443,16 @@
     }).filter(Boolean);
 
     // [+] Additive: gom theo tên stat, cộng chung 1 rổ
-    const add = src.filter((x) => ['dmg_add_list', 'overpower_add', 'overpower_base'].includes(x.bucket))
-      .map((x) => (x.bucket === 'overpower_add' ? { ...x, value: x.value * (+res.ctx.overpower || 0) } : x)); // dòng "mỗi stack" × số stack
-    const byName = {};
-    add.forEach((x) => { (byName[nameOf(x)] = byName[nameOf(x)] || []).push(x); });
-    // Overpower gốc ở trên cùng, nguồn thêm stack thụt vào ngay dưới (user chốt), rồi All Damage, còn lại theo tên
-    const isOp = (n) => byName[n][0].key.startsWith('op:'), addRank = (n) => (byName[n][0].key === 'base:overpower' ? 0 : isOp(n) ? 1 : n === 'All Damage' ? 2 : 3);
-    const addRows = Object.keys(byName).sort((a2, b2) => addRank(a2) - addRank(b2) || a2.localeCompare(b2)).map((n) => {
-      const items = byName[n], own = items.filter((x) => !x.manual && !x.unmet), miss = items.filter((x) => x.unmet);
+    const addRows = addGroups(src, res).map(({ name: n, items, op }) => {
+      const own = items.filter((x) => !x.manual && !x.unmet), miss = items.filter((x) => x.unmet);
       const sums = cols.map((c) => items.filter((x) => onIn(c, x)).reduce((t, x) => t + x.value, 0));
       const on = sums.some((x) => x);
       const note = [partNote(items, sums), miss.length ? `thiếu +${pct(miss.reduce((t, x) => t + x.value, 0))} vì chưa đủ stat` : ''].filter(Boolean).join(' · ');
       const name = [h('span.dm-name', n), note ? h('span.dm-note', note) : null];
-      const tr = h('tr.dm-row.dm-add-row' + (isOp(n) ? '.dm-sub' : '') + (on ? '' : '.off'),
+      const tr = h('tr.dm-row.dm-add-row' + (op ? '.dm-sub' : '') + (on ? '' : '.off'),
         h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, disabled: items.every((x) => x.locked), title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
-      P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
+      P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', items, '+'));
       return withGo(tr, P.goto.of(items));
     });
 
@@ -452,12 +469,12 @@
       P.tip(tr, tip(name, '', desc, [], 'x'));
       return tr;
     };
-    const vulnOn = !((P.variant().calc || {}).off || {})[P.calc.VULN_KEY];
+    const vulnOn = vulnTick();
     const baseRows = [
       baseRow('Vulnerable', vulnOn ? '' : 'đã tắt tay', VULN_TXT + '. Bỏ tick = quái không Vulnerable; áp cho cả Calculations', (p) => p.vuln || 1, !vulnOn,
-        () => { const c = ctxOf(), K = P.calc.VULN_KEY; delete c.off[K]; if (vulnOn) c.off[K] = true; P.changed('stats'); }, 'Quái có / không Vulnerable'),
+        flipVuln, 'Quái có / không Vulnerable'),
       baseRow('Critical Strike', critOn ? 'chỉ đòn Crit' : isDot ? 'build DoT: không tính Crit' : 'đã tắt tay', CRIT_TXT + '. Tick / bỏ tick để tự chọn; áp cho cả Calculations', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), !critOn,
-        () => { const c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!critOn === isDot) (critOn ? c.off : c.on)[K] = true; P.changed('stats'); }),
+        flipCrit),
     ];
     // header nhỏ của nhóm: tên nhóm + tích các hệ số của nhóm ở từng cột
     const subHead = (name, f) => h('tr.dm-sh', h('td', name), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
@@ -477,19 +494,16 @@
       return [subHead(g, (c) => list.reduce((m, x) => m * (onIn(c, x.members[0]) && (critOn || x.bucket !== 'crit_ind_list') ? 1 + x.value : 1), 1)), list.map(indRow)];
     });
     // Ferocity / Resolve (FORMULA §6.5c): chỉ hiện khi build có dòng sát thương nhân theo số stack; gốc ở trên, nguồn thêm stack thụt vào, tick được
-    const DMG_B = new Set([...IND_B, 'crit_ind_list', 'dmg_add_list']);
-    const stackRows = (res.env ? ['Ferocity', 'Resolve'] : []).map((k) => {
-      const per = new RegExp(`\\b(?:per|each|every)\\b[^.]*\\b${k}\\b|\\b${k}\\b[^.]*\\bper stack\\b`, 'i'), main = src.find((x) => x.key === k.toLowerCase());
-      const deps = src.filter((x) => DMG_B.has(x.bucket) && !x.unmet && per.test(P.plain(x.text || ''))), cut = !!((P.variant().calc || {}).off || {})[k.toLowerCase()];
+    const stackRows = stackKinds(res, src).map(({ k, main, deps, cut, info }) => {
       // đã bỏ tick dòng gốc: vẫn hiện để tick lại
       const used = cols.map((c) => deps.some((x) => onIn(c, x) || (cut && !x.foreign)));
-      if (!main || !(main.on || cut) || !used.some((x) => x)) return null;
-      const info = P.calc.stackInfo(res.env, k), names = [...new Set(deps.filter((x) => cut || cols.some((c) => onIn(c, x))).map((x) => x.label))].join(', ');
-      const top = h('tr.dm-row.dm-stk' + (cut ? '.off' : ''), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: !cut, title: 'Bật / tắt ' + k, onchange: () => { const o = ctxOf(), key = k.toLowerCase(); delete o.off[key]; if (!cut) o.off[key] = true; P.changed('stats'); } }), h('span.dm-name', `${k} (${info.base} stack)`), cut ? h('span.dm-note', 'đã tắt tay') : info.more.length ? h('span.dm-note', `tổng ${info.max} stack`) : null)), used.map((u) => cell(u && !cut ? String(info.base) : '—', u && !cut)));
+      if (!used.some((x) => x)) return null;
+      const names = [...new Set(deps.filter((x) => cut || cols.some((c) => onIn(c, x))).map((x) => x.label))].join(', ');
+      const top = h('tr.dm-row.dm-stk' + (cut ? '.off' : ''), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: !cut, title: 'Bật / tắt ' + k, onchange: () => flipStack(k, cut) }), h('span.dm-name', `${k} (${info.base} stack)`), cut ? h('span.dm-note', 'đã tắt tay') : info.more.length ? h('span.dm-note', `tổng ${info.max} stack`) : null)), used.map((u) => cell(u && !cut ? String(info.base) : '—', u && !cut)));
       P.tip(top, tip(k, `${info.max} stack`, 'Số stack tối đa của build. Dòng nhân theo số stack này: ' + esc(names), [], ''));
       return [withGo(top, P.goto.of([main])), info.more.map((x) => {
         const s = src.find((y) => y.key === x.key);
-        const tr = h('tr.dm-row.dm-stk.dm-sub' + (x.on && !cut ? '' : '.off'), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: x.on, disabled: cut, title: 'Bật / tắt nguồn này', onchange: () => { const o = ctxOf(); delete o.on[x.key]; delete o.off[x.key]; if (x.on) o.off[x.key] = true; P.changed('stats'); } }), h('span.dm-name', s.label))),
+        const tr = h('tr.dm-row.dm-stk.dm-sub' + (x.on && !cut ? '' : '.off'), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: x.on, disabled: cut, title: 'Bật / tắt nguồn này', onchange: () => flipStackSrc(x) }), h('span.dm-name', s.label))),
           used.map((u) => cell(u && x.on && !cut ? '+' + x.n : '—', u && x.on && !cut)));
         P.tip(tr, tip(x.name, `+${x.n} stack ${k}`, tipText(x.text), [], ''));
         return withGo(tr, P.goto.of([s]));
@@ -554,7 +568,7 @@
         gearRows.length ? gearRows : [empty()],
         stackRows.length ? [head('[#]', 'dm-stack', 'Stack', 'số stack tối đa của build, dùng cho các dòng nhân theo stack bên dưới'), stackRows] : null,
         head('[*]', 'dm-ind', 'Multiplicative', 'mỗi nguồn [x] nhân riêng (1 + x)', (c) => xv(indOf(c))),
-        subHead('Mặc định của game', (c) => (c.p.vuln || 1) * (c.crit && critOn ? P.calc.CRIT_FACTOR : 1)), baseRows, indRows,
+        subHead(BASE_GRP, (c) => (c.p.vuln || 1) * (c.crit && critOn ? P.calc.CRIT_FACTOR : 1)), baseRows, indRows,
         hasPot ? [head('[x]', 'dm-pot', 'Potency', 'chỉ nhân vào sát thương do Imbuement gây ra', (c) => (c.imbue ? xv(potOf(c)) : '—')), potRows.length ? potRows : [empty()]] : null,
         h('tr.dm-total', h('td', 'Tổng hệ số = Additive × Multiplier × Multiplicative' + (hasPot ? ' × Potency' : ''), critOn ? h('span.dm-note', 'đòn Crit') : null), cols.map((c) => h('td.dm-c', xv(totOf(c, critOn))))),
         h('tr.dm-total.dm-crit', h('td', critOn ? 'Không Crit ' : 'Khi Crit ', h('span.dm-note', critOn ? 'bỏ × 1.5 và các dòng Critical Strike Damage' : '× 1.5 × các dòng Critical Strike Damage')), cols.map((c) => h('td.dm-c', !c.crit ? '—' : xv(totOf(c, !critOn)))))));
@@ -581,7 +595,7 @@
     function line(id, label, value, kids, opts = {}) {
       const has = kids && kids.length;
       const isOpen = has && open.has(id);
-      const el2 = h('div.sk-line' + (has ? '.expandable' : '') + (isOpen ? '.expanded' : ''), { dataset: { id } },
+      const el2 = h('div.sk-line' + (opts.mul ? '.sk-mul' : '') + (has ? '.expandable' : '') + (isOpen ? '.expanded' : ''), { dataset: { id } },
         h('div.sk-head',
           has ? h('div.sk-toggle', { onclick: () => { if (open.has(id)) open.delete(id); else open.add(id); draw(); } }) : null,
           opts.check || null,
@@ -593,24 +607,46 @@
       if (opts.tip) P.tip(el2.firstElementChild, opts.tip);
       return el2;
     }
+    // ô tick xét cả skill (Hit + mọi đòn phụ) như Damage Modifiers: nguồn chỉ áp cho đòn phụ vẫn tick, chỉ ghi "—" ở phần không áp
+    let onAny = new Set(), autoAny = new Set();
+    const used = (xs) => xs.some((x) => x.on || onAny.has(x.key)), autoIn = (x) => x.auto || autoAny.has(x.key);
+    const flipAll = (xs) => { flipGroup(xs, !used(xs), autoIn); changed(); };
     // bucket: 1 rổ, hoặc nhiều rổ nhân riêng (IND_B) → xếp như bảng Multiplicative của Damage Modifiers
-    function srcLines(res, bucket, filter) {
+    function srcLines(res, bucket, filter, critOn = true) {
       const many = Array.isArray(bucket), unit = (P.calc.BUCKETS[many ? bucket[0] : bucket] || {}).unit;
       const list = groupSrc(res.src.filter((s) => (many ? bucket.includes(s.bucket) : s.bucket === bucket) && !s.foreign && (!filter || filter(s))));
       let grp = null; // rổ Multiplicative: header nhỏ mỗi nhóm (§7.1)
       return [].concat(...(many && bucket.includes(IND_B[0]) ? list.sort((a, b) => indRank(a) - indRank(b)) : list).map((s) => {
-        const flip = () => { flipGroup(s.members, !s.on); changed(); };
+        const flip = () => flipAll(s.members);
         const b = P.calc.BUCKETS[s.bucket] || {}, mult = [...IND_B, 'crit_ind_list'].includes(s.bucket), isPct = b.unit === '%', pre = mult || /^gear_/.test(s.bucket) ? 'x' : s.key === 'rank:tree' ? '' : '+';
         const fmt = isPct ? pct : (x) => num(x, x % 1 ? 1 : 0);
-        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [h('div.sk-grp', grp = g)] : [];
-        return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + (g && IND_GROUP.includes(g) ? '' : `<span class="${srcCls(s.src)}">${esc(s.src)}</span> `) + esc(g ? once(s.nameN) : s.nameN), unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
-          dim: !s.on, cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
+        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [grpHead(grp = g, list.filter((y) => y.on && indGroup(y) === g && (critOn || y.bucket !== 'crit_ind_list')).reduce((m, y) => m * (1 + y.value), 1))] : [];
+        return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + (g ? '' : `<span class="${srcCls(s.src)}">${esc(s.src)}</span> `) + esc(g ? once(s.nameN) : s.nameN), unit === '%' ? (g ? (s.on ? 'x' + pct(s.value) : '—') : '+' + pct(s.value)) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
+          dim: !s.on || (!critOn && s.bucket === 'crit_ind_list'), cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
           tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? '<br>' + tipText(s.text) : '')
             + (typeof s.unmet === 'string' ? '<br>' + tipGray(esc(s.unmet)) : ''), s.members, pre, fmt),
-          check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: s.on, disabled: !!s.locked, title: 'Bật / tắt nguồn này', onchange: flip }),
+          check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: used(s.members), disabled: !!s.locked, title: 'Bật / tắt nguồn này', onchange: flip }),
         }));
       }));
     }
+    const grpHead = (name, k) => h('div.sk-grp', h('span', name), k > 1.00001 ? h('span.sk-gx', '×' + num(k, 2)) : null);
+    const chk = (on, onchange, title = 'Bật / tắt dòng này', disabled = false) => h('input.sk-check', { type: 'checkbox', checked: on, disabled, title, onchange });
+    const indent = '<span class="sk-indent"></span>';
+    // Additive: cùng dòng với Damage Modifiers, mở ra thấy từng món
+    const addLines = (pre, src, res) => addGroups(src, res).map(({ name, items, op }) => {
+      const own = items.filter((x) => !x.manual && !x.unmet), v = items.filter((x) => x.on).reduce((t, x) => t + x.value, 0), on = !!v;
+      const solo = items.length === 1 && items[0].label === name;
+      return line(pre + 'add:' + name, (op ? indent : '') + esc(name), on ? '+' + pct(v) : '—', solo ? null : srcLines({ src: items }, ADD_B), {
+        dim: !on, go: P.goto.of(items), tip: dmTip(name, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', items, '+'),
+        check: own.length ? chk(used(own), () => flipAll(own), undefined, items.every((x) => x.locked)) : null });
+    });
+    const stackLines = (pre, src, res) => [].concat(...stackKinds(res, src).filter((q) => q.deps.some((x) => x.on || (q.cut && !x.foreign))).map(({ k, main, deps, cut, info }) => [
+      line(pre + 'stk:' + k, `${k} (${info.base} stack)` + (!cut && info.more.length ? ` <span class="d4-color-lightgray">tổng ${info.max} stack</span>` : ''), cut ? '—' : String(info.base), null, {
+        dim: cut, go: P.goto.of([main]), check: chk(!cut, () => flipStack(k, cut), 'Bật / tắt ' + k),
+        tip: dmTip(k, `${info.max} stack`, 'Số stack tối đa của build. Dòng nhân theo số stack này: ' + esc([...new Set(deps.filter((x) => cut || x.on).map((x) => x.label))].join(', ')), [], '') }),
+      ...info.more.map((x) => { const m = src.find((y) => y.key === x.key), on = x.on && !cut; return line(pre + x.key, indent + esc(m.label), on ? '+' + x.n : '—', null, {
+        dim: !on, go: P.goto.of([m]), check: chk(x.on, () => flipStackSrc(x), 'Bật / tắt nguồn này', cut), tip: dmTip(x.name, `+${x.n} stack ${k}`, tipText(x.text), [], '') }); }),
+    ]));
     const multOf = (res, b) => res.src.filter((s) => s.bucket === b && s.on).reduce((m, s) => m * (1 + s.value), 1);
     const sumOf = (res, b, f) => res.src.filter((s) => s.bucket === b && s.on && (!f || f(s))).reduce((m, s) => m + s.value, 0);
     const xPct = (m) => `+${pct(m - 1, 2)}<span class="d4-color-lightgray">[x]</span>`;
@@ -634,6 +670,9 @@
       const own = cl && P.data().skills[id];
       const sk = cl ? { s: own, tags: cl.tags } : res.sk; // bản chuẩn: không kèm tag của Sentry
       if (!sk || !b) return h('div.calc-content', h('div.muted', 'Chưa có skill.'));
+      const parts = [b.poolsHit, ...b.dots.map((x) => x.pools)].filter((p) => p && p.src);
+      onAny = new Set([].concat(...parts.map((p) => p.src.filter((x) => x.on).map((x) => x.key))));
+      autoAny = new Set([].concat(...parts.map((p) => p.src.filter((x) => x.auto).map((x) => x.key))));
       const set = (k, val) => { ctx[k] = val; changed(); };
       const rk = P.calc.rankFor(sk.s, v, P.data(), res.rankBonus);
       const rankTxt = `Rank ${b.rank} = ${rk.base} điểm skill tree` + rk.items.map((r) => ` + ${r.n} ${r.label}`).join('');
@@ -659,10 +698,16 @@
       // các rổ (user chốt thứ tự): Additive → Multiplier → Multiplicative (gồm Vulnerable) → Enemy DR
       // crit: sát thương trực tiếp luôn tính Crit → rổ Crit nhân thẳng vào 3 rổ, như bảng Damage Modifiers
       const poolKids = (pre, p, direct) => { const crit = direct && p.crit.on; return [
-        line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), srcOf(p, ['overpower_base', 'dmg_add_list', 'overpower_add'], (x) => crit || x.cond !== 'crit'), { tip: dmTip('Additive [+]', '', 'Mọi dòng [+] cộng chung 1 rổ: × (1 + Σ)', [], '+') }),
-        line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => crit || bk !== 'gear_crit_mult_list').map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk), { go: P.goto.of(p.src.filter((x) => x.on && x.bucket === bk)), tip: dmTip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân${note ? ' (' + note + ')' : ''}`, p.src.filter((x) => x.bucket === bk), 'x') })), { tip: dmTip('Multiplier [x]', '', 'Cộng trong từng rổ gear, nhân giữa các rổ', [], 'x') }),
-        line(pre + 'ind', 'Multiplicative', xv2((crit ? p.crit.ind : p.ind) * p.vuln), [line(pre + 'vuln', 'Vulnerable <span class="d4-color-lightgray">(mặc định của game)</span>', p.vuln !== 1 ? '+' + pct(p.vuln - 1) : '—', null, { tip: dmTip('Vulnerable', '', VULN_TXT, [], 'x') }),
-          crit ? line(pre + 'crit', 'Critical Strike <span class="d4-color-lightgray">(mặc định của game)</span>', '+50%', null, { tip: dmTip('Critical Strike', '', CRIT_TXT, [], 'x') }) : null, ...srcLines({ src: p.src }, crit ? [...IND_B, 'crit_ind_list'] : IND_B)].filter(Boolean), { tip: dmTip('Multiplicative', '', 'Mỗi nguồn nhân riêng với nhau', [], 'x') }),
+        line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), addLines(pre, p.src.filter((x) => !x.foreign && (direct || x.cond !== 'crit')), res), { tip: dmTip('Additive [+]', '', 'Mọi dòng [+] cộng chung 1 rổ: × (1 + Σ)', [], '+') }),
+        line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => (direct || bk !== 'gear_crit_mult_list') && p.src.some((x) => x.bucket === bk && !x.foreign)).map(([bk, n, note]) => {
+          const items = p.src.filter((x) => x.bucket === bk && !x.foreign), own = items.filter((x) => !x.manual && !x.unmet), v = sumOn(p, bk), on = !!v;
+          return line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), on ? '+' + pct(v) : '—', srcOf(p, bk), { dim: !on || (!crit && bk === 'gear_crit_mult_list'), go: P.goto.of(items), check: own.length ? chk(used(own), () => flipAll(own)) : null, tip: dmTip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân${note ? ' (' + note + ')' : ''}`, items, 'x') });
+        }), { tip: dmTip('Multiplier [x]', '', 'Cộng trong từng rổ gear, nhân giữa các rổ', [], 'x') }),
+        ...((l) => (l.length ? [line(pre + 'stk', 'Stack [#]', '', l, { tip: dmTip('Stack [#]', '', 'Số stack tối đa của build, dùng cho các dòng nhân theo stack bên dưới', [], '') })] : []))(stackLines(pre, p.src, res)),
+        line(pre + 'ind', 'Multiplicative [*]', xv2((crit ? p.crit.ind : p.ind) * p.vuln), [grpHead(BASE_GRP, p.vuln * (crit ? P.calc.CRIT_FACTOR : 1)),
+          line(pre + 'vuln', 'Vulnerable', p.vuln !== 1 ? 'x' + pct(p.vuln - 1) : '—', null, { dim: p.vuln === 1, check: chk(vulnTick(), flipVuln, 'Quái có / không Vulnerable'), tip: dmTip('Vulnerable', '', VULN_TXT, [], 'x') }),
+          direct ? line(pre + 'crit', 'Critical Strike', 'x' + pct(P.calc.CRIT_FACTOR - 1), null, { dim: !crit, check: chk(crit, flipCrit, 'Tính cho đòn Crit / không Crit'), tip: dmTip('Critical Strike', '', CRIT_TXT, [], 'x') }) : null,
+          ...srcLines({ src: p.src }, direct ? [...IND_B, 'crit_ind_list'] : IND_B, null, crit)].filter(Boolean), { mul: true, tip: dmTip('Multiplicative [*]', '', 'Mỗi nguồn nhân riêng với nhau', [], 'x') }),
         line(pre + 'mdr', 'Enemy Damage Reduction', xv2(p.dr) + ` <span class="d4-color-lightgray">(quái giảm ${pct(1 - p.dr, 0)})</span>`, null, { tip: dmTip('Enemy Damage Reduction', '', `Quái giảm ${pct(1 - p.dr, 0)} sát thương nhận vào`, [], 'x') }),
       ]; };
       const critNote = b.poolsHit.crit.on ? 'luôn Crit' : P.calc.dotBuild(v) ? 'không Crit · build DoT' : 'không Crit';

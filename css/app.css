@@ -1121,7 +1121,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh > :first-child, .dm-table .dm-colh th:first-child, .dm-table .dm-total td:first-child { padding-left: 10px; }
 .dm-table .dm-row td:first-child, .dm-table .dm-sh td:first-child { padding-left: 18px; }
 .dm-table .dm-row.dm-sub td:first-child { padding-left: 40px; }
-.sk-grp { margin: 0; padding: 4px 6px; background: #1e1e22; color: #c9c9d0; font-size: 12px; font-weight: 600; }
+.sk-gx { color: #b98f56; }
+.sk-grp { display: flex; gap: 10px; margin: 0; padding: 4px 6px; background: #1e1e22; color: #c9c9d0; font-size: 12px; font-weight: 600; }
 .sk-indent { display: inline-block; width: 16px; }
 .dm-table .dm-gh.dm-stack .dm-badge { background: #6fa8dc; }
 .dm-table .dm-sh td { height: 28px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 20px; background: #1e1e22; color: #c9c9d0; font-size: 13px; font-weight: 600; }
@@ -1404,6 +1405,9 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4t-node.go-flash { z-index: 5; }
 /* Calculations: kẻ dưới + sáng cả dòng khi rê, để biết nút ↗ của dòng nào */
 .sk-tree .sk-head { min-height: 26px; border-bottom: 1px solid #29292e; }
+/* trong Multiplicative: chỉ header nhóm có nền, dòng không gạch chân (như Damage Modifiers) */
+.sk-mul > .sk-children .sk-head { border-bottom: 0; }
+.sk-mul .sk-grp { align-items: center; min-height: 28px; box-sizing: border-box; padding: 0 8px; font-size: 13px; }
 .sk-tree .sk-head:hover { background: #222228; }
 .sk-tree .sk-head:hover > .go-btn { border-color: #dba864; color: #dba864; }
 .sk-head > .go-btn { flex: none; width: 20px; height: 20px; margin-left: auto; font-size: 12px; }

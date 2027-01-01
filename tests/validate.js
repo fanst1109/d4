@@ -1174,8 +1174,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const hb = await page.evaluate(() => { const b = P.calc.skillBreakdown(P.variant()), t = (i) => (document.querySelector(`#sec-calc .sk-line[data-id="${i}"] .sk-value`) || {}).textContent, c = b.poolsHit.crit.on ? b.poolsHit.crit : b.poolsHit, p = b.poolsHit;
     return { txt: t('hb'), base: b.hitBase, want: b.weapon * b.hitPct / 100 * b.main, hit: b.hitFinal, prod: b.hitBase * c.add * c.gear * c.ind * p.vuln * p.dr }; });
   check('Calculations → Hit: có dòng Base damage = Weapon × Skill % × main stat, nhân các rổ ra đúng Hit', /^[\d,]+ \(Weapon × Skill % × /.test(hb.txt || '') && Math.abs(hb.base / hb.want - 1) < 1e-6 && Math.abs(hb.prod / hb.hit - 1) < 1e-6, JSON.stringify(hb));
-  const rowUi = await page.evaluate(() => { const l = [...document.querySelectorAll('#sec-calc .sk-tree .sk-head')]; return l.length > 5 && l.every((x) => getComputedStyle(x).borderBottomWidth === '1px'); });
-  check('Calculations: dòng nào cũng có kẻ dưới', rowUi);
+  const rowUi = await page.evaluate(() => { const l = [...document.querySelectorAll('#sec-calc .sk-tree .sk-head')]; return l.length > 5 && l.every((x) => getComputedStyle(x).borderBottomWidth === (x.closest('.sk-mul > .sk-children') ? '0px' : '1px')); });
+  check('Calculations: dòng có kẻ dưới, trừ các dòng trong nhóm của Multiplicative', rowUi);
   // mọi dòng có nút ↗ đều có tooltip kiểu Damage Modifiers; dòng nguồn có mô tả
   const ctip = await page.evaluate(() => { const o = { n: 0, bad: [] };
     document.querySelectorAll('#sec-calc .sk-head').forEach((x) => { if (!x.querySelector('.go-btn')) return; P.hideTip(); x.dispatchEvent(new MouseEvent('mouseenter')); const t = document.querySelector('.dm-tip'), s = t && t.closest('.show') ? t.textContent : ''; o.n++; if (!t || !s || !t.querySelector('.hero-desc') || /undefined|NaN|null/.test(s)) o.bad.push(x.textContent + ' → ' + s); else o.ex = s; x.dispatchEvent(new MouseEvent('mouseleave')); });
@@ -2074,18 +2074,20 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.changed('paragon');
   });
   for (const id of ['main', 'hadd']) { if (!(await page.locator(`#sec-calc .sk-line.expanded[data-id=${id}]`).count())) await page.locator(`#sec-calc .sk-line[data-id=${id}] > .sk-head .sk-toggle`).first().click(); await wait(120); }
+  await page.evaluate(() => { const x = [...document.querySelectorAll('#sec-calc .sk-line[data-id=hadd] > .sk-children > .sk-line')].find((l) => /^Damage vs Elites/.test(l.querySelector('.sk-label').textContent)); if (x && !x.matches('.expanded')) x.querySelector('.sk-toggle').click(); });
   const grp = await page.evaluate(() => {
     const labs = (id) => [...document.querySelectorAll(`#sec-calc .sk-line[data-id=${id}] > .sk-children > .sk-line .sk-label`)].map((x) => x.textContent.trim());
     const main = labs('main'), add = labs('hadd');
     const dup = (a) => a.filter((x, i) => a.indexOf(x) !== i);
     const val = (re) => { const el = [...document.querySelectorAll('#sec-calc .sk-line[data-id=main] > .sk-children > .sk-line')].find((l) => re.test(l.querySelector('.sk-label').textContent)); return el && el.querySelector('.sk-value').textContent; };
     const n = P.calc.run(P.variant()).src.filter((x) => x.label === 'Start: Dexterity' && x.bucket === 'main_stat').length;
-    return { main, add, dupMain: dup(main), dupAdd: dup(add), n, dexVal: val(/Start: Dexterity/) };
+    const elite = [...document.querySelectorAll('#sec-calc .sk-line[data-id="hadd:Damage vs Elites"] > .sk-children .sk-label')].map((x) => x.textContent.trim());
+    return { main, add, elite, dupMain: dup(main), dupAdd: dup(add), n, dexVal: val(/Start: Dexterity/) };
   });
   await page.locator('#sec-calc').screenshot({ path: OUT + '/9-calc-grouped.png' });
   await page.keyboard.press('Escape');
   check('Calculations gộp nguồn trùng: "Paragon Start: Dexterity ×N" (cộng dồn N × 5), "Damage to Elites ×3" chỉ 1 dòng, không dòng trùng',
-    grp.n > 1 && grp.main.includes(`Paragon Start: Dexterity ×${grp.n}`) && grp.dexVal === (grp.n * 5).toFixed(1) && grp.add.some((x) => /Start: Damage to Elites ×\d+/.test(x)) && !grp.dupMain.length && !grp.dupAdd.length, JSON.stringify(grp));
+    grp.n > 1 && grp.main.includes(`Paragon Start: Dexterity ×${grp.n}`) && grp.dexVal === (grp.n * 5).toFixed(1) && grp.elite.some((x) => /Start: Damage to Elites ×\d+/.test(x)) && !grp.dupMain.length && !grp.dupAdd.length, JSON.stringify(grp));
   await page.evaluate(() => { const b = P.variant().paragon.boards[0]; b.alloc = JSON.parse(window.__pgSaved); P.changed('paragon'); });
 
   // ---- Invocation Rune (runeword) vào tính toán: War Cry +7.5%[x], Vex +3 rank mọi skill (Overflow max), Gar +10% Crit Chance ----
@@ -2313,6 +2315,37 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Stack tối đa đọc mọi nguồn: seal Arms of Arreat 8 + 3 Resolve (bỏ tick → 8), Rezoka 4 + 3 + 2 Ferocity, Righteous Will 8 + 3 + 2 Resolve',
     stackUi.barb === 11 && stackUi.barbOff === 8 && stackUi.spirit === 9 && stackUi.pala === 13, JSON.stringify([stackUi.barb, stackUi.barbOff, stackUi.spirit, stackUi.pala]));
   check('Vulnerable mặc định bỏ tick được: mất ×1.2 và các dòng cần quái Vulnerable, tick lại như cũ', stackUi.vu[0] < 1 / 1.2 + 1e-3 && stackUi.vu[2] && stackUi.vu[3] === false && stackUi.vu[4] === 'Vulnerable', JSON.stringify(stackUi.vu));
+  // Calculations và Damage Modifiers: cùng dòng, cùng số, cùng ô tick, cùng thứ tự (cột Hit), cả khi bỏ tick Vulnerable / Critical Strike
+  const pairUi = await page.evaluate(() => {
+    const out = [], c = P.variant().calc, nm = (s) => s.replace(/\s+/g, ' ').trim(), one = (q) => document.querySelector(q);
+    const tk = (k) => (k ? (k.checked ? ' ✓' : ' ☐') : '');
+    for (const off of ['', 'base:vuln', 'base:crit']) {
+      if (off) { c.off[off] = true; P.changed('stats'); }
+      const D = [], C = []; let g = '';
+      document.querySelectorAll('#sec-dmg .dm-table tbody tr').forEach((tr) => {
+        const el = tr.querySelector('.dm-c'), v = el ? nm(el.textContent) : '';
+        if (tr.matches('.dm-gh')) { g = nm(tr.querySelector('.dm-title').textContent); D.push(g + ' ' + v); }
+        else if (tr.matches('.dm-sh')) D.push('# ' + nm(tr.cells[0].textContent) + ' ' + v);
+        else if (tr.querySelector('.dm-name')) D.push(nm(tr.querySelector('.dm-name').textContent) + ' ' + v + tk(tr.querySelector('.dm-chk')));
+      });
+      const show = (id) => { if (!one(`#sec-calc .sk-line[data-id="${id}"].expanded`)) { const t = one(`#sec-calc .sk-line[data-id="${id}"] > .sk-head .sk-toggle`); if (t) t.click(); } };
+      show('dmg');
+      for (const [id, n] of [['hadd', 'Additive'], ['hgear', 'Multiplier'], ['hstk', 'Stack'], ['hind', 'Multiplicative']]) {
+        show(id); const L = one(`#sec-calc .sk-line[data-id="${id}"]`); if (!L) continue;
+        C.push(n + ' ' + nm(L.querySelector('.sk-value').textContent));
+        [...L.querySelector(':scope > .sk-children').children].forEach((x) => {
+          if (x.matches('.sk-grp')) { C.push('# ' + [...x.children].map((y) => nm(y.textContent)).join(' ') + (x.children.length < 2 ? ' ' : '')); return; }
+          const la = x.querySelector('.sk-label').cloneNode(true); la.querySelectorAll('.d4-color-lightgray').forEach((y) => y.remove());
+          C.push(nm(la.textContent) + ' ' + nm(x.querySelector('.sk-value').textContent) + tk(x.querySelector(':scope > .sk-head .sk-check')));
+        });
+      }
+      const i = D.findIndex((x, j) => x !== C[j]);
+      out.push([off, D.length, C.length, i < 0 ? '' : D[i] + ' ~ ' + C[i]]);
+      if (off) { delete c.off[off]; P.changed('stats'); }
+    }
+    return out;
+  });
+  check('Calculations khớp Damage Modifiers từng dòng: tên, số, ô tick, thứ tự, hệ số nhóm; cả khi bỏ tick Vulnerable / Critical Strike', pairUi.every((x) => x[1] > 20 && x[1] === x[2] && !x[3]), JSON.stringify(pairUi));
   check('Damage Modifiers: mọi dòng cao bằng nhau, tên nằm giữa dòng', stackUi.even[0] === 1 && stackUi.even[1] <= 1, JSON.stringify(stackUi.even));
   check('Multiplicative chia nhóm có header nhỏ, đúng thứ tự §7.1', stackUi.heads.join('|') === 'Mặc định của game|Season item|Mythic|Aspect|Charm - Seal|Paragon|Glyph|Skill tree · Gem · Rune · Mercenary · khác', JSON.stringify(stackUi.heads));
   // ---- Mọi class: Maximum resource = (gốc + Σ) × (1 + Σ %), Melted Heart of Selig = +100%; aspect +50% trên Amulet, +100% trên vũ khí 2 tay ----
