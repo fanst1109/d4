@@ -83,7 +83,7 @@
     });
     return [...m.values()];
   };
-  const of = (src) => merge([].concat(...src.map((x) => (x.key === 'berserking' ? [].concat(...x.label.replace(/^Berserking \(|\)$/g, '').split(', ').map(byName)) : x.key === 'ferocity' ? [].concat(...(x.from || []).map(byName)) : target(x)))));
+  const of = (src) => merge([].concat(...src.map((x) => (x.key === 'berserking' ? [].concat(...x.label.replace(/^Berserking \(|\)$/g, '').split(', ').map(byName)) : x.key === 'ferocity' || (/^(?:op|stk):/.test(x.key) && !x.at) ? [].concat(...(x.from || []).map(byName)) : target(x)))));
 
   function byName(name) {
     const v = P.variant(), D = P.data(), out = [];

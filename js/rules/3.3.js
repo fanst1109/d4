@@ -35,6 +35,7 @@ window.P.defineRules('3.3', (P) => {
     resolveArmor: 0.25, // có Resolve: +25% Armor, không nhân theo stack (§6.5c)
     // stack tối đa của cơ chế mà mô tả không ghi số
     maxStacks: { Ferocity: 4 },
+    stackBase: { Ferocity: 4, Resolve: 8 }, stackCap: { Resolve: 30 }, // §6.5c: mức tối đa gốc và trần
 
     // Hiệu ứng Invocation Rune (runeword = 1 Ritual + 1 Invocation trong cùng món), số như maxroll, lấy MAX (đủ stack).
     // Bật mặc định, tắt được ở Calculations. Cùng 1 rune ở 2 món không cộng dồn (cùng 1 buff).

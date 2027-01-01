@@ -57,7 +57,7 @@
   // D7. Chỉ số khác của build
   const maxSpirit = (e) => e.maxResource;
   const resourceExtra = (e) => [['Deer', e.mech(D + 'Passive_Deer_02') ? 100 : 0]];
-  const maxResolve = (e) => 8 + (e.wears("Aspect of Glynn's Anvil") ? 2 : 0) + e.raw.reduce((a, r) => a + N(r.text, /^\+?(\d+) Resolve Maximum Stacks$/), 0);
+  const maxResolve = (e) => P.calc.stackMax(e, 'Resolve');
   // Lacerate: mô tả trong data đã gồm sẵn boon Calamity (10 nhát × 1.35 = 13.5) → bỏ ra, chỉ nhân khi chọn boon
   const CALAMITY = 1.35;
   const strikes = (e) => (N(e.text(LACERATE), /dash ([\d.]+) times/) / CALAMITY + N(e.mod(LACERATE, 'Upgrade1'), /gains (\d+) additional/) + N(e.mod(LACERATE, 'UpgradeA'), /gains (\d+) additional/)) * (e.mech(D + 'Passive_Wolf_04') ? CALAMITY : 1);

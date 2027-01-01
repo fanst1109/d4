@@ -2159,7 +2159,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Aspect đếm số nguyên trên Amulet: Tidal 3 → 4 (không phải 4.5), aspect % vẫn × 1.5', /increased by 4\.$/.test(floorAsp.tidal) && /additional 3 charges/.test(floorAsp.ref) && /150%/.test(floorAsp.blast), JSON.stringify(floorAsp));
 
-  check('Damage Modifiers: Overpower (4 stack) trên cùng, nguồn thêm thụt vào ngay dưới và có ô tick', opMax.rows.length === 3 && opMax.rows[0] === 'Overpower (4 stack)' && opMax.rows.slice(1).every((x) => /stack Overpower\)\|sub\|tick$/.test(x)), JSON.stringify(opMax.rows));
+  check('Damage Modifiers: Overpower (4 stack) trên cùng, nguồn thêm thụt vào ngay dưới và có ô tick', opMax.rows.length === 3 && opMax.rows[0] === 'Overpower (4 stack)|tick' && opMax.rows.slice(1).every((x) => /stack Overpower\)\|sub\|tick$/.test(x)), JSON.stringify(opMax.rows));
 
   // ---- Cooldown của skill sau Upgrade + CDR (maxroll: (gốc − giây giảm) × (1 − CDR) × Π(1 − CDR theo tag)) ----
   const cds = await page.evaluate(() => {
@@ -2228,7 +2228,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const v = P.variant(), r = P.calc.run(v, { skill: 'Rogue_Flurry' }), b = P.calc.breakpoint(v, 'Rogue_Flurry', r);
     // Fist of the Iron Rose +30% nhóm 1; Ferocity: chưa có nguồn → tắt, tick tay được; có nguồn → tự bật; aspect +6 → 10 stack
     const b1 = (x) => +P.calc.run(x, { skill: 'Rogue_Flurry' }).inp.as_bucket_1_list.reduce((a, q) => a + q, 0).toFixed(3);
-    const fe = (x) => { const q = P.calc.run(x, { skill: 'Rogue_Flurry' }).src.find((y) => y.key === 'ferocity'); return [q.on, +q.value.toFixed(3)]; };
+    const fe = (x) => { const q = P.calc.run(x, { skill: 'Rogue_Flurry' }).src.filter((y) => y.key === 'ferocity' || /^stk:Ferocity:/.test(y.key)); return [q[0].on, +q.reduce((a, y) => a + y.value, 0).toFixed(3)]; };
     const cp = (f) => { const x = JSON.parse(JSON.stringify(v)); f(x); return x; };
     const node = P.data().skillTree.nodes.findIndex((n) => n.kind === 'mod' && n.power === 'Rogue_Stealth' && /Ferocity/.test(((P.data().skills[n.power].mods || []).find((m) => m.key === n.mod) || {}).desc || ''));
     const asp = Object.keys(P.data().aspects).find((k) => /Maximum Ferocity stacks|Maximum <[^>]*>.*Ferocity/.test(P.data().aspects[k].desc) || /Maximum Ferocity stacks/.test(P.plain(P.data().aspects[k].desc)));
@@ -2270,7 +2270,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const bare = cp((x) => { const g = x.gear[slot]; if (g.aspect === fa) g.aspect = null; else g.aspect2 = null; }), amu = cp((x) => { const g = x.gear[slot]; if (g.aspect === fa) g.aspect = null; else g.aspect2 = null; x.gear.Amulet = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((b) => b.itemType === 'Amulet').id, aspect: fa }); });
     const noBoost = cp((x) => { x.gear.Helm = null; }), by = (n, k) => JSON.stringify(P.calc.classifyPower(Object.values(d[k]).find((x) => x.name === n).desc, 'M', 1, n).map((c) => [r4(c.value), c.cond]));
     const mod = (id, k) => JSON.stringify(P.calc.classifyPower(d.skills[id].mods.find((m) => m.key === k).desc, 'M', 1, id + ':' + k).map((c) => r4(c.value)));
-    const all = [v, bare, amu].map((x) => [get(x, /^Ferocity \(/)[0], get(x, /^Scoundrel's Kiss/)[0], get(x, /Rain of Arrows — Ferocity/)[0]]);
+    const all = [v, bare, amu].map((x) => [r4(P.calc.run(x, { skill: R }).src.filter((y) => y.key === 'ferocity' || /^stk:Ferocity:/.test(y.key)).reduce((a, y) => a + y.value, 0)), get(x, /^Scoundrel's Kiss/)[0], get(x, /Rain of Arrows — Ferocity/)[0]]);
     const parts = P.calc.resourceParts(P.calc.classEnv(v, d)), e2 = P.calc.classEnv(noBoost, d).maxResource;
     const off = cp((x) => { x.calc = { ...x.calc, off: { ...((x.calc || {}).off || {}), ferocity: true } }; });
     return { slot, tip: P.plain(P.calc.scaleAspectDesc(d.aspects[fa].desc, 2)), all, off: get(off, /^Scoundrel's Kiss/)[1], energy: r4(parts.total), boots: get(v, /^Beastfall/), boots2: r4(get(noBoost, /^Beastfall/)[0] - 0.0098 * e2),
@@ -2285,6 +2285,33 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     roa.energy === 305.9 && JSON.stringify(roa.boots) === '[2.9978,true]' && Math.abs(roa.boots2) < 1e-3 && /306/.test(roa.stat), JSON.stringify([roa.energy, roa.boots, roa.boots2, roa.stat]));
   check('"N%[x], up to M%[x]" lấy mức tối đa; glyph Control chỉ lấy 20%[x]; 25% Double Damage = ×1.25 trung bình; Aspect of Arrow Storms chỉ cho Arrow Storm',
     roa.up === '[0.75],[0.45],[0.4],[0.75],[0.75]' && roa.ctl === '[0.2]' && JSON.stringify(roa.dbl) === '[0.25,true]' && roa.storms === '[[1.2,"tags:Arrow Storm"]]' && roa.trap === '[[0.6,"tags:Trap,Grenade"]]', JSON.stringify(roa));
+  // ---- Ferocity / Resolve như Overpower: gốc + nguồn thêm stack, tick được; Multiplicative chia nhóm §7.1 ----
+  const stackUi = await page.evaluate(async (build) => {
+    const keep = P.clone(P.build), o = {}, S = (q) => [...document.querySelectorAll('#sec-dmg ' + q)], tot = () => P.calc.skillBreakdown(P.variant()).total;
+    P.setBuild(build); P.changed('all');
+    const row = (re) => S('.dm-row').find((x) => re.test(x.textContent)), tick = (re) => row(re).querySelector('.dm-chk').click(), t0 = tot();
+    o.rows = S('.dm-stk').map((x) => x.querySelector('.dm-name').textContent + (x.classList.contains('dm-sub') ? '|sub' : ''));
+    const cut = (re) => { tick(re); const r = +(tot() / t0).toFixed(3), sub = S('.dm-sub.off').length; tick(re); return [r, sub, tot() === t0]; };
+    o.base = cut(/^Ferocity \(4/); o.more = cut(/stack Ferocity/); o.op = cut(/^Overpower \(4/);
+    tick(/^Overpower \(4/); o.op0 = P.calc.run(P.variant()).ctx.overpower; tick(/^Overpower \(4/);
+    o.heads = S('.dm-sh td:first-child').map((x) => x.textContent);
+    // dòng "+N maximum Resolve / Ferocity" của seal, aspect, unique, bonus set; bỏ tick thì trừ
+    const info = (k, off) => { const e = Object.assign(Object.create(P.calc.classEnv(P.variant(), P.data())), { ctx: { off: off || {}, on: {} } }); return P.calc.stackInfo(e, k); };
+    const tal = async (cls, set, aff) => {
+      await D4READY(cls); P.setBuild(P.newBuild(cls)); const d = P.data(), v = P.variant(), cs = Object.keys(d.charms).filter((x) => d.charms[x].set === set).slice(0, 5);
+      v.talisman = { seal: { id: Object.keys(d.seals).find((k) => d.seals[k].slots >= 5), affixes: [{ id: aff }] }, charms: [0, 1, 2, 3, 4, 5].map((i) => (cs[i] ? { id: cs[i], affixes: [] } : null)) };
+    };
+    await tal('barbarian', 'Talisman_Barb_03', 'Talisman_SealAffix_Set_Barbarian_03_MaxResolve'); o.barb = info('Resolve').max; o.barbOff = info('Resolve', { [info('Resolve').more[0].key]: true }).max;
+    await tal('spiritborn', 'Talisman_Spirit_03', 'Talisman_SealAffix_Set_Spiritborn_03_MaxFerocity'); o.spirit = info('Ferocity').max;
+    await tal('paladin', 'Talisman_Pala_01', 'Talisman_SealAffix_Set_Paladin_01_MaximumResolve'); o.pala = info('Resolve').max;
+    await D4READY(keep.cls); P.setBuild(keep); P.changed('all');
+    return o;
+  }, JSON.parse(require('fs').readFileSync(__dirname + '/rogue-roa.json', 'utf8')).build);
+  check('Ferocity / Resolve: gốc ở trên, nguồn thêm stack thụt vào; bỏ tick gốc = tắt cả cụm, tick lại như cũ; Overpower gốc cũng bật / tắt được',
+    stackUi.rows.join() === 'Ferocity (4 stack),Ferocious Aspect (+12 stack Ferocity)|sub' && stackUi.base[0] < stackUi.more[0] && stackUi.more[0] < 1 && stackUi.op[0] < 1 && stackUi.op0 === 0 && [stackUi.base, stackUi.more, stackUi.op].every((x) => x[1] >= 1 && x[2]), JSON.stringify(stk));
+  check('Stack tối đa đọc mọi nguồn: seal Arms of Arreat 8 + 3 Resolve (bỏ tick → 8), Rezoka 4 + 3 + 2 Ferocity, Righteous Will 8 + 3 + 2 Resolve',
+    stackUi.barb === 11 && stackUi.barbOff === 8 && stackUi.spirit === 9 && stackUi.pala === 13, JSON.stringify([stackUi.barb, stackUi.barbOff, stackUi.spirit, stackUi.pala]));
+  check('Multiplicative chia nhóm có header nhỏ, đúng thứ tự §7.1', stackUi.heads.join('|') === 'Mặc định của game|Season item (Horadric)|Trang bị Mythic / Unique|Aspect|Charm · Set · Seal|Paragon|Glyph|Skill tree · Gem · Rune · Mercenary · khác', JSON.stringify(stackUi.heads));
   // ---- Mọi class: Maximum resource = (gốc + Σ) × (1 + Σ %), Melted Heart of Selig = +100%; aspect +50% trên Amulet, +100% trên vũ khí 2 tay ----
   const res8 = await page.evaluate(async () => {
     const out = { res: [], bad: [], n: 0 };

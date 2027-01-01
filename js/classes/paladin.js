@@ -45,7 +45,6 @@
       fervor: 3 + (e.wears("Aspect of the Zealot's Covenant") ? 1 : 0),
       hasFervor: (oath(e, 'Zealot') && school('Zealot')) || !!(e.onBar(ADVANCE) && e.mod(ADVANCE, 'UpgradeA')),
       minResolve: (oath(e, 'Juggernaut') ? 1 : 0) + (conviction ? 2 : 0),
-      resolve: only3 ? 3 : Math.min(30, 8 + (e.wears("Aspect of Glynn's Anvil") ? 2 : 0) + (conviction ? 2 : 0) + rawPct(e, /^\+?([\d.]+) (?:Maximum Resolve Stacks|Resolve Maximum Stacks)$/i)),
       arbiter: e.onBar(AOJ) || (oath(e, 'Angel') && e.bar.some((id) => tagsOf(e, id).includes('Disciple') && hasCooldown(e, id))),
       weak: some(WEAKENS) || e.raw.some((r) => /Chance to Weaken|Vulnerable enemies are also Weakened/i.test(r.text)) || (e.wears('Aspect of the Disciple') && school('Disciple')),
       only3,
@@ -56,7 +55,7 @@
     memo.set(e.powers, s);
     return s;
   }
-  const fervor = (e) => state(e).fervor, resolve = (e) => state(e).resolve;
+  const fervor = (e) => state(e).fervor, resolve = (e) => P.calc.stackMax(e, 'Resolve');
   const aspectN = (e, name, re) => { const a = e.aspect(name); return a ? N(plain(a.desc).replace(/\s+/g, ' '), re) / 100 : 0; };
 
   // P4. Aura Potency: hiệu quả của Aura × (1 + Σ potency × 1.15 nếu có nhánh Potency)
@@ -318,7 +317,7 @@
 
   const has = (src, max) => (e, [n]) => { const s = state(e); return s[src] && s[max] >= (+n || 1); };
   const COND = {
-    fervor: has('hasFervor', 'fervor'), resolve: has('hasResolve', 'resolve'), arbiter: (e) => state(e).arbiter, judge: (e) => state(e).judge, weak: (e) => state(e).weak, paylife: (e) => state(e).payLife,
+    fervor: has('hasFervor', 'fervor'), resolve: (e, [n]) => state(e).hasResolve && resolve(e) >= (+n || 1), arbiter: (e) => state(e).arbiter, judge: (e) => state(e).judge, weak: (e) => state(e).weak, paylife: (e) => state(e).payLife,
     own: (e) => !SUB.includes(e.ctx.part), // Judgement, Wing Strikes, Blessed Spear là power riêng, không nhận bonus của skill
     school: (e, arg) => {
       if (!e.sk) return false;
@@ -367,7 +366,7 @@
       buff(HOLYLIGHT, 'misc_mult_list', 'Attack Speed làm tăng sát thương Passive của Holy Light Aura', 0, 'part:Passive', { dyn: speed });
       if (oath(e, 'Zealot')) out.push({ key: 'echo', src: 'Buff', label: 'Zealot Oath · tỉ lệ Crit', text: 'Echo chỉ có khi đòn Crit: lấy trung bình theo Critical Strike Chance', bucket: 'misc_mult_list', value: 0, cond: 'part:Echo', dyn: (x) => x.crit - 1 });
       const s = state(e);
-      out.push({ key: 'resolve', src: 'Buff', label: `Resolve (${s.resolve} stack${s.hasResolve ? '' : ' · build chưa có nguồn'})`, text: 'Có Resolve: +25% Armor', bucket: 'armor_pct', value: s.only3 ? 0.5 : 0.25, cond: 'resolve' });
+      out.push({ key: 'resolve', src: 'Buff', label: `Resolve (${resolve(e)} stack${s.hasResolve ? '' : ' · build chưa có nguồn'})`, text: 'Có Resolve: +25% Armor', bucket: 'armor_pct', value: s.only3 ? 0.5 : 0.25, cond: 'resolve' });
       return out;
     },
   });

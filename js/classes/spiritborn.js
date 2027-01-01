@@ -23,31 +23,30 @@
   const spiritsOf = (e) => SPIRITS.filter((x) => e.sk && e.sk.tags.includes(x)).length;
   const barSpirits = (e) => SPIRITS.filter((x) => e.bar.some((id) => e.tags(id).includes(x))).length;
 
-  // SB2. Ferocity: calc.js đã tính 4 stack (+ Ferocious Aspect) khi thấy nguồn; `common` = phần đó, phần còn lại tính ở đây
-  const FEROCITY_AS = P.rules.ferocityAs, FEROCITY_BASE = P.rules.maxStacks.Ferocity;
+  // SB2. Ferocity: số stack tối đa do calc.js đọc (stackInfo); ở đây chỉ thêm các nguồn CHO Ferocity riêng của class
   const MORE_FEROCITY = /(?:\b(?:grants?|granting|gains?|gaining)(?: you)? (?:a stack of|\d+)|Minimum) Ferocity/i;
   const rawSum = (e, re) => e.raw.reduce((a, r) => { const m = String(r.text).match(re); return a + (m ? +m[1] : 0); }, 0);
   const modTexts = (e) => e.bar.flatMap((id) => e.modKeys(id).map((k) => e.mod(id, k)));
+  function ferocityFrom(e) {
+    const out = [], moon = e.mech(HALL[0][2]), name = (id) => e.data.skills[id].name;
+    if (moon) out.push(e.mechs.find((p) => p.id === HALL[0][2]).name);
+    if (e.onBar(RAVAGER)) out.push(name(RAVAGER));
+    e.bar.forEach((id) => e.modKeys(id).forEach((k) => { if (MORE_FEROCITY.test(e.mod(id, k)) || P.calc.GIVES_FEROCITY.test(e.mod(id, k))) out.push(`${name(id)} — ${e.modName(id, k)}`); }));
+    e.powers.forEach((p) => { const t = P.plain(p.desc); if (MORE_FEROCITY.test(t) || P.calc.GIVES_FEROCITY.test(t)) out.push(p.name); });
+    return out;
+  }
   function ferocity(e) {
-    const mods = modTexts(e), powers = e.powers.map((p) => P.plain(p.desc)), grace = e.raw.some((r) => /1 Ferocity stack/.test(r.text)), all = [...mods, ...powers];
-    const aspect = e.aspect('Ferocious Aspect'), base = FEROCITY_BASE + (aspect ? N(P.plain(aspect.desc), /increased by (\d+)/) : 0);
-    const common = grace || [...all, ...e.mechs.map((p) => P.plain(p.desc))].some((t) => P.calc.GIVES_FEROCITY.test(t)), moon = e.mech(HALL[0][2]);
-    const own = common || moon || e.onBar(RAVAGER) || all.some((t) => MORE_FEROCITY.test(t));
-    const max = base + (moon ? potency(e) : 0) + (e.onBar(RAVAGER) ? N(e.mod(RAVAGER, 'Side4'), /Ferocity by (\d+)/) : 0) + (e.onBar(HUNTER) ? N(e.mod(HUNTER, 'UpgradeA'), /Ferocity by (\d+)/) : 0)
-      + (e.setCount("Rezoka's Rage", 5) ? 2 : 0) + rawSum(e, /^\+?(\d+) maximum Ferocity$/i);
-    const on = !(e.ctx.off || {}).ferocity && (!!(e.ctx.on || {}).ferocity || own);
-    return { on, max, counted: common || (e.ctx.on || {}).ferocity ? base : 0 };
+    const own = e.raw.some((r) => /1 Ferocity stack/.test(r.text)) || e.mechs.some((p) => P.calc.GIVES_FEROCITY.test(P.plain(p.desc))) || ferocityFrom(e).length > 0;
+    return { on: !(e.ctx.off || {}).ferocity && (!!(e.ctx.on || {}).ferocity || own), max: P.calc.stackMax(e, 'Ferocity') };
   }
   const fero = (e) => { const f = ferocity(e); return f.on ? f.max : 0; };
 
-  // SB3. Resolve: tối đa 8 stack
+  // SB3. Resolve
   const GIVES_RESOLVE = /\b(?:grants?|gains?|gaining|generates?|gives you)(?: a stack of| \d+)?(?: stacks? of)? Resolve\b/i;
   function resolve(e) {
     const on = e.wears('Band of First Breath') || [...e.bar.map(e.text), ...modTexts(e), ...e.powers.filter((p) => p.name !== "Peacemonger's Signet" || fero(e)).map((p) => P.plain(p.desc))].some((t) => GIVES_RESOLVE.test(t));
     if (!on) return 0;
-    if (P.calc.guarded(e)) return 3;
-    return Math.min(30, 8 + (e.mech(HALL[2][2]) ? 2 * potency(e) : 0) + (e.wears("Aspect of Glynn's Anvil") ? 2 : 0) + (e.wears('Aspect of Tenacity') ? 5 : 0)
-      + (e.onBar(HUNTER) ? N(e.mod(HUNTER, 'UpgradeC'), /Resolve by (\d+)/) : 0) + rawSum(e, /^\+?(\d+) (?:maximum Resolve|Resolve Maximum Stacks)$/i));
+    return P.calc.stackMax(e, 'Resolve');
   }
 
   // SB6. Chỉ số khác của build
@@ -347,7 +346,7 @@
     slotLabel: { Weapon1: 'Weapon' },
     weaponSlots: ['Weapon1'],
     weaponRows: [['Base Weapon Damage', ['Weapon1']]],
-    FX, PARTS, TYPES, KIND, ownResolve: true,
+    FX, PARTS, TYPES, KIND, ownResolve: true, ferocityFrom, mechPotency: potency,
     FREE: [TOXIC, VORTEX, SOAR, RAVAGER].map((id) => [CROZIER, id, ['Side1', 'Side2', 'Side3', 'Side4']]),
     COND: {
       fero: (e) => fero(e) > 0,
@@ -387,8 +386,7 @@
 
     sources(e) {
       const out = [], add = (key, label, text, bucket, value, cond, dyn) => out.push({ key, src: 'Buff', label, text, bucket, value, cond: cond || null, ...(dyn ? { dyn } : null) });
-      const more = (x) => { const f = ferocity(x); return FEROCITY_AS * (f.max - f.counted); }, f = ferocity(e), r = resolve(e);
-      if (f.on && f.max > f.counted) add('ferocity:more', `Ferocity (tổng ${f.max} stack)`, `Phần Ferocity của Spiritborn: mỗi stack +5% Attack Speed, tối đa ${f.max} stack`, AS, more(e), 'fero', more);
+      const r = resolve(e);
       if (r) add('resolve', `Resolve (${r} stack)`, `Có Resolve: +${P.calc.guarded(e) ? 50 : 25}% Armor`, ARMOR, P.calc.guarded(e) ? 0.5 : 0.25);
       const soul = e.onBar(TOXIC) && e.mod(TOXIC, 'UpgradeC');
       if (soul) add('buff:fierysoul', 'Toxic Skin — Fiery Soul', soul, ADD, N(soul, /up to \+?([\d.]+)%/) / 100, 'crit');

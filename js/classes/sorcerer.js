@@ -52,8 +52,7 @@
     const GIVES = /(?:grants?|gain) (?:an? |\d+ )(?:stacks? of )?Ferocity|Minimum (?:and Maximum )?Ferocity/i;
     const from = e.powers.some((p) => GIVES.test(P.plain(p.desc))) || e.bar.some((id) => e.modKeys(id).some((k) => GIVES.test(e.mod(id, k))));
     if (!from) return 0;
-    const fa = e.aspect('Ferocious Aspect');
-    return 4 + (fa ? N(P.plain(fa.desc), /increased by ([\d.]+)/) : 0) + (e.onBar(UNSTABLE) ? N(e.mod(UNSTABLE, 'Upgrade1'), /Ferocity by ([\d.]+)/) : 0);
+    return P.calc.stackMax(e, 'Ferocity');
   };
   // thời gian Mastery còn tác dụng (giây)
   const fireTime = (e) => (e.mod(FIREWALL, 'UpgradeA') ? N(e.mod(FIREWALL, 'UpgradeA'), /increased to ([\d.]+)/) : N(e.text(FIREWALL), /over ([\d.]+) seconds/)) * (1 - N(e.mod(FIREWALL, 'Upgrade2'), /reduced by \+?([\d.]+)%/) / 100);

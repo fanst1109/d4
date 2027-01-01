@@ -75,6 +75,7 @@
     imbue_potency_list: { label: 'Imbuement Potency [x]', unit: '%' },
     imbue_potency_add: { label: 'Imbuement Potency [+]', unit: '%' },
     resource_cost_red: { label: 'Resource Cost Reduction', unit: '%' },
+    resolve_stack: { label: 'Resolve tối đa (stack)', unit: 'flat' },
     // card Stats, không vào damage (FORMULA §6.4d)
     res_regen: { label: 'Resource Regeneration mỗi giây', unit: 'flat' },
     res_regen_pct: { label: 'Resource Regeneration %', unit: '%' },
@@ -1635,26 +1636,55 @@
     }));
     return out;
   }
-  // Resolve (FORMULA §6.5c): có từ 1 stack → +25% Armor (không nhân theo stack); tối đa 8 stack + 2 Glynn's Anvil + dòng "Resolve Maximum Stacks", trần 30.
+  // Resolve (FORMULA §6.5c): có từ 1 stack → +25% Armor (không nhân theo stack); số stack: stackInfo bên dưới.
   // Seal Protection (đủ 4 Protection Charm): 50% Armor, tối đa 3 stack. Paladin / Spiritborn có cơ chế riêng trong js/classes (ownResolve)
   const RESOLVE_ARMOR = R.resolveArmor, GIVES_RESOLVE = /\b(?:grants?|gain(?:s|ing)?|generates?)\b[^.]*?\b(?:(?:\d+|a) (?:stacks? of )?|grants? )Resolve\b(?! stack)/i;
   const guarded = (env) => env.raw.some((r) => /cannot have more than 3 Resolve/i.test(r.text)) && ((env.v.talisman || {}).charms || []).filter((c) => c && /Protection/.test(c.id)).length >= 4;
-  function resolveOf(env, texts) {
-    const only3 = guarded(env), add = env.raw.reduce((a, r) => { const m = P.plain(r.text).trim().match(/^\+?(\d+) Resolve Maximum Stacks$/i); return a + (m ? +m[1] : 0); }, 0);
-    return { from: [...new Set(texts.filter(([, t]) => GIVES_RESOLVE.test(t)).map(([l]) => l))], max: only3 ? 3 : Math.min(30, 8 + (env.wears("Aspect of Glynn's Anvil") ? 2 : 0) + add), armor: only3 ? 0.5 : RESOLVE_ARMOR };
+  // Mức tối đa của Ferocity / Resolve (§6.5c) = gốc + mọi nguồn tăng mức trong build: aspect, unique (cả dạng charm), bonus set, dòng đồ / seal,
+  // skill trên bar + nhánh đã học, cơ chế class. Bỏ tick nguồn nào (key stk:<loại>:<tên>) thì trừ stack của nguồn đó
+  const MORE_STACK = {};
+  ['Ferocity', 'Resolve'].forEach((k) => { MORE_STACK[k] = [`Maximum ${k}(?: stacks)?(?: is| are)?(?: increased)? by (N)`, `\\+(N) (?:Maximum ${k}|${k} Maximum Stacks)`, `overfills? your ${k} by (N)`, `${k} is overfilled by (N)`].map((t) => new RegExp(t.replace('N', '\\d+(?:\\.\\d+)?'), 'gi')); });
+  const stackMemo = new WeakMap();
+  function stackSources(env, kind) {
+    let m = stackMemo.get(env.powers);
+    if (!m) stackMemo.set(env.powers, m = {});
+    if (m[kind]) return m[kind];
+    const out = new Map(), cdef = clsDef();
+    const count = (text) => MORE_STACK[kind].reduce((a, re) => { for (const x of text.matchAll(re)) a += Math.floor(+x[1] + 1e-6); return a; }, 0);
+    // sum: dòng đồ cộng dồn; còn lại cùng tên chỉ tính 1 lần (lấy số cao nhất)
+    const read = (name, html, o = {}) => {
+      const text = plainBr(html || ''), n = count(text) * (o.mul || 1), was = out.get(name);
+      if (n <= 0 || (was && !o.sum && was.n >= n)) return;
+      out.set(name, { name, n: was && o.sum ? was.n + n : n, text, at: o.at });
+    };
+    if (kind === 'Resolve' && guarded(env)) return (m[kind] = []);
+    env.powers.forEach((p) => read(p.name.replace(/ \(Crucible\)$/, ''), p.desc));
+    env.bar.forEach((id) => { const s = env.data.skills[id]; read(s.name, env.text(id)); env.modKeys(id).forEach((k) => read(`${s.name} — ${env.modName(id, k)}`, env.mod(id, k))); });
+    (P.talisman ? P.talisman.sources(env.v) : []).filter((x) => x.kind === 'power' && /^tal:set:/.test(x.key) && !x.off).forEach((x) => read(x.label, x.html, { at: x.key }));
+    env.raw.forEach((r) => read(r.label, r.text, { at: r.at, sum: true }));
+    env.mechs.forEach((x) => read(x.name, x.desc, { at: 'mech:' + x.id, mul: cdef.mechPotency ? cdef.mechPotency(env) : 1 }));
+    return (m[kind] = [...out.values()]);
   }
-  // Nguồn cho Ferocity trong build: nhánh của skill trên bar, aspect, unique, dòng seal Grace → { from: [tên], max }
-  const GIVES_FEROCITY = /(?:\b(?:grants?|gains?)\b[^.]*?(?:\d+|a) (?:stacks? of )?|Minimum |^Moving grants )Ferocity/i;
+  // → { base, max, more: [{ key, name, n, text, at, on }] }
+  function stackInfo(env, kind) {
+    const off = (env.ctx || {}).off || (env.v.calc || {}).off || {}, base = kind === 'Resolve' && guarded(env) ? 3 : R.stackBase[kind];
+    let max = base; const cap = R.stackCap[kind] || Infinity;
+    const more = stackSources(env, kind).map((x) => { const key = `stk:${kind}:${x.name}`, n = Math.min(x.n, cap - max), on = !off[key]; if (on) max += n; return { ...x, key, n, on }; }).filter((x) => x.n > 0);
+    return { base, max, more };
+  }
+  const stackMax = (env, kind) => stackInfo(env, kind).max;
+  function resolveOf(env, texts) {
+    return { from: [...new Set(texts.filter(([, t]) => GIVES_RESOLVE.test(t)).map(([l]) => l))], max: stackMax(env, 'Resolve'), armor: guarded(env) ? 0.5 : RESOLVE_ARMOR };
+  }
+  // Nguồn cho Ferocity trong build: nhánh của skill trên bar, aspect, unique, dòng seal Grace → { from: [tên], texts }
+  const GIVES_FEROCITY = /(?:\b(?:grants?|gains?)\b[^.]*?(?:\d+|a) (?:stacks? of )?|Minimum (?:and Maximum )?|^Moving grants )Ferocity/i;
   // powers: aspect (đã nhân ×2 / ×1.5) + unique, kể cả unique gắn dạng charm
   function ferocity(v, data, imbOpt, free, powers) {
     const from = [], texts = [];
-    let max = KNOWN_MAX_STACKS.Ferocity;
     const read = (label, html) => {
       const t = plainBr(html || '');
       texts.push([label, t]);
       if (GIVES_FEROCITY.test(t) && !from.includes(label)) from.push(label);
-      const m = t.match(/Maximum Ferocity (?:stacks are|is) increased by ([\d.]+)/i);
-      if (m) max += Math.floor(+m[1]);
     };
     const bar = v.skills.bar || [], alloc = v.skills.tree || {};
     ((data.skillTree || {}).nodes || []).forEach((n, i) => {
@@ -1670,21 +1700,21 @@
     (P.mechanic ? P.mechanic.powers(v, data) : []).forEach((x) => read(x.name, x.desc));
     const tl = v.talisman || {};
     if ((tl.charms || []).some((c) => c && /Grace/.test(c.id))) ((tl.seal || {}).affixes || []).forEach((a) => { const x = a && data.affixes[a.id]; if (x) read('Seal', x.text); });
-    return { from, max, texts };
+    return { from, texts };
   }
   // Nguồn tăng Overpower tối đa (§4.2): aspect, unique (cả dạng charm), dòng seal đang bật, skill trên bar + nhánh đã học.
   // "overfills … by N" = vượt mức tối đa thêm N. "grants N stacks" chỉ nạp cho đầy, không tăng mức → [{ name, n, text }]
   const MORE_OVERPOWER = [/Maximum Overpower(?: is increased)? by (\d+(?:\.\d+)?)/gi, /(?:Gain |\+)(\d+(?:\.\d+)?) Maximum Overpower/gi, /overfills? your Overpower by (\d+(?:\.\d+)?)/gi, /stack up to (\d+(?:\.\d+)?) over your Maximum Overpower/gi];
   function overpowerMore(v, data) {
     const e = classEnv(v, data), out = new Map();
-    const read = (name, html) => {
+    const read = (name, html, at) => {
       const text = plainBr(html || ''); let n = 0;
       MORE_OVERPOWER.forEach((re) => { for (const m of text.matchAll(re)) n += Math.floor(+m[1] + 1e-6); });
-      if (n > 0 && !(out.has(name) && out.get(name).n >= n)) out.set(name, { name, n, text });
+      if (n > 0 && !(out.has(name) && out.get(name).n >= n)) out.set(name, { name, n, text, at });
     };
     e.powers.forEach((p) => read(p.name.replace(/ \(Crucible\)$/, ''), p.desc));
     e.bar.forEach((id) => { const s = data.skills[id]; if (!s) return; read(s.name, e.text(id)); e.modKeys(id).forEach((k) => read(`${s.name} — ${e.modName(id, k)}`, e.mod(id, k))); });
-    (P.talisman ? P.talisman.sources(v) : []).filter((x) => x.kind === 'line' && !x.off).forEach((x) => read(x.label, x.html));
+    (P.talisman ? P.talisman.sources(v) : []).filter((x) => x.kind === 'line' && !x.off).forEach((x) => read(x.label, x.html, x.key));
     return [...out.values()];
   }
   // Vũ khí skill dùng (FORMULA §4 bước 1). Class có nhiều bộ vũ khí (arsenals): over.arsenal → bộ user chọn → bộ cho nhiều sát thương nhất
@@ -1729,13 +1759,15 @@
     const opMore = ctx.overpower == null ? overpowerMore(v, data) : [];
     let opRoom = R.overpowerCap - R.overpowerBase;
     const opBase = ctx.overpower == null ? R.overpowerBase : +ctx.overpower || 0;
-    ctx.overpower = opBase;
-    if (opBase) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opBase} stack)`, text: `Gốc của game: tối đa ${R.overpowerBase} stack, mỗi stack +15% [+]`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opBase, manual: true });
+    // bỏ tick dòng gốc = tắt cả Overpower: nguồn thêm stack cũng không tính
+    const opOff = !!ctx.off['base:overpower'];
+    ctx.overpower = opOff ? 0 : opBase;
+    if (opBase) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opBase} stack)`, text: `Gốc của game: tối đa ${R.overpowerBase} stack, mỗi stack +15% [+]`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opBase });
     opMore.forEach((x) => {
       const n = Math.min(x.n, opRoom), key = 'op:' + x.name;
       if (n <= 0) return;
-      add({ key, src: 'Overpower', label: `${x.name} (+${n} stack Overpower)`, text: x.text, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * n });
-      if (!ctx.off[key]) { ctx.overpower += n; opRoom -= n; }
+      add({ key, at: x.at, from: x.at ? null : [x.name], src: 'Overpower', label: `${x.name} (+${n} stack Overpower)`, text: x.text, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * n, cond: opOff ? 'op' : null, locked: opOff });
+      if (!ctx.off[key]) { if (!opOff) ctx.overpower += n; opRoom -= n; }
     });
 
     const sk = skillInfo(v, data, ctx);
@@ -1800,8 +1832,12 @@
     // Ferocity: +5% Attack Speed mỗi stack (nhóm 1), luôn tính max stack. Build có nguồn cho Ferocity → tự bật; chưa có → vẫn hiện dòng để tick tay
     const free = freeSides(data, setSt);
     const fero = ferocity(v, data, imbOpt, free, env.powers);
-    add({ key: 'ferocity', from: fero.from, src: 'Buff', label: `Ferocity (${fero.max} stack${fero.from.length ? ' · ' + fero.from.join(', ') : ' · build chưa có nguồn'})`, text: `Mỗi stack Ferocity +5% Attack Speed, tối đa ${fero.max} stack`,
-      bucket: 'as_bucket_1_list', value: FEROCITY_AS * fero.max, cond: fero.from.length ? null : 'other' });
+    (cdef.ferocityFrom ? cdef.ferocityFrom(env) : []).forEach((n) => { if (!fero.from.includes(n)) fero.from.push(n); });
+    const feroStk = stackInfo(env, 'Ferocity');
+    fero.max = feroStk.max;
+    add({ key: 'ferocity', from: fero.from, src: 'Buff', label: `Ferocity (${feroStk.base} stack${fero.from.length ? ' · ' + fero.from.join(', ') : ' · build chưa có nguồn'})`, text: `Mỗi stack Ferocity +5% Attack Speed; gốc tối đa ${feroStk.base} stack, nguồn tăng thêm ở các dòng dưới`,
+      bucket: 'as_bucket_1_list', value: FEROCITY_AS * feroStk.base, cond: fero.from.length ? null : 'other' });
+    feroStk.more.forEach((x) => add({ key: x.key, at: x.at, from: x.at ? null : [x.name], src: 'Ferocity', label: `${x.name} (+${x.n} stack Ferocity)`, text: x.text, bucket: 'as_bucket_1_list', value: FEROCITY_AS * x.n, cond: 'ferocity', locked: !!ctx.off.ferocity, stk: x.n }));
 
     // Resolve: +25% Armor khi build có nguồn cho Resolve; chưa có → vẫn hiện dòng để tick tay
     let resolveOn = false;
@@ -1813,6 +1849,8 @@
       add({ key: 'resolve', src: 'Buff', label: `Resolve (${rs.max} stack${rs.from.length ? ' · ' + rs.from.join(', ') : ' · build chưa có nguồn'})`, text: `Có Resolve: +${rs.armor * 100}% Armor`,
         bucket: 'armor_pct', value: rs.armor, cond: rs.from.length ? null : 'other' });
     }
+
+    stackInfo(env, 'Resolve').more.forEach((x) => add({ key: x.key, at: x.at, from: x.at ? null : [x.name], src: 'Resolve', label: `${x.name} (+${x.n} stack Resolve)`, text: x.text, bucket: 'resolve_stack', value: x.n, cond: 'resolve', locked: !!ctx.off.resolve, stk: x.n }));
 
     const feroOn = !ctx.off.ferocity && (!!ctx.on.ferocity || fero.from.length > 0);
 
@@ -1860,6 +1898,7 @@
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
       if (c === 'hit') return !ctx.dot && !ctx.burst; // chỉ đòn đánh, không áp lên Overtime / vụ nổ infection
       if (c === 'other') return false;
+      if (/^resolve(?::|$)/.test(c) && ctx.off.resolve) return false;
       if (c === 'ferocity') return feroOn;
       if (c === 'resolve' && !cdef.ownResolve) return resolveOn;
       const own = cdef.cond && cdef.cond(c, env);
@@ -1879,7 +1918,7 @@
       // "trừ Basic / Core": bật tay cũng không ép lên đòn Core khi phần Imbuement đã tự nhận
       // dòng riêng của skill khác ("Smoke Grenade … deals 25%[x] increased damage"): không bao giờ nhân vào skill đang tính, kể cả khi bật tay
       s.foreign = !!sk && (s.cond || '').split('&').some((c) => /^skills?:/.test(c) && !condOne(c));
-      const forced = ctx.on[s.key] && !s.foreign && !(/^not:/.test(s.cond || '') && imbued);
+      const forced = ctx.on[s.key] && !s.foreign && !s.locked && !(/^not:/.test(s.cond || '') && imbued);
       s.on = s.manual ? true : s.unmet ? false : ctx.off[s.key] ? false : forced ? true : auto;
       s.auto = auto;
       s.miss = auto || !s.cond ? null : s.cond.split('&').filter((c) => !condOne(c)); // điều kiện còn thiếu (bảng Damage Modifiers ghi lý do)
@@ -1966,6 +2005,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    GIVES_FEROCITY, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    GIVES_FEROCITY, stackInfo, stackMax, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

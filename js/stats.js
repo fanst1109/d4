@@ -311,6 +311,9 @@
   }
   // Thứ tự bảng Multiplicative (FORMULA §7.1): season item → transfig → trang bị Mythic → aspect → charm, seal → node Legendary → glyph → còn lại
   const IND_ORDER = ['Horadric', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune', 'Mercenary'];
+  // header nhỏ của từng nhóm trong bảng Multiplicative, đúng 8 nhóm của §7.1
+  const IND_GROUP = ['Season item (Horadric)', 'Transfiguration', 'Trang bị Mythic / Unique', 'Aspect', 'Charm · Set · Seal', 'Paragon', 'Glyph'];
+  const indGroup = (x) => IND_GROUP[Math.floor(indRank(x))] || 'Skill tree · Gem · Rune · Mercenary · khác';
   const indRank = (x) => {
     const i = IND_ORDER.indexOf(x.src);
     return (i < 0 ? IND_ORDER.length : i) + (/^tal:seal/.test(x.key) ? 0.2 : /^tal:set/.test(x.key) ? 0.1 : 0);
@@ -425,10 +428,10 @@
       const note = [partNote(items, sums), miss.length ? `thiếu +${pct(miss.reduce((t, x) => t + x.value, 0))} vì chưa đủ stat` : ''].filter(Boolean).join(' · ');
       const name = [h('span.dm-name', n), note ? h('span.dm-note', note) : null];
       const tr = h('tr.dm-row.dm-add-row' + (isOp(n) ? '.dm-sub' : '') + (on ? '' : '.off'),
-        h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
+        h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, disabled: items.every((x) => x.locked), title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
       P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
-      return withGo(tr, isOp(n) ? P.goto.byName(items[0].key.slice(3).replace(/ — .*$/, '')) : P.goto.of(items));
+      return withGo(tr, P.goto.of(items));
     });
 
     // × Multiplicative: từng nguồn nhân riêng; checkbox bật / tắt nguồn (lưu ở v.calc.on / off như Calculations)
@@ -449,7 +452,9 @@
       baseRow('Critical Strike', critOn ? 'mặc định của game · chỉ đòn Crit' : isDot ? 'build DoT: không tính Crit' : 'đã tắt tay', CRIT_TXT + '. Tick / bỏ tick để tự chọn; áp cho cả Calculations', (p, c) => (c.crit ? P.calc.CRIT_FACTOR : 1), !critOn,
         () => { const c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!critOn === isDot) (critOn ? c.off : c.on)[K] = true; P.changed('stats'); }),
     ];
-    const indRows = ind.map((x) => {
+    // header nhỏ của nhóm: tên nhóm + tích các hệ số của nhóm ở từng cột
+    const subHead = (name, f) => h('tr.dm-sh', h('td', name), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
+    const indRow = (x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit
       const tr = h('tr.dm-row.dm-src' + (anyOn(x) ? '' : '.off'),
         h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', x.nameN), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
@@ -459,7 +464,30 @@
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
       return withGo(tr, P.goto.of(x.members));
+    };
+    const indRows = [...new Set(ind.map(indGroup))].map((g) => {
+      const list = ind.filter((x) => indGroup(x) === g);
+      return [subHead(g, (c) => list.reduce((m, x) => m * (onIn(c, x.members[0]) && (critOn || x.bucket !== 'crit_ind_list') ? 1 + x.value : 1), 1)), list.map(indRow)];
     });
+    // Ferocity / Resolve (FORMULA §6.5c): chỉ hiện khi build có dòng sát thương nhân theo số stack; gốc ở trên, nguồn thêm stack thụt vào, tick được
+    const DMG_B = new Set([...IND_B, 'crit_ind_list', 'dmg_add_list']);
+    const stackRows = (res.env ? ['Ferocity', 'Resolve'] : []).map((k) => {
+      const per = new RegExp(`\\b(?:per|each|every)\\b[^.]*\\b${k}\\b|\\b${k}\\b[^.]*\\bper stack\\b`, 'i'), main = src.find((x) => x.key === k.toLowerCase());
+      const deps = src.filter((x) => DMG_B.has(x.bucket) && !x.unmet && per.test(P.plain(x.text || ''))), cut = !!((P.variant().calc || {}).off || {})[k.toLowerCase()];
+      // đã bỏ tick dòng gốc: vẫn hiện để tick lại
+      const used = cols.map((c) => deps.some((x) => onIn(c, x) || (cut && !x.foreign)));
+      if (!main || !(main.on || cut) || !used.some((x) => x)) return null;
+      const info = P.calc.stackInfo(res.env, k), names = [...new Set(deps.filter((x) => cut || cols.some((c) => onIn(c, x))).map((x) => x.label))].join(', ');
+      const top = h('tr.dm-row.dm-stk' + (cut ? '.off' : ''), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: !cut, title: 'Bật / tắt ' + k, onchange: () => { const o = ctxOf(), key = k.toLowerCase(); delete o.off[key]; if (!cut) o.off[key] = true; P.changed('stats'); } }), h('span.dm-name', `${k} (${info.base} stack)`), cut ? h('span.dm-note', 'đã tắt tay') : info.more.length ? h('span.dm-note', `tổng ${info.max} stack`) : null)), used.map((u) => cell(u && !cut ? String(info.base) : '—', u && !cut)));
+      P.tip(top, tip(k, `${info.max} stack`, 'Số stack tối đa của build. Dòng nhân theo số stack này: ' + esc(names), [], ''));
+      return [withGo(top, P.goto.of([main])), info.more.map((x) => {
+        const s = src.find((y) => y.key === x.key);
+        const tr = h('tr.dm-row.dm-stk.dm-sub' + (x.on && !cut ? '' : '.off'), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: x.on, disabled: cut, title: 'Bật / tắt nguồn này', onchange: () => { const o = ctxOf(); delete o.on[x.key]; delete o.off[x.key]; if (x.on) o.off[x.key] = true; P.changed('stats'); } }), h('span.dm-name', s.label))),
+          used.map((u) => cell(u && x.on && !cut ? '+' + x.n : '—', u && x.on && !cut)));
+        P.tip(tr, tip(x.name, `+${x.n} stack ${k}`, tipText(x.text), [], ''));
+        return withGo(tr, P.goto.of([s]));
+      })];
+    }).filter(Boolean);
     // Potency (FORMULA-rogue R2): chỉ nhân vào phần do Imbuement gây ra; temper [+] cộng chung 1 rổ, mỗi nguồn [x] nhân riêng
     const hasPot = cols.some((c) => c.imbue);
     const potRows = !hasPot ? [] : src.filter((x) => ['imbue_potency_add', 'imbue_potency_list'].includes(x.bucket)).map((x) => {
@@ -519,8 +547,9 @@
         head('[x]', 'dm-gear', 'Multiplier', 'cộng trong từng rổ gear, nhân giữa các rổ'),
         gearRows.length ? gearRows : [empty()],
         foot('Multiplier', gearOf),
+        stackRows.length ? [head('#', 'dm-stack', 'Stack', 'số stack tối đa của build, dùng cho các dòng nhân theo stack bên dưới'), stackRows] : null,
         head('×', 'dm-ind', 'Multiplicative', 'mỗi nguồn [x] nhân riêng (1 + x)'),
-        baseRows, indRows,
+        subHead('Mặc định của game', (c) => (c.p.vuln || 1) * (c.crit && critOn ? P.calc.CRIT_FACTOR : 1)), baseRows, indRows,
         foot('Multiplicative', indOf),
         hasPot ? [head('[x]', 'dm-pot', 'Potency', 'chỉ nhân vào sát thương do Imbuement gây ra'), potRows.length ? potRows : [empty()],
           h('tr.dm-foot', h('td', 'Potency'), cols.map((c) => h('td.dm-c', c.imbue ? xv(potOf(c)) : '—')))] : null,
@@ -565,17 +594,19 @@
     function srcLines(res, bucket, filter) {
       const many = Array.isArray(bucket), unit = (P.calc.BUCKETS[many ? bucket[0] : bucket] || {}).unit;
       const list = groupSrc(res.src.filter((s) => (many ? bucket.includes(s.bucket) : s.bucket === bucket) && !s.foreign && (!filter || filter(s))));
-      return (many ? list.sort((a, b) => indRank(a) - indRank(b)) : list).map((s) => {
+      let grp = null; // rổ Multiplicative: header nhỏ mỗi nhóm (§7.1)
+      return [].concat(...(many && bucket.includes(IND_B[0]) ? list.sort((a, b) => indRank(a) - indRank(b)) : list).map((s) => {
         const flip = () => { flipGroup(s.members, !s.on); changed(); };
         const b = P.calc.BUCKETS[s.bucket] || {}, mult = [...IND_B, 'crit_ind_list'].includes(s.bucket), isPct = b.unit === '%', pre = mult || /^gear_/.test(s.bucket) ? 'x' : s.key === 'rank:tree' ? '' : '+';
         const fmt = isPct ? pct : (x) => num(x, x % 1 ? 1 : 0);
-        return line('s:' + s.key, `<span class="${srcCls(s.src)}">${esc(s.src)}</span> ${esc(s.nameN)}`, unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
+        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [h('div.sk-grp', grp = g)] : [];
+        return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + `<span class="${srcCls(s.src)}">${esc(s.src)}</span> ${esc(s.nameN)}`, unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
           dim: !s.on, cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
           tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? '<br>' + tipText(s.text) : '')
             + (typeof s.unmet === 'string' ? '<br>' + tipGray(esc(s.unmet)) : ''), s.members, pre, fmt),
-          check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: s.on, title: 'Bật / tắt nguồn này', onchange: flip }),
-        });
-      });
+          check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: s.on, disabled: !!s.locked, title: 'Bật / tắt nguồn này', onchange: flip }),
+        }));
+      }));
     }
     const multOf = (res, b) => res.src.filter((s) => s.bucket === b && s.on).reduce((m, s) => m * (1 + s.value), 1);
     const sumOf = (res, b, f) => res.src.filter((s) => s.bucket === b && s.on && (!f || f(s))).reduce((m, s) => m + s.value, 0);

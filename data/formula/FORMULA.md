@@ -422,12 +422,17 @@ Nguồn có điều kiện thì app tự xét, người dùng không phải tick
 
 ```text
 Có từ 1 stack Resolve: +25% Armor (cộng vào % Total Armor, KHÔNG nhân theo stack — datamine Spiritborn_Gorilla_Passive)
-Stack tối đa = min(30, 8 + 2 (Aspect of Glynn's Anvil) + Σ dòng "Resolve Maximum Stacks")
+Stack tối đa = min(30, 8 + Σ nguồn): "Maximum Resolve … by N", "+N maximum Resolve", "Resolve Maximum Stacks", "overfill your Resolve by N"
+              (aspect, unique, bonus set, dòng đồ / seal, skill trên bar + nhánh, cơ chế class)
+Ferocity: cùng cách đọc, gốc 4 stack, mỗi stack +5% Attack Speed
+Seal Protection thì bỏ qua mọi nguồn thêm stack
 Seal Protection (đủ 4 Protection Charm): 50% Armor thay 25%, tối đa 3 stack
 Glynn's Anvil: Damage Reduction = min(40%, 4% × stack) khi có Resolve
 ```
 
 Tự bật khi build có nguồn cho Resolve (nhánh của skill trên bar, aspect, unique, bonus set); chưa có thì dòng "Resolve" vẫn hiện để tick tay. Paladin, Spiritborn: xem file riêng.
+
+Hiển thị (giống Overpower, §4.2): dòng gốc ở trên, nguồn thêm stack thụt vào bên dưới, dòng nào cũng có ô tick. Bỏ tick nguồn → trừ stack của nguồn đó; bỏ tick gốc → tắt cả cụm. Ở Damage Modifiers chỉ hiện khi skill có dòng sát thương nhân theo số stack đó.
 
 ### 6.5d Nhánh đổi tag của skill (mọi class)
 
@@ -462,6 +467,8 @@ Dùng chung cho bảng Multiplicative ở Damage Modifiers và ở Calculations,
 7. Glyph
 8. Còn lại: Skill tree, Gem, Rune, Mercenary
 ```
+
+Mỗi nhóm có 1 dòng header nhỏ ở trên (kèm tích hệ số của nhóm ở Damage Modifiers); nhóm trống thì ẩn. Vulnerable và Critical Strike (mặc định của game) đứng đầu.
 
 ### 7.1b Nhóm "Đòn thêm" (mọi class)
 

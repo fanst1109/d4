@@ -1109,12 +1109,17 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh .dm-desc { color: var(--grey-3); font-size: 12px; margin-left: 10px; }
 .dm-table .dm-row td { color: var(--grey-1); }
 .dm-table .dm-row.dm-sub td:first-child { padding-left: 30px; }
+.sk-grp { padding: 8px 0 2px; color: #c9a86a; font-size: 12px; font-weight: 600; }
+.sk-indent { display: inline-block; width: 16px; }
+.dm-table .dm-gh.dm-stack .dm-badge { background: #6fa8dc; }
+.dm-table .dm-sh td { padding-top: 10px; color: #c9a86a; font-size: 12px; font-weight: 600; border-bottom-color: #3a3326; }
+.dm-table .dm-sh td.dm-c { color: #8d7a52; font-weight: 400; }
 .dm-table .dm-row:hover td { background: #1c1c1f; }
 .dm-table .dm-row .dm-note { color: var(--grey-3); font-size: 12px; }
 .dm-table .dm-c.no { color: #555; }
 .dm-table .dm-row td.dm-c:not(.no) { color: #6fdc6f; }
-.dm-table .dm-src.off .dm-name, .dm-table .dm-add-row.off .dm-name, .dm-table .dm-gear-row.off .dm-name, .dm-table .dm-base.off .dm-name { color: #666; text-decoration: line-through; }
-.dm-table .dm-src label, .dm-table .dm-add-row label, .dm-table .dm-gear-row label, .dm-table .dm-base label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.dm-table .dm-src.off .dm-name, .dm-table .dm-stk.off .dm-name, .dm-table .dm-add-row.off .dm-name, .dm-table .dm-gear-row.off .dm-name, .dm-table .dm-base.off .dm-name { color: #666; text-decoration: line-through; }
+.dm-table .dm-src label, .dm-table .dm-stk label, .dm-table .dm-add-row label, .dm-table .dm-gear-row label, .dm-table .dm-base label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .dm-table .dm-fixed { display: inline-flex; gap: 8px; align-items: center; padding-left: 21px; }
 .tooltip .vi { font-family: 'Source Sans 3', sans-serif; font-size: .88em; line-height: 1.4; }
 .tooltip .vi .vi { font-size: 1em; }

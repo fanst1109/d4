@@ -71,7 +71,7 @@
     ['Skeleton Mage (Shadow, Sacrifice)', e.minionType(MAGE) === 'Shadow' && sacrificed(e, MAGE) ? 40 * sacBonus(e) : 0], ['Bone Graft', hasNode(e, 'Bone Graft') ? 10 : 0],
     ['Requiem Aspect', aspectN(e, 'Requiem Aspect', /gain ([\d.]+) Maximum/) * minions(e)], ['Bone Spirit — Maximum Essence', e.onBar(S + 'BoneSpirit') && e.mod(S + 'BoneSpirit', 'Upgrade4') ? 20 : 0],
   ];
-  const maxFerocity = (e) => 4 + aspectN(e, 'Ferocious Aspect', /increased by ([\d.]+)/) + Math.floor(uniqueN(e, 'Thousand-Eye Reaver', /Maximum Ferocity is increased by ([\d.]+)/));
+  const maxFerocity = (e) => P.calc.stackMax(e, 'Ferocity');
   // Attack Speed + Cast Speed của Minion (node Cult Leader)
   function minionSpeed(e) {
     const g = e.sk ? e.sk.id : null, mod = (id, k, re) => (e.onBar(id) ? N(e.mod(id, k), re) : 0);
