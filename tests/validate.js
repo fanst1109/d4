@@ -560,7 +560,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       inStats: !!document.querySelector('.stats-card .dm-sec'), toc: [...document.querySelectorAll('nav.toc a')].some((a) => /Damage Modifiers/.test(a.textContent)),
       groups: [...last.querySelectorAll('.dm-title')].map((e) => e.textContent).join(','),
       mixed: offNames.filter((n) => /^(All Damage|Damage Over Time|Vulnerable Damage|Critical Strike Damage|Damage with|Damage vs)/.test(n)),
-      add: foot('Additive') === f2(b.poolsHit.add), gear: foot('Multiplier') === f2(b.poolsHit.gear), ind: foot('Multiplicative') === f2(b.poolsHit.ind * 1.2),
+      add: foot('Additive') === f2(b.poolsHit.add), gear: foot('Multiplier') === f2(b.poolsHit.gear), ind: foot('Multiplicative') === f2(b.poolsHit.ind * 1.2 * 1.5),
       rows: last.querySelectorAll('tr.dm-row').length,
     };
   });
@@ -1029,7 +1029,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // Multiplicative: mỗi nguồn có checkbox (kể cả nguồn có điều kiện) → tick là tính
   const chk0 = await page.evaluate(() => {
     const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
-    const src = P.calc.run(P.variant()).src.filter((s) => IND.includes(s.bucket));
+    const src = P.calc.run(P.variant()).src.filter((s) => IND.includes(s.bucket) && !s.foreign); // dòng riêng của skill khác không hiện
     const boxes = [...document.querySelectorAll('#sec-dmg .dm-src .dm-chk')];
     const off = boxes.findIndex((b) => !b.checked);
     return { n: boxes.length, src: src.length, off, ind: P.calc.run(P.variant()).out.independent_multiplier };
@@ -1225,6 +1225,32 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     [v.paragon, v.skills, v.calc, v.gear, v.talisman] = JSON.parse(saved); P.changed('all');
     return { seq, memo: t2 > t1 && t3 === t1, ms: Math.round(ms.sort((a, b) => a - b)[2]) };
   });
+  // Calculations → Multiplicative cùng thứ tự với Damage Modifiers; dòng riêng của skill khác không hiện và không nhân vào skill đang xem
+  const roaB = JSON.parse(require('fs').readFileSync(__dirname + '/rogue-roa.json', 'utf8')).build;
+  const same = await page.evaluate((build) => {
+    const keep = P.clone(P.build);
+    P.setBuild(build);
+    const v = P.variant(), R = 'Rogue_RainofArrows'; v.calc = { ...v.calc, skill: R, on: {}, off: {} }; P.changed('all');
+    const open = (id) => { const t = document.querySelector(`#sec-calc .sk-line[data-id="${id}"]:not(.expanded) > .sk-head .sk-toggle`); if (t) t.click(); };
+    open('dmg'); open('hind');
+    const kids = () => [...document.querySelectorAll('#sec-calc .sk-line[data-id="hind"] > .sk-children > .sk-line')].slice(1);
+    const calc = kids().map((e) => e.querySelector('.sk-label').textContent.trim()), dmg = [...document.querySelectorAll('#sec-dmg .dm-src')].filter((e) => !/chỉ đòn Crit/.test(e.textContent)).map((e) => e.querySelector('.dm-name').textContent.split(' · ')[0]);
+    const r = { n: calc.length, same: calc.length === dmg.length && calc.every((x, i) => x.endsWith(dmg[i])), smoke: [...calc, ...dmg].filter((x) => /Smoke Grenade —/.test(x)).length };
+    const key = P.calc.run(v, { skill: R }).src.find((x) => /^Smoke Grenade — Increased/.test(x.label)).key, t0 = P.calc.skillBreakdown(v, R).total;
+    v.calc.on = { [key]: true }; r.forced = P.calc.skillBreakdown(v, R).total / t0;
+    const sm = (o) => { v.calc.off = o; return P.calc.skillBreakdown(v, 'Rogue_SmokeBomb').total; }; v.calc.on = {}; r.own = sm({}) / sm({ [key]: true }); v.calc.off = {};
+    // rổ gear: mỗi dòng có checkbox; bỏ tick Critical Strike Damage → Damage khi Crit giảm, tick lại như cũ
+    const cd = () => P.calc.run(v, { skill: R }).out.crit_damage, c0 = cd(), box = () => [...document.querySelectorAll('#sec-dmg .dm-gear-row')].find((e) => /^Critical Strike Damage/.test(e.textContent)).querySelector('.dm-chk');
+    r.boxes = [...document.querySelectorAll('#sec-dmg .dm-gear-row')].every((e) => e.querySelector('.dm-chk')); r.on = box().checked && !box().closest('tr').querySelector('.dm-c').classList.contains('no');
+    box().click(); r.down = cd() < c0 && !box().checked; box().click(); r.back = cd() === c0 && box().checked;
+    document.querySelector('#sec-dmg').scrollIntoView();
+    window.__keepB = keep;
+    return r;
+  }, roaB);
+  await page.locator('#sec-dmg').screenshot({ path: OUT + '/9-roa-mods.png' });
+  await page.evaluate(() => P.setBuild(window.__keepB));
+  check('Calculations và Damage Modifiers cùng thứ tự Multiplicative; Upgrade của Smoke Grenade không hiện ở Rain of Arrows, bật tay cũng không nhân, vẫn ×1.25 cho chính nó; rổ Critical Strike Damage tick được',
+    same.n > 15 && same.same && same.smoke === 0 && same.forced === 1 && Math.abs(same.own - 1.25) < 1e-9 && same.boxes && same.on && same.down && same.back, JSON.stringify(same));
   check('Multiplicative xếp: season item → transfig → Mythic → aspect → charm / seal → node Legendary → glyph; tăng rank skill tính lại đúng và nhanh (< 150 ms)',
     ord.seq.join() === 'Horadric,Transfiguration,Unique,Aspect,Talisman,Paragon,Glyph' && ord.memo && ord.ms < 150, JSON.stringify(ord));
 
@@ -1373,17 +1399,20 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const tr = (re) => [...document.querySelectorAll('#sec-dmg tr')].filter((x) => re.test(x.textContent)).map((x) => [...x.querySelectorAll('.dm-c')].map((c) => c.textContent)).pop();
     const b = P.calc.skillBreakdown(v), o = P.calc.run(v).out, f = (x) => +x.replace(/[×,]/g, '');
     const near = (x, y) => Math.abs(x - y) <= 0.006 + y * 1e-6;
-    const tot = tr(/^Tổng hệ số/), crit = tr(/^Khi Crit/), dot = b.dots.find((x) => /^Poison/.test(x.label));
-    const r = { vuln: tr(/^Vulnerablemặc định/), crit: tr(/^Critical Strikemặc định/), opening: tr(/Opening Fire/),
-      tot: near(f(tot[0]), b.poolsHit.total / b.poolsHit.dr) && near(f(tot[1]), dot.pools.total / dot.pools.dr * (dot.potency || 1)), khi: near(f(crit[0]), b.poolsHit.total / b.poolsHit.dr * o.crit_damage / o.non_crit_damage), khiDot: crit[1] };
+    const tot = tr(/^Không Crit/), crit = tr(/^Tổng hệ số/), dot = b.dots.find((x) => /^Poison/.test(x.label));
+    // bỏ tick Critical Strike: bảng tính đòn không Crit, 2 dòng cuối đổi chỗ; tick lại như cũ
+    const box = () => [...document.querySelectorAll('#sec-dmg .dm-base .dm-chk')][0], was = box().checked; box().click();
+    const offRow = tr(/^Tổng hệ số/), offCrit = tr(/^Khi Crit/); box().click();
+    const r = { tick: was && box().checked && offRow[0] === tot[0] && offCrit[0] === crit[0] && tr(/^Tổng hệ số/)[0] === crit[0], vuln: tr(/^Vulnerablemặc định/), crit: tr(/^Critical Strikemặc định/), opening: tr(/Opening Fire/),
+      tot: near(f(tot[0]), b.poolsHit.total / b.poolsHit.dr) && near(f(crit[1]), dot.pools.total / dot.pools.dr * (dot.potency || 1)), khi: near(f(crit[0]), b.poolsHit.total / b.poolsHit.dr * o.crit_damage / o.non_crit_damage), khiDot: tot[1] };
     document.querySelector('#sec-dmg .dm-ind').scrollIntoView();
     return Object.assign(r, { saved });
   });
   await page.locator('#sec-dmg .dm-tablewrap').screenshot({ path: OUT + '/9-dmg-base-mult.png' });
   await page.evaluate((s) => { const v = P.variant(); [v.skills, v.calc, v.mercenary] = JSON.parse(s); P.changed('all'); }, baseMul.saved);
   delete baseMul.saved;
-  check('Multiplicative: Vulnerable ×1.2 mặc định cho Hit và Imbuement, Crit ×1.5 chỉ đòn Crit; Tổng hệ số khớp calc, có dòng Khi Crit',
-    baseMul.vuln.length > 1 && baseMul.vuln.every((x) => /^x20(\.0)?%$/.test(x)) && /^x50/.test(baseMul.crit[0]) && baseMul.crit.slice(1).every((x) => x === '—') && /^x25/.test(baseMul.opening[0]) && baseMul.opening[1] === '—' && baseMul.tot && baseMul.khi && baseMul.khiDot === '—', JSON.stringify(baseMul));
+  check('Multiplicative: Vulnerable ×1.2 mặc định cho Hit và Imbuement, Crit ×1.5 chỉ đòn Crit; Critical Strike tick được (mặc định bật): Tổng hệ số tính đòn Crit, có dòng Không Crit, khớp calc',
+    baseMul.tick && baseMul.vuln.length > 1 && baseMul.vuln.every((x) => /^x20(\.0)?%$/.test(x)) && /^x50/.test(baseMul.crit[0]) && baseMul.crit.slice(1).every((x) => x === '—') && /^x25/.test(baseMul.opening[0]) && baseMul.opening[1] === '—' && baseMul.tot && baseMul.khi && baseMul.khiDot === '—', JSON.stringify(baseMul));
 
   // ---- Mọi tooltip kiểu game (Stats, skill, node paragon): chỉ font game, kể cả chữ tiếng Việt ----
   const tipFont = await page.evaluate(async () => {
@@ -1437,7 +1466,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const get = () => P.calc.skillBreakdown(v, 'Rogue_Flurry').dots.find((x) => /Endemic/.test(x.label));
     const a = get(); v.extras = [{ id: 'q', label: 'q', bucket: 'gear_dot_mult_list', value: 100 }]; const x2 = (get().pools.gear) / a.pools.gear; v.extras = [];
     P.changed('all');
-    const tr = [...document.querySelectorAll('#sec-dmg tr')].find((t) => /^Khi Crit/.test(t.textContent));
+    const tr = [...document.querySelectorAll('#sec-dmg tr')].find((t) => /^Không Crit/.test(t.textContent));
     const r = { pct: a.raw, sec: a.sec, imbue: a.imbue, burst: !!a.burst, x2: +x2.toFixed(3), heads: [...document.querySelectorAll('#sec-dmg .dm-colh th.dm-c')].map((t) => t.textContent), crit: [...tr.querySelectorAll('td.dm-c')].map((t) => t.textContent !== '—'),
       calc: [...document.querySelectorAll('#sec-calc .sk-label')].some((t) => t.textContent === 'Critical Damage (Nổ)') };
     [v.skills, v.calc, v.extras, v.gear, v.talisman] = JSON.parse(saved); P.changed('all');

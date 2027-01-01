@@ -1611,7 +1611,9 @@
     src.forEach((s) => {
       const auto = condOk(s.cond);
       // "trừ Basic / Core": bật tay cũng không ép lên đòn Core khi phần Imbuement đã tự nhận
-      const forced = ctx.on[s.key] && !(/^not:/.test(s.cond || '') && imbued);
+      // dòng riêng của skill khác ("Smoke Grenade … deals 25%[x] increased damage"): không bao giờ nhân vào skill đang tính, kể cả khi bật tay
+      s.foreign = !!sk && (s.cond || '').split('&').some((c) => /^skills?:/.test(c) && !condOne(c));
+      const forced = ctx.on[s.key] && !s.foreign && !(/^not:/.test(s.cond || '') && imbued);
       s.on = s.manual ? true : s.unmet ? false : ctx.off[s.key] ? false : forced ? true : auto;
       s.auto = auto;
       // hiệu ứng nhân đôi khi đủ điều kiện (Cheap Shot): vẫn 1 dòng, giá trị đổi theo điều kiện
