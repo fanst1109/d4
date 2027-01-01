@@ -416,17 +416,19 @@
       .map((x) => (x.bucket === 'overpower_add' ? { ...x, value: x.value * (+res.ctx.overpower || 0) } : x)); // dòng "mỗi stack" × số stack
     const byName = {};
     add.forEach((x) => { (byName[nameOf(x)] = byName[nameOf(x)] || []).push(x); });
-    const addRows = Object.keys(byName).sort((a2, b2) => (a2 === 'All Damage' ? -1 : b2 === 'All Damage' ? 1 : a2.localeCompare(b2))).map((n) => {
+    // Overpower gốc ở trên cùng, nguồn thêm stack thụt vào ngay dưới (user chốt), rồi All Damage, còn lại theo tên
+    const isOp = (n) => byName[n][0].key.startsWith('op:'), addRank = (n) => (byName[n][0].key === 'base:overpower' ? 0 : isOp(n) ? 1 : n === 'All Damage' ? 2 : 3);
+    const addRows = Object.keys(byName).sort((a2, b2) => addRank(a2) - addRank(b2) || a2.localeCompare(b2)).map((n) => {
       const items = byName[n], own = items.filter((x) => !x.manual && !x.unmet), miss = items.filter((x) => x.unmet);
       const sums = cols.map((c) => items.filter((x) => onIn(c, x)).reduce((t, x) => t + x.value, 0));
       const on = sums.some((x) => x);
       const note = [partNote(items, sums), miss.length ? `thiếu +${pct(miss.reduce((t, x) => t + x.value, 0))} vì chưa đủ stat` : ''].filter(Boolean).join(' · ');
       const name = [h('span.dm-name', n), note ? h('span.dm-note', note) : null];
-      const tr = h('tr.dm-row.dm-add-row' + (on ? '' : '.off'),
+      const tr = h('tr.dm-row.dm-add-row' + (isOp(n) ? '.dm-sub' : '') + (on ? '' : '.off'),
         h('td', own.length ? h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt dòng này', onchange: () => { flipGroup(own, !on, autoOf); P.changed('stats'); } }), name) : h('span.dm-fixed', name)),
         sums.map((v) => cell(v ? '+' + pct(v) : '—', !!v)));
       P.tip(tr, tip(n, '', 'Cộng vào rổ Additive (cộng chung với mọi dòng [+] khác)', byName[n], '+'));
-      return withGo(tr, P.goto.of(items));
+      return withGo(tr, isOp(n) ? P.goto.byName(items[0].key.slice(3).replace(/ — .*$/, '')) : P.goto.of(items));
     });
 
     // × Multiplicative: từng nguồn nhân riêng; checkbox bật / tắt nguồn (lưu ở v.calc.on / off như Calculations)
@@ -623,7 +625,7 @@
       // các rổ (user chốt thứ tự): Additive → Multiplier → Multiplicative (gồm Vulnerable) → Enemy DR
       // crit: sát thương trực tiếp luôn tính Crit → rổ Crit nhân thẳng vào 3 rổ, như bảng Damage Modifiers
       const poolKids = (pre, p, direct) => { const crit = direct && p.crit.on; return [
-        line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), srcOf(p, ['dmg_add_list', 'overpower_base', 'overpower_add'], (x) => crit || x.cond !== 'crit'), { tip: dmTip('Additive [+]', '', 'Mọi dòng [+] cộng chung 1 rổ: × (1 + Σ)', [], '+') }),
+        line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), srcOf(p, ['overpower_base', 'dmg_add_list', 'overpower_add'], (x) => crit || x.cond !== 'crit'), { tip: dmTip('Additive [+]', '', 'Mọi dòng [+] cộng chung 1 rổ: × (1 + Σ)', [], '+') }),
         line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => crit || bk !== 'gear_crit_mult_list').map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk), { go: P.goto.of(p.src.filter((x) => x.on && x.bucket === bk)), tip: dmTip(n + ' [x]', '', `Rổ gear [x]: cộng trong rổ rồi nhân${note ? ' (' + note + ')' : ''}`, p.src.filter((x) => x.bucket === bk), 'x') })), { tip: dmTip('Multiplier [x]', '', 'Cộng trong từng rổ gear, nhân giữa các rổ', [], 'x') }),
         line(pre + 'ind', 'Multiplicative', xv2((crit ? p.crit.ind : p.ind) * p.vuln), [line(pre + 'vuln', 'Vulnerable <span class="d4-color-lightgray">(mặc định của game)</span>', p.vuln !== 1 ? '+' + pct(p.vuln - 1) : '—', null, { tip: dmTip('Vulnerable', '', VULN_TXT, [], 'x') }),
           crit ? line(pre + 'crit', 'Critical Strike <span class="d4-color-lightgray">(mặc định của game)</span>', '+50%', null, { tip: dmTip('Critical Strike', '', CRIT_TXT, [], 'x') }) : null, ...srcLines({ src: p.src }, crit ? [...IND_B, 'crit_ind_list'] : IND_B)].filter(Boolean), { tip: dmTip('Multiplicative', '', 'Mỗi nguồn nhân riêng với nhau', [], 'x') }),

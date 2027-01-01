@@ -690,12 +690,16 @@
   // nhân MỌI số random (Affix_Value) trong mô tả aspect theo §6.2a, cả số không có % (maxroll: Ferocious Aspect 6 → 12 trên vũ khí 2 tay, 9 trên Amulet);
   // số cố định (Static Value, c-number) và chu kỳ "every N seconds" giữ nguyên
   // như maxroll (vd Exploiter's trên Amulet: "50%[+] increased Crowd Control Duration" · "75%[x] increased damage")
+  // Số đếm (stack, charge, rank, Dominance) là số nguyên: game ghi Floor(Affix_Value) / Ceil(Affix_Value) trong mô tả (datamine StringList)
+  const WHOLE_ASPECT = [[/^Your Maximum Overpower is increased by/, Math.floor], [/^Your Defensive Skills gain additional/, Math.floor], [/^Gain \+?[\d.]+ Maximum Dominance/, Math.floor],
+    [/^Gain \+?[\d.]+ to Agility and Subterfuge Skills/, Math.floor], [/^Crowd Controlling an enemy grants [\d.]+ Resolve/, Math.ceil]];
   function scaleAspectDesc(html, k) {
     if (k === 1) return html;
+    const whole = (WHOLE_ASPECT.find(([re]) => re.test(P.plain(html).replace(/\s+/g, ' ').trim())) || [])[1];
     const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
     return String(html).replace(/(<span class="c-random">)([^<]*?)(?:<span class="rv" data-v="([\d.]+)">[^<]*<\/span>|([\d.]+))(%?)/g, (all, a, pre, rv, num, p, at, full) => {
       if (!p && /\bevery\s*$/i.test(full.slice(0, at).replace(/<[^>]*>/g, ''))) return all;
-      const v = parseFloat(rv || num) * k;
+      const raw = parseFloat(rv || num) * k, v = whole && !p ? whole(raw + (whole === Math.floor ? 1e-6 : -1e-6)) : raw;
       const shown = fmt(v);
       return a + pre + (rv && Math.abs(parseFloat(shown) - v) >= 0.01 ? `<span class="rv" data-v="${Math.round(v * 1e4) / 1e4}">${shown}</span>` : shown) + p;
     });

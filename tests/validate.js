@@ -2139,6 +2139,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       P.changed('all'); const r = P.calc.run(v); return [r.inp.overpower_stacks, r.src.filter((x) => x.key.startsWith('op:')).length];
     };
     o.sorc = await mk('sorcerer', [['Sorcerer_Meteor'], ['Sorcerer_Inferno', 'Upgrade2']], { Amulet: 'Tidal Aspect' });
+    o.rows = [...document.querySelectorAll('#sec-dmg .dm-add-row')].slice(0, 3).map((r) => r.querySelector('.dm-name').textContent + (r.classList.contains('dm-sub') ? '|sub' : '') + (r.querySelector('.dm-chk') ? '|tick' : ''));
     { const v = P.variant(); v.calc = { ...v.calc, off: { 'op:Tidal Aspect': true } }; o.off = P.calc.run(v).inp.overpower_stacks; v.skills.bar[1] = null; o.nobar = P.calc.run(v).inp.overpower_stacks; }
     o.ring = await mk('sorcerer', [['Sorcerer_Meteor']], { Ring1: 'Tidal Aspect' });
     o.necro = await mk('necromancer', [['Necromancer_BloodLance'], ['Necromancer_BloodWave', 'Upgrade4']], { Amulet: 'Red Blessing' });
@@ -2149,6 +2150,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('Overpower tối đa = 4 + Tidal Aspect, Inferno, Red Blessing, Valloch, Gladiator\'s Triumph, dòng seal; bỏ tick thì trừ',
     JSON.stringify([opMax.sorc, opMax.off, opMax.nobar, opMax.ring, opMax.necro[0] >= 6, opMax.lock, opMax.rogue]) === JSON.stringify([[10, 2], 6, 4, [7, 1], true, [7, 1], [11, 2]]) && Math.abs(opMax.sum[0] - opMax.sum[1]) < 1e-9, JSON.stringify(opMax));
+
+  const floorAsp = await page.evaluate(async () => {
+    const keep = P.build.cls, o = {}, t = (n, k) => P.plain(P.calc.scaleAspectDesc(Object.values(P.data().aspects).find((a) => a.name === n).desc, k)).replace(/\s+/g, ' ').slice(0, 75);
+    await D4READY('sorcerer'); P.build.cls = 'sorcerer'; o.tidal = t('Tidal Aspect', 1.5); o.ref = t('Aspect of Refutation', 1.5); o.blast = t('Blasting Aspect', 1.5);
+    await D4READY('paladin'); P.build.cls = 'paladin'; const a = Object.values(P.data().aspects).find((x) => x.name === 'Aspect of Dominance'); o.dom = a && t('Aspect of Dominance', 1.5);
+    P.build.cls = keep; await D4READY(keep); return o;
+  });
+  check('Aspect đếm số nguyên trên Amulet: Tidal 3 → 4 (không phải 4.5), aspect % vẫn × 1.5', /increased by 4\.$/.test(floorAsp.tidal) && /additional 3 charges/.test(floorAsp.ref) && /150%/.test(floorAsp.blast), JSON.stringify(floorAsp));
+
+  check('Damage Modifiers: Overpower (4 stack) trên cùng, nguồn thêm thụt vào ngay dưới và có ô tick', opMax.rows.length === 3 && opMax.rows[0] === 'Overpower (4 stack)' && opMax.rows.slice(1).every((x) => /stack Overpower\)\|sub\|tick$/.test(x)), JSON.stringify(opMax.rows));
 
   // ---- Cooldown của skill sau Upgrade + CDR (maxroll: (gốc − giây giảm) × (1 − CDR) × Π(1 − CDR theo tag)) ----
   const cds = await page.evaluate(() => {
@@ -2292,6 +2303,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
         if (!got || every(a.desc)) continue;
         const o = nums(a.desc), x15 = nums(got.desc), x2 = nums(P.calc.scaleAspectDesc(P.calc.rawVals(a.desc), 2));
         out.n += o.length;
+        if (a.name === 'Tidal Aspect') { if (x15[0] !== 4 || x2[0] !== 6) out.bad.push([c, a.name, o, x15, x2]); continue; } // game ghi Floor: 4.5 → 4
         if (o.some((q, i) => Math.abs(x15[i] - q * 1.5) > 0.051 || Math.abs(x2[i] - q * 2) > 0.051)) out.bad.push([c, a.name, o, x15, x2]);
       }
     }

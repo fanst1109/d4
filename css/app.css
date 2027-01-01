@@ -1108,6 +1108,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh .dm-title { color: #fff; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
 .dm-table .dm-gh .dm-desc { color: var(--grey-3); font-size: 12px; margin-left: 10px; }
 .dm-table .dm-row td { color: var(--grey-1); }
+.dm-table .dm-row.dm-sub td:first-child { padding-left: 30px; }
 .dm-table .dm-row:hover td { background: #1c1c1f; }
 .dm-table .dm-row .dm-note { color: var(--grey-3); font-size: 12px; }
 .dm-table .dm-c.no { color: #555; }

@@ -207,7 +207,7 @@ base_vuln_factor = 1.20 (khi quái dính trạng thái Vulnerable)
 # Mỗi stack: +15% damage [+] (datamine Overpower_Power: 0.15 + Overpower_Damage_Bonus_Per_Stack), mỗi stack kéo dài 4 giây.
 # Gốc của game: tối đa 4 stack. Số stack tính = 4 + Σ nguồn tăng mức tối đa trong build, trần 16:
 overpower_stacks = min(16, 4 + sum(max_overpower_bonus))
-#   Mọi class: Tidal Aspect (1–3, Amulet × 1.5 rồi làm tròn xuống) · seal Bone Breaker +4
+#   Mọi class: Tidal Aspect (1–3, Amulet: 3 × 1.5 = 4.5 → 4, game ghi Floor) · seal Bone Breaker +4
 #   Rogue: seal Legacy of the Sightless +3 · Gladiator's Triumph +4
 #   Necromancer: Red Blessing +2 · Blood Wave "overfills" +2     Sorcerer: Inferno "overfills" +2
 #   Warlock: Valloch +2 tối đa, +1 "overfill"
@@ -311,7 +311,7 @@ Chung cho MỌI aspect, MỌI class:
   Nhẫn / Găng / Vũ khí 1-Hand / Giáp bonus ô = +0%    (×1.0)
 
 - Áp cho mọi số random của aspect, có dấu % hay không (% damage, số stack tối đa, +Maximum resource, số giây…).
-- Số cố định trong mô tả và chu kỳ "every N seconds" giữ nguyên. Số stack sau khi nhân làm tròn xuống.
+- Số cố định trong mô tả và chu kỳ "every N seconds" giữ nguyên. Số đếm (stack, charge, rank) sau khi nhân làm tròn xuống; riêng Resolve của Aspect of Dominance làm tròn lên (game ghi Floor / Ceil).
 - Vd Ferocious Aspect (Maximum Ferocity +6): ô thường +6 → 10 stack · Amulet +9 → 13 · 2H +12 → 16.
 ```
 
