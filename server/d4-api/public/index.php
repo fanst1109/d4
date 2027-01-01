@@ -1,9 +1,9 @@
 <?php
 /* API danh sách build chung của D4 planner (PHP 7.4 + MySQL). Không cần đăng nhập: ai cũng xem, ghi, xoá được.
- *   GET    /d4-api/        → [{ id, name, cls, updated }]
- *   GET    /d4-api/?id=X   → { id, name, cls, updated, data }
- *   PUT    /d4-api/?id=X   body { name, cls, base, data } → { id, updated }; base = updated của bản đang sửa (0 = build mới),
- *                          409 nếu server đang có bản khác base
+ *   GET    /d4-api/        → [{ id, name, cls, season, updated }]
+ *   GET    /d4-api/?id=X   → { id, name, cls, season, updated, data }
+ *   PUT    /d4-api/?id=X   body { name, cls, season, base, data } → { id, updated }; base = updated của bản đang sửa (0 = build mới),
+ *                          409 nếu server đang có bản khác base; season thiếu / null = giữ season đang có
  *   DELETE /d4-api/?id=X   → ẩn khỏi danh sách (dữ liệu còn trong DB, khôi phục: UPDATE builds SET deleted = 0 WHERE id = …)
  * Cấu hình: ../config.php (không nằm trong git, xem README.md). Giới hạn số lần gọi: nginx.
  */
@@ -27,6 +27,11 @@ function out(int $code, $body = null): void
     exit;
 }
 
+function season(array $r): ?int
+{
+    return $r['season'] === null ? null : (int) $r['season'];
+}
+
 $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'OPTIONS') {
     out(204);
@@ -46,22 +51,22 @@ try {
     ]);
 
     if ($method === 'GET' && $id === null) {
-        $rows = $db->query('SELECT id, name, cls, updated FROM builds WHERE deleted = 0 ORDER BY updated DESC')->fetchAll();
+        $rows = $db->query('SELECT id, name, cls, season, updated FROM builds WHERE deleted = 0 ORDER BY updated DESC')->fetchAll();
         out(200, array_map(function ($r) {
-            return ['updated' => (int) $r['updated']] + $r;
+            return ['updated' => (int) $r['updated'], 'season' => season($r)] + $r;
         }, $rows));
     }
     if ($id === null) {
         out(400, ['error' => 'thiếu id']);
     }
     if ($method === 'GET') {
-        $q = $db->prepare('SELECT id, name, cls, updated, data FROM builds WHERE id = ? AND deleted = 0');
+        $q = $db->prepare('SELECT id, name, cls, season, updated, data FROM builds WHERE id = ? AND deleted = 0');
         $q->execute([$id]);
         $r = $q->fetch();
         if (!$r) {
             out(404, ['error' => 'không có build này']);
         }
-        out(200, ['updated' => (int) $r['updated'], 'data' => json_decode($r['data'])] + $r);
+        out(200, ['updated' => (int) $r['updated'], 'season' => season($r), 'data' => json_decode($r['data'])] + $r);
     }
 
     if ($method === 'PUT') {
@@ -71,7 +76,8 @@ try {
         }
         $b = json_decode($raw);
         if (!is_object($b) || !is_object($b->data ?? null) || !is_string($b->name ?? null) || !is_string($b->cls ?? null)
-            || !preg_match('/^\w{1,32}$/', $b->cls) || !is_int($b->base ?? null)) {
+            || !preg_match('/^\w{1,32}$/', $b->cls) || !is_int($b->base ?? null)
+            || (isset($b->season) && (!is_int($b->season) || $b->season < 1 || $b->season > 999))) {
             out(400, ['error' => 'dữ liệu không hợp lệ']);
         }
         $data = json_encode($b->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
@@ -80,7 +86,7 @@ try {
     }
 
     $db->beginTransaction();
-    $q = $db->prepare('SELECT updated, deleted FROM builds WHERE id = ? FOR UPDATE');
+    $q = $db->prepare('SELECT updated, deleted, season FROM builds WHERE id = ? FOR UPDATE');
     $q->execute([$id]);
     $cur = $q->fetch();
     $now = max((int) round(microtime(true) * 1000), $cur ? (int) $cur['updated'] + 1 : 0);
@@ -98,8 +104,8 @@ try {
         $db->rollBack();
         out(507, ['error' => 'danh sách đã đầy']);
     }
-    $db->prepare('REPLACE INTO builds (id, name, cls, updated, data, deleted) VALUES (?, ?, ?, ?, ?, 0)')
-        ->execute([$id, mb_substr($b->name, 0, 200), $b->cls, $now, $data]);
+    $db->prepare('REPLACE INTO builds (id, name, cls, season, updated, data, deleted) VALUES (?, ?, ?, ?, ?, ?, 0)')
+        ->execute([$id, mb_substr($b->name, 0, 200), $b->cls, $b->season ?? ($cur ? season($cur) : null), $now, $data]);
     $db->commit();
     out(200, ['id' => $id, 'updated' => $now]);
 } catch (Throwable $e) {

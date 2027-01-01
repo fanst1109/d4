@@ -151,13 +151,14 @@
 
     // Danh sách chung + build chỉ có trên máy này
     all() {
+      const seasonOf = (x) => P.seasonOf((x.data || {}).dataVersion);
       const local = new Map(readList().map((x) => [x.id, x])), known = (c) => P.CLASSES.some((x) => x.id === c);
       const out = ((P.cloud && P.cloud.rows()) || []).filter((r) => known(r.cls)).map((r) => {
         const l = local.get(r.id);
         local.delete(r.id);
-        return l && l.dirty ? { ...l, remote: r.updated } : { ...r, remote: r.updated };
+        return l && l.dirty ? { ...l, season: seasonOf(l), remote: r.updated } : { ...r, remote: r.updated };
       });
-      return out.concat([...local.values()].filter((x) => known(x.cls))).sort((a, b) => b.updated - a.updated);
+      return out.concat([...local.values()].filter((x) => known(x.cls)).map((x) => ({ ...x, season: seasonOf(x) }))).sort((a, b) => b.updated - a.updated);
     },
 
     // Mở bản trên server nếu mới hơn bản trên máy; lỗi thì ném Error. fromLink: mở từ link #id= (chưa tải danh sách)

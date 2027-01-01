@@ -152,6 +152,7 @@
 
   // ---- Version data game (js/loader.js nạp data/<version>/<class>.js) ----
   P.dataVersions = () => ((window.D4VERSIONS || {}).list || []);
+  P.seasonOf = (id) => (P.dataVersions().find((x) => x.id === id) || {}).season || null; // season của 1 version data
   // Đổi version: build hiện tại đổi theo (dataVersion), lưu tự động rồi tải lại trang với data mới
   P.setDataVersion = function setDataVersion(id) {
     if (!P.dataVersions().some((x) => x.id === id) || id === window.D4DATA_VERSION) return;

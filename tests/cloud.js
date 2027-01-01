@@ -15,7 +15,7 @@ function fake(browser) {
     if (q.method() === 'DELETE') { srv.rows.delete(id); return out(200, { id }); }
     const b = q.postDataJSON();
     if (cur && cur.updated !== b.base) return out(409, { error: 'bản khác', updated: cur.updated });
-    srv.rows.set(id, { id, name: b.name, cls: b.cls, data: b.data, updated: ++clock });
+    srv.rows.set(id, { id, name: b.name, cls: b.cls, season: b.season || (cur && cur.season) || null, data: b.data, updated: ++clock });
     return out(200, { id, updated: clock });
   };
   browser.newContext = async (o) => { const c = await make(o); await c.route(API + '**', handle);
@@ -52,6 +52,23 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await item(b, 'Cloud test 1').locator('b').click();
     await b.waitForFunction((i) => P.store.currentId === i && !P.$('.modal-wrap'), id);
     check('Danh sách chung: bấm Lưu ở máy 1, máy 2 thấy ngay (không cần mã), chia theo class, mở ra y hệt', head.includes('Rogue') && (await data(a)) === (await data(b)), JSON.stringify(head));
+
+    // season: lưu kèm season của data, hiện nhãn và lọc được (kể cả build chưa rõ season)
+    const sea = await a.evaluate(async ([api, i]) => { const o = (await P.cloud.load()).find((x) => x.id === i);
+      await fetch(api + '?id=cloudtestsea', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Cloud test season', cls: 'rogue', base: 0, data: P.clone(P.build) }) });
+      return [o.season, P.seasonOf(P.build.dataVersion)]; }, [API, id]);
+    made.add('cloudtestsea');
+    await list(a);
+    const tagS = await item(a, 'Cloud test 1').textContent(), chips = a.locator('.build-season button');
+    await chips.filter({ hasText: 'Chưa rõ season' }).click();
+    const only0 = [await item(a, 'Cloud test 1').count(), await item(a, 'Cloud test season').count()];
+    await a.locator('.modal').screenshot({ path: OUT + '/20-season.png' });
+    await chips.filter({ hasText: 'S' + sea[1] }).click();
+    const only1 = [await item(a, 'Cloud test 1').count(), await item(a, 'Cloud test season').count()];
+    await chips.first().click();
+    await a.keyboard.press('Escape');
+    await a.evaluate((api) => fetch(api + '?id=cloudtestsea', { method: 'DELETE' }), API);
+    check('Danh sách chung: lưu kèm season, hiện nhãn và lọc theo season', sea[0] > 0 && sea[0] === sea[1] && tagS.includes('S' + sea[1] + ' · ') && only0.join() === '0,1' && only1.join() === '1,0', JSON.stringify([sea, tagS, only0, only1]));
 
     await save(b, 'Cloud test 2');
     const id2 = await save(a, 'Cloud test 3'); // máy 1 còn giữ bản cũ

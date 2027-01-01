@@ -24,7 +24,7 @@
   async function pushOne(id) {
     let it = P.store.list().find((x) => x.id === id);
     if (!it) return;
-    const send = () => call('PUT', { id: it.id }, { name: String(it.name || ''), cls: it.cls, base: it.base || 0, data: it.data });
+    const send = () => call('PUT', { id: it.id }, { name: String(it.name || ''), cls: it.cls, season: P.seasonOf(it.data.dataVersion), base: it.base || 0, data: it.data });
     let r;
     try {
       r = await send();
@@ -35,7 +35,7 @@
       P.toast('"' + it.name + '" đã có người khác sửa. Bản của bạn được lưu thành build riêng.', 'warn');
     }
     P.store.pushed(it.id, it.updated, r.updated);
-    if (rows) rows = [{ id: it.id, name: it.name, cls: it.cls, updated: r.updated }, ...rows.filter((x) => x.id !== it.id)];
+    if (rows) rows = [{ id: it.id, name: it.name, cls: it.cls, season: P.seasonOf(it.data.dataVersion), updated: r.updated }, ...rows.filter((x) => x.id !== it.id)];
   }
 
   P.cloud = {
