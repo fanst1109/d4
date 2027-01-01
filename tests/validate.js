@@ -1403,7 +1403,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.talisman.seal = { id: Object.values(d.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] };
     v.talisman.charms = d.charmSets.Talisman_Rogue_04.members.slice(0, 3).concat(d.charmSets.Talisman_Rogue_05.members.slice(0, 2)).map((id) => ({ id })).concat([null]);
     P.changed('all');
-    const by = {}; P.calc.run(v).src.forEach((x) => { by[x.label] = x.src; });
+    const by = {}; P.calc.run(v).src.forEach((x) => { by[x.label.replace(/^(.+): \1(?= |$)/, '$1')] = x.src; });
     const seq = [...document.querySelectorAll('#sec-dmg .dm-src:not(.dm-potrow) .dm-name')].map((e) => by[e.textContent.split(' · ')[0].replace(/ ×\d+$/, '')]).filter(Boolean).filter((x, i, a) => x !== a[i - 1]);
     // số nhớ lại phải trùng với tính mới hoàn toàn
     const t1 = P.calc.skillBreakdown(v).total; v.skills.tree[fl] = 6; const t2 = P.calc.skillBreakdown(v).total; v.skills.tree[fl] = 5; const t3 = P.calc.skillBreakdown(v).total;
@@ -2311,7 +2311,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     stackUi.rows.join() === 'Ferocity (4 stack),Ferocious Aspect (+12 stack Ferocity)|sub' && stackUi.base[0] < stackUi.more[0] && stackUi.more[0] < 1 && stackUi.op[0] < 1 && stackUi.op0 === 0 && [stackUi.base, stackUi.more, stackUi.op].every((x) => x[1] >= 1 && x[2]), JSON.stringify(stk));
   check('Stack tối đa đọc mọi nguồn: seal Arms of Arreat 8 + 3 Resolve (bỏ tick → 8), Rezoka 4 + 3 + 2 Ferocity, Righteous Will 8 + 3 + 2 Resolve',
     stackUi.barb === 11 && stackUi.barbOff === 8 && stackUi.spirit === 9 && stackUi.pala === 13, JSON.stringify([stackUi.barb, stackUi.barbOff, stackUi.spirit, stackUi.pala]));
-  check('Multiplicative chia nhóm có header nhỏ, đúng thứ tự §7.1', stackUi.heads.join('|') === 'Mặc định của game|Season item (Horadric)|Trang bị Mythic / Unique|Aspect|Charm · Set · Seal|Paragon|Glyph|Skill tree · Gem · Rune · Mercenary · khác', JSON.stringify(stackUi.heads));
+  check('Multiplicative chia nhóm có header nhỏ, đúng thứ tự §7.1', stackUi.heads.join('|') === 'Mặc định của game|Season item|Mythic|Aspect|Charm - Seal|Paragon|Glyph|Skill tree · Gem · Rune · Mercenary · khác', JSON.stringify(stackUi.heads));
   // ---- Mọi class: Maximum resource = (gốc + Σ) × (1 + Σ %), Melted Heart of Selig = +100%; aspect +50% trên Amulet, +100% trên vũ khí 2 tay ----
   const res8 = await page.evaluate(async () => {
     const out = { res: [], bad: [], n: 0 };

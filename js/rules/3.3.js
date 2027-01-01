@@ -33,6 +33,7 @@ window.P.defineRules('3.3', (P) => {
     coreMinor: { armorPerStr: 2, resPerInt: 0.3999023, critPerPoint: 0.000025, resGenPerPoint: 0.00005 },
     ferocityAs: 0.05, // mỗi stack +5% Attack Speed (datamine Spiritborn_Plains_Passive SF_4)
     resolveArmor: 0.25, // có Resolve: +25% Armor, không nhân theo stack (§6.5c)
+    seasonSrc: ['Horadric'], // nguồn riêng của season → nhóm Season item (§7.1); season mới thêm tên `src` vào đây
     // stack tối đa của cơ chế mà mô tả không ghi số
     maxStacks: { Ferocity: 4 },
     stackBase: { Ferocity: 4, Resolve: 8 }, stackCap: { Resolve: 30 }, // §6.5c: mức tối đa gốc và trần

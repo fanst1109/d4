@@ -1108,13 +1108,16 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh .dm-title { color: #fff; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; }
 .dm-table .dm-gh .dm-desc { color: var(--grey-3); font-size: 12px; margin-left: 10px; }
 .dm-table .dm-row td { color: var(--grey-1); }
-.dm-table .dm-row.dm-sub td:first-child { padding-left: 30px; }
-.sk-grp { margin: 10px 0 2px; padding: 5px 10px; background: #2b2440; border-left: 3px solid #a88bf0; color: #fff; font-size: 13px; font-weight: 700; }
+/* header lớn (Additive, Multiplier…) sát trái, dòng con và header nhóm lùi vào 1 bậc */
+.dm-table .dm-gh th, .dm-table .dm-colh th:first-child, .dm-table .dm-total td:first-child { padding-left: 0; }
+.dm-table .dm-row td:first-child, .dm-table .dm-sh td:first-child { padding-left: 18px; }
+.dm-table .dm-row.dm-sub td:first-child { padding-left: 40px; }
+.sk-grp { margin: 12px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--gc); color: var(--gc); font-size: 14px; font-weight: 700; }
 .sk-indent { display: inline-block; width: 16px; }
 .dm-table .dm-gh.dm-stack .dm-badge { background: #6fa8dc; }
-.dm-table .dm-sh td { padding: 7px 8px; background: #2b2440; border-top: 8px solid #141414; border-bottom: 0; color: #fff; font-size: 14px; font-weight: 700; }
-.dm-table .dm-sh td:first-child { box-shadow: inset 3px 0 0 #a88bf0; padding-left: 12px; }
-.dm-table .dm-sh td.dm-c { color: #cbb8ff; font-weight: 700; }
+.dm-table .dm-sh td { padding-top: 18px; padding-bottom: 5px; border-bottom: 1px solid var(--gc); color: var(--gc); font-size: 15px; font-weight: 700; }
+.dm-table .dm-in:not(.off) .dm-name { color: #e6e6e6; }
+.dm-table .dm-sh td.dm-c { color: var(--gc); font-weight: 700; }
 .dm-table .dm-row:hover td { background: #1c1c1f; }
 .dm-table .dm-row .dm-note { color: var(--grey-3); font-size: 12px; }
 .dm-table .dm-c.no { color: #555; }
@@ -1127,7 +1130,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 /* tooltip của Damage Modifiers: cùng font, cỡ với tooltip skill (.sktip) */
 .gtip.hero-tip.dm-tip { width: 400px; max-width: calc(100vw - 16px); box-sizing: border-box; font-size: 16px; }
 .dm-table .dm-foot td { color: #dba864; font-weight: 600; border-bottom: 1px solid #333; }
-.dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 24px; }
+.dm-table .dm-foot td:first-child { color: var(--grey-3); font-weight: 400; padding-left: 18px; }
 .dm-table .dm-total .dm-note { color: var(--grey-3); font-size: 12px; font-weight: 400; margin-left: 4px; }
 .dm-table .dm-total td { padding-top: 10px; color: #fff; font-weight: 700; border-bottom: 0; }
 /* % sát thương thay đổi sau mỗi lần sửa build (mọi nguồn) */

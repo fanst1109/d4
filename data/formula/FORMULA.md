@@ -458,17 +458,19 @@ Những con số nào cần hiện ở bảng stats, theo thứ tự:
 Dùng chung cho bảng Multiplicative ở Damage Modifiers và ở Calculations, mọi class. Chỉ là thứ tự hiển thị, không đổi kết quả (phép nhân).
 
 ```text
-1. Season item (Horadric)
+1. Season item: mọi dòng tăng sát thương riêng của season (hiện tại: Horadric)
 2. Transfiguration
-3. Trang bị Mythic (Unique)
+3. Mythic (trang bị Mythic / Unique)
 4. Aspect
-5. Charm, rồi bonus Set Charm, rồi Seal
+5. Charm - Seal: Charm, rồi bonus Set Charm, rồi Seal
 6. Paragon: node Legendary
 7. Glyph
 8. Còn lại: Skill tree, Gem, Rune, Mercenary
 ```
 
-Mỗi nhóm có 1 dòng header nhỏ ở trên (kèm tích hệ số của nhóm ở Damage Modifiers); nhóm trống thì ẩn. Vulnerable và Critical Strike (mặc định của game) đứng đầu.
+Mỗi nhóm có 1 dòng header nhỏ ở trên (kèm tích hệ số của nhóm ở Damage Modifiers); nhóm trống thì ẩn.
+
+Season mới: mọi nguồn tăng sát thương riêng của season đó đều xếp vào nhóm **Season item** (thêm tên nguồn vào `seasonSrc` trong `js/rules/<version>.js`). Vulnerable và Critical Strike (mặc định của game) đứng đầu.
 
 ### 7.1b Nhóm "Đòn thêm" (mọi class)
 

@@ -310,12 +310,17 @@
     return out;
   }
   // Thứ tự bảng Multiplicative (FORMULA §7.1): season item → transfig → trang bị Mythic → aspect → charm, seal → node Legendary → glyph → còn lại
-  const IND_ORDER = ['Horadric', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune', 'Mercenary'];
+  const IND_ORDER = ['Season', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune', 'Mercenary'];
   // header nhỏ của từng nhóm trong bảng Multiplicative, đúng 8 nhóm của §7.1
-  const IND_GROUP = ['Season item (Horadric)', 'Transfiguration', 'Trang bị Mythic / Unique', 'Aspect', 'Charm · Set · Seal', 'Paragon', 'Glyph'];
+  const IND_GROUP = ['Season item', 'Transfiguration', 'Mythic', 'Aspect', 'Charm - Seal', 'Paragon', 'Glyph'];
+  // màu từng nhóm theo loại đồ trong game
+  const IND_COLOR = ['#4fc3d9', '#e5686c', '#c88cff', '#ff9a3c', '#5fd07a', '#f0cf4e', '#6db5ff'];
+  const grpColor = (g) => IND_COLOR[IND_GROUP.indexOf(g)] || '#c4c4c4';
+  // "Exploit Weakness: Exploit Weakness" (node Legendary trùng tên board) → ghi 1 lần
+  const once = (t) => String(t).replace(/^(.+): \1(?= |$)/, '$1');
   const indGroup = (x) => IND_GROUP[Math.floor(indRank(x))] || 'Skill tree · Gem · Rune · Mercenary · khác';
   const indRank = (x) => {
-    const i = IND_ORDER.indexOf(x.src);
+    const i = IND_ORDER.indexOf(P.rules.seasonSrc.includes(x.src) ? 'Season' : x.src);
     return (i < 0 ? IND_ORDER.length : i) + (/^tal:seal/.test(x.key) ? 0.2 : /^tal:set/.test(x.key) ? 0.1 : 0);
   };
   // icon skill theo Upgrade đang bật
@@ -442,7 +447,7 @@
     // mặc định của game (FORMULA §4.1, §4.2): Vulnerable cho mọi phần (cả Overtime / Imbuement), Crit chỉ cho đòn Crit
     const baseRow = (name, note, desc, f, dim, onflip) => {
       const txt = [h('span.dm-name', name), h('span.dm-note', note)];
-      const tr = h('tr.dm-row.dm-base' + (dim ? '.off' : ''), h('td', onflip ? h('label', h('input.dm-chk', { type: 'checkbox', checked: !dim, title: 'Tính cho đòn Crit / không Crit', onchange: onflip }), txt) : h('span.dm-fixed', txt)),
+      const tr = h('tr.dm-row.dm-base.dm-in' + (dim ? '.off' : ''), h('td', onflip ? h('label', h('input.dm-chk', { type: 'checkbox', checked: !dim, title: 'Tính cho đòn Crit / không Crit', onchange: onflip }), txt) : h('span.dm-fixed', txt)),
         cols.map((c, i) => { const k = f(c.p, c); return cell(k > 1 ? 'x' + pct(k - 1) : '—', k > 1 && !dim); }));
       P.tip(tr, tip(name, '', desc, [], 'x'));
       return tr;
@@ -453,13 +458,13 @@
         () => { const c = ctxOf(), K = P.calc.CRIT_KEY; delete c.off[K]; delete c.on[K]; if (!critOn === isDot) (critOn ? c.off : c.on)[K] = true; P.changed('stats'); }),
     ];
     // header nhỏ của nhóm: tên nhóm + tích các hệ số của nhóm ở từng cột
-    const subHead = (name, f) => h('tr.dm-sh', h('td', name), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
+    const subHead = (name, f) => h('tr.dm-sh', { style: '--gc:' + grpColor(name) }, h('td', h('span.dm-sht', name)), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
     const indRow = (x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit
-      const tr = h('tr.dm-row.dm-src' + (anyOn(x) ? '' : '.off'),
-        h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', x.nameN), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
+      const tr = h('tr.dm-row.dm-src.dm-in' + (anyOn(x) ? '' : '.off'),
+        h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', once(x.nameN)), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
-            h('span.dm-name', x.nameN), !anyOn(x) ? h('span.dm-note', whyOff(x.members)) : !x.auto && x.cond && !crit ? h('span.dm-note', 'chỉ ' + condText(x.cond).replace(/^chỉ /, '')) : crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
+            h('span.dm-name', once(x.nameN)), !anyOn(x) ? h('span.dm-note', whyOff(x.members)) : !x.auto && x.cond && !crit ? h('span.dm-note', 'chỉ ' + condText(x.cond).replace(/^chỉ /, '')) : crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
         cols.map((c) => { const on = onIn(c, x.members[0]); return cell(on ? 'x' + pct(x.value) : '—', on && (critOn || !crit)); }));
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
@@ -599,8 +604,8 @@
         const flip = () => { flipGroup(s.members, !s.on); changed(); };
         const b = P.calc.BUCKETS[s.bucket] || {}, mult = [...IND_B, 'crit_ind_list'].includes(s.bucket), isPct = b.unit === '%', pre = mult || /^gear_/.test(s.bucket) ? 'x' : s.key === 'rank:tree' ? '' : '+';
         const fmt = isPct ? pct : (x) => num(x, x % 1 ? 1 : 0);
-        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [h('div.sk-grp', grp = g)] : [];
-        return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + `<span class="${srcCls(s.src)}">${esc(s.src)}</span> ${esc(s.nameN)}`, unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
+        const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [h('div.sk-grp', { style: '--gc:' + grpColor(g) }, grp = g)] : [];
+        return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + (g && IND_GROUP.includes(g) ? '' : `<span class="${srcCls(s.src)}">${esc(s.src)}</span> `) + esc(g ? once(s.nameN) : s.nameN), unit === '%' ? '+' + pct(s.value) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
           dim: !s.on, cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
           tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? '<br>' + tipText(s.text) : '')
             + (typeof s.unmet === 'string' ? '<br>' + tipGray(esc(s.unmet)) : ''), s.members, pre, fmt),
