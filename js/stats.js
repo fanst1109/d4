@@ -722,15 +722,17 @@
       const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'];
       // main stat → hệ số sát thương (FORMULA §3): 1 + tổng main stat × hệ số của class; tooltip ghi hệ số mọi class
       const mainTot = inp.main_stat, clsName = (c) => P.CLASS[c].name, mainRate = (c) => String(+(P.CLASS[c].mainStatRate * 100).toFixed(4));
-      const mainTip = dmTip(mainName, '×' + num(b.main, 2), `1 + ${num(mainTot)} × ${mainRate(P.build.cls)}% = ×${num(b.main, 2)}, nhân vào mọi sát thương<br>` + tipGray('Mỗi 1 điểm main stat tăng sát thương:') + '<br>'
+      const mainUp = num((b.main - 1) * 100, 1); // ×6.54 = tăng 554%
+      const mainTip = dmTip(mainName, '×' + num(b.main, 2), `${num(mainTot)} điểm, mỗi điểm tăng ${mainRate(P.build.cls)}% sát thương → tăng tổng cộng ${mainUp}%.<br>Gốc 100% + ${mainUp}% = ×${num(b.main, 2)}, nhân vào mọi sát thương.<br>` + tipGray('Mỗi điểm tăng bao nhiêu sát thương, theo class:') + '<br>'
         + Object.keys(P.CLASS).sort().map((c) => { const t = `${clsName(c)} (${P.calc.STAT_NAME[P.CLASS[c].mainStat]}): +${mainRate(c)}%`; return c === P.build.cls ? `<span class="d4-color-green">${t}</span>` : t; }).join('<br>'), [], '');
       const hitKids = [
         line('type', 'Type', esc(res.dtype)),
         line('wd', 'Weapon Damage', `${num(b.weapon)} <span class="d4-color-lightgray">[${num(inp.weapon_min)} - ${num(inp.weapon_max)}]</span>`, null, { go: wpnGo, tip: wpnTip }),
         line('coef', 'Skill', `${cl ? `${num(cl.hitPct, 1)}% × ${num(cl.pct, 1)}% = ` : ''}${num(b.hitPct, 1)}% <span class="d4-color-lightgray">· Rank ${b.rank}${b.asK !== 1 ? ` · ${num(b.hitPctBase, 1)}% × tốc độ đánh ${num(b.asK, 2)}` : ''}</span>`, cl ? null : srcLines(res, 'skill_rank'), { go: skGo, tip: dmTip(sk.s.name, num(b.hitPct, 1) + '%', `Rank ${b.rank}<br>` + tipText(brText(P.calc.rankText(sk.s.desc, sk.s.rk, b.rank))), cl ? [] : res.src.filter((x) => x.bucket === 'skill_rank' && !x.foreign), '+', (x) => num(x)) }),
-        line('main', mainName, xv2(b.main) + ` <span class="d4-color-lightgray">(1 + ${num(mainTot)} × ${mainRate(P.build.cls)}%)</span>`, [
-          line('mainr', 'Hệ số ' + esc(clsName(P.build.cls)), `+${mainRate(P.build.cls)}% <span class="d4-color-lightgray">sát thương mỗi 1 ${esc(mainName)}</span>`, null, { tip: mainTip }),
-          line('maint', 'Tổng ' + esc(mainName), num(mainTot) + (inp.main_stat_pct ? ` <span class="d4-color-lightgray">(${num(inp.main_stat_flat)} × ${num(1 + inp.main_stat_pct, 2)})</span>` : ''), null, { tip: mainTip }),
+        line('main', mainName, xv2(b.main) + ` <span class="d4-color-lightgray">(${num(mainTot)} điểm → +${mainUp}% sát thương)</span>`, [
+          line('maint', 'Tổng ' + esc(mainName), num(mainTot) + ' điểm' + (inp.main_stat_pct ? ` <span class="d4-color-lightgray">(${num(inp.main_stat_flat)} điểm, tăng thêm ${pct(inp.main_stat_pct)})</span>` : ''), null, { tip: mainTip }),
+          line('mainr', 'Mỗi điểm tăng', `${mainRate(P.build.cls)}% sát thương <span class="d4-color-lightgray">(mức của ${esc(clsName(P.build.cls))})</span>`, null, { tip: mainTip }),
+          line('mains', 'Tổng cộng tăng', `+${mainUp}% sát thương <span class="d4-color-lightgray">(gốc 100% + ${mainUp}% = ${num(b.main * 100, 1)}%, tức ×${num(b.main, 2)})</span>`, null, { tip: mainTip }),
           ...srcLines(res, 'main_stat'), ...srcLines(res, 'main_stat_pct')], { tip: mainTip }),
         line('hb', 'Base damage', num(b.hitBase) + ` <span class="d4-color-lightgray">(Weapon × Skill % × ${esc(mainName)})</span>`, null, { tip: dmTip('Base damage', num(b.hitBase), `${num(b.weapon)} × ${num(b.hitPct, 1)}% × ${num(b.main, 2)}<br>` + tipGray('Sát thương trước khi nhân các rổ bên dưới'), [], '') }),
         ...poolKids('h', b.poolsHit, true),

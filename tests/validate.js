@@ -2315,7 +2315,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Stack tối đa đọc mọi nguồn: seal Arms of Arreat 8 + 3 Resolve (bỏ tick → 8), Rezoka 4 + 3 + 2 Ferocity, Righteous Will 8 + 3 + 2 Resolve',
     stackUi.barb === 11 && stackUi.barbOff === 8 && stackUi.spirit === 9 && stackUi.pala === 13, JSON.stringify([stackUi.barb, stackUi.barbOff, stackUi.spirit, stackUi.pala]));
   check('Vulnerable mặc định bỏ tick được: mất ×1.2 và các dòng cần quái Vulnerable, tick lại như cũ', stackUi.vu[0] < 1 / 1.2 + 1e-3 && stackUi.vu[2] && stackUi.vu[3] === false && stackUi.vu[4] === 'Vulnerable', JSON.stringify(stackUi.vu));
-  // dòng main stat của Calculations ghi rõ 1 + tổng × hệ số của class, tính lại ra đúng hệ số — mọi class
+  // dòng main stat của Calculations ghi số điểm → % sát thương tăng, tính lại ra đúng hệ số — mọi class
   const mainUi = await page.evaluate(async () => {
     const out = [], saved = JSON.stringify(P.build), rate = { barbarian: 0.08, rogue: 0.125 };
     for (const c of Object.keys(P.CLASS)) {
@@ -2324,13 +2324,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       v.skills.bar = [id, null, null, null, null, null]; v.calc = { skill: id }; P.changed('all');
       const q = (x) => document.querySelector(`#sec-calc .sk-line[data-id="${x}"]`), open = (x) => { const e = q(x); if (e && !e.matches('.expanded')) e.querySelector('.sk-toggle').click(); };
       open('dmg'); open('main');
-      const m = /^×([\d,.]+) \(1 \+ ([\d,]+) × ([\d.]+)%\)$/.exec(q('main') ? q('main').querySelector('.sk-value').textContent : ''), n = (x) => +x.replace(/,/g, '');
-      out.push([c, !!m && Math.abs(n(m[1]) - (1 + n(m[2]) * +m[3] / 100)) < 0.01, !!m && +m[3] === (rate[c] || 0.1625), q('mainr') ? q('mainr').textContent : '', q('maint') ? q('maint').textContent : '']);
+      const m = /^×([\d,.]+) \(([\d,]+) điểm → \+([\d,.]+)% sát thương\)$/.exec(q('main') ? q('main').querySelector('.sk-value').textContent : ''), n = (x) => +x.replace(/,/g, '');
+      out.push([c, !!m && Math.abs(n(m[1]) - (1 + n(m[3]) / 100)) < 0.01, !!m && Math.abs(n(m[3]) - n(m[2]) * (rate[c] || 0.1625)) < 0.2, q('mainr') ? q('mainr').textContent : '', q('maint') ? q('maint').textContent : '']);
     }
     const b = JSON.parse(saved); await D4READY(b.cls); P.setBuild(b); P.changed('all');
     return out;
   });
-  check('Calculations: main stat ghi rõ 1 + tổng × hệ số của class (Barbarian 0.08%, Rogue 0.125%, còn lại 0.1625%), đủ 8 class', mainUi.length === 8 && mainUi.every((x) => x[1] && x[2] && /^Hệ số/.test(x[3]) && /^Tổng/.test(x[4])), JSON.stringify(mainUi));
+  check('Calculations: main stat ghi rõ số điểm → % sát thương tăng theo class (Barbarian 0.08%, Rogue 0.125%, còn lại 0.1625%), đủ 8 class', mainUi.length === 8 && mainUi.every((x) => x[1] && x[2] && /^Mỗi điểm tăng/.test(x[3]) && x[3].includes((x[0] === 'barbarian' ? '0.08' : x[0] === 'rogue' ? '0.125' : '0.1625') + '%') && /^Tổng/.test(x[4])), JSON.stringify(mainUi));
   // Calculations và Damage Modifiers: cùng dòng, cùng số, cùng ô tick, cùng thứ tự (cột Hit), cả khi bỏ tick Vulnerable / Critical Strike
   const pairUi = await page.evaluate(() => {
     const out = [], c = P.variant().calc, nm = (s) => s.replace(/\s+/g, ' ').trim(), one = (q) => document.querySelector(q);
