@@ -854,7 +854,7 @@
 
   // Lấy MAX: mục tiêu mặc định là Elite, bị khống chế (CC), còn nhiều máu (Healthy) và Vulnerable, đứng gần
   const defaultCtx = () => ({ skill: null, vuln: true, dot: false, close: true, distant: false, cc: true, elite: true, healthy: true, injured: false,
-    dtype: 'auto', overpower: 4, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
+    dtype: 'auto', overpower: null, tormentLevel: TORMENT_DEFAULT, monsterDr: MONSTER_DR, pct: null, rank: null, off: {}, on: {} });
 
   // Tag thêm từ nâng cấp ĐÃ HỌC: "Shadow Clone becomes a Marksman and a Trap Skill" (Sentry), "Dash is also a Grenade Skill"…
   function grantedTags(v, data, s) {
@@ -1668,6 +1668,21 @@
     if ((tl.charms || []).some((c) => c && /Grace/.test(c.id))) ((tl.seal || {}).affixes || []).forEach((a) => { const x = a && data.affixes[a.id]; if (x) read('Seal', x.text); });
     return { from, max, texts };
   }
+  // Nguồn tăng Overpower tối đa (§4.2): aspect, unique (cả dạng charm), dòng seal đang bật, skill trên bar + nhánh đã học.
+  // "overfills … by N" = vượt mức tối đa thêm N. "grants N stacks" chỉ nạp cho đầy, không tăng mức → [{ name, n, text }]
+  const MORE_OVERPOWER = [/Maximum Overpower(?: is increased)? by (\d+(?:\.\d+)?)/gi, /(?:Gain |\+)(\d+(?:\.\d+)?) Maximum Overpower/gi, /overfills? your Overpower by (\d+(?:\.\d+)?)/gi, /stack up to (\d+(?:\.\d+)?) over your Maximum Overpower/gi];
+  function overpowerMore(v, data) {
+    const e = classEnv(v, data), out = new Map();
+    const read = (name, html) => {
+      const text = plainBr(html || ''); let n = 0;
+      MORE_OVERPOWER.forEach((re) => { for (const m of text.matchAll(re)) n += Math.floor(+m[1] + 1e-6); });
+      if (n > 0 && !(out.has(name) && out.get(name).n >= n)) out.set(name, { name, n, text });
+    };
+    e.powers.forEach((p) => read(p.name.replace(/ \(Crucible\)$/, ''), p.desc));
+    e.bar.forEach((id) => { const s = data.skills[id]; if (!s) return; read(s.name, e.text(id)); e.modKeys(id).forEach((k) => read(`${s.name} — ${e.modName(id, k)}`, e.mod(id, k))); });
+    (P.talisman ? P.talisman.sources(v) : []).filter((x) => x.kind === 'line' && !x.off).forEach((x) => read(x.label, x.html));
+    return [...out.values()];
+  }
   // Vũ khí skill dùng (FORMULA §4 bước 1). Class có nhiều bộ vũ khí (arsenals): over.arsenal → bộ user chọn → bộ cho nhiều sát thương nhất
   function pickArsenal(v, data, sk, ctx, over) {
     const cdef = clsDef(), ws = weaponsOn(v, data);
@@ -1706,8 +1721,18 @@
     add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
     add({ key: 'base:life', src: 'Base', label: `Base Life (Level ${R.maxLevel})`, bucket: 'max_life', value: BASE_LIFE });
     add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT, manual: true });
-    const opStacks = +ctx.overpower || 0;
-    if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
+    // Overpower = 4 stack gốc + mọi nguồn tăng mức tối đa trong build (bỏ tick nguồn nào thì trừ stack của nguồn đó); ctx.overpower có số → dùng đúng số đó
+    const opMore = ctx.overpower == null ? overpowerMore(v, data) : [];
+    let opRoom = R.overpowerCap - R.overpowerBase;
+    const opBase = ctx.overpower == null ? R.overpowerBase : +ctx.overpower || 0;
+    ctx.overpower = opBase;
+    if (opBase) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opBase} stack)`, text: `Gốc của game: tối đa ${R.overpowerBase} stack, mỗi stack +15% [+]`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opBase, manual: true });
+    opMore.forEach((x) => {
+      const n = Math.min(x.n, opRoom), key = 'op:' + x.name;
+      if (n <= 0) return;
+      add({ key, src: 'Overpower', label: `${x.name} (+${n} stack Overpower)`, text: x.text, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * n });
+      if (!ctx.off[key]) { ctx.overpower += n; opRoom -= n; }
+    });
 
     const sk = skillInfo(v, data, ctx);
     const rankBonus = [];

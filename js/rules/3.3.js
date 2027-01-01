@@ -25,6 +25,7 @@ window.P.defineRules('3.3', (P) => {
     defense: { level: 70, armorScalar: 0.9, armorDamping: 5100, resScalar: 0.9, resDamping: 1020 },
     monsterDr: 0.80, // §0 / §1
     critFactor: 1.50, // §4.1
+    overpowerBase: 4, overpowerCap: 16, // §4.2: tối đa 4 stack gốc, đồ / skill cộng thêm
     overpowerPerStack: 0.15, // §4.2: mỗi Overpower stack +15% [+]
     vulnFactor: 1.20, // §4.2
     tormentLevel: 12,

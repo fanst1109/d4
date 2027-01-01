@@ -205,10 +205,16 @@ base_vuln_factor = 1.20 (khi quái dính trạng thái Vulnerable)
 
 # Overpower Stacking (Lord of Hatred):
 # Mỗi stack: +15% damage [+] (datamine Overpower_Power: 0.15 + Overpower_Damage_Bonus_Per_Stack), mỗi stack kéo dài 4 giây.
-# Tối đa 4 stack cơ bản (có thể nâng lên tối đa 16 stack nhờ Aspect/Talisman).
+# Gốc của game: tối đa 4 stack. Số stack tính = 4 + Σ nguồn tăng mức tối đa trong build, trần 16:
+overpower_stacks = min(16, 4 + sum(max_overpower_bonus))
+#   Mọi class: Tidal Aspect (1–3, Amulet × 1.5 rồi làm tròn xuống) · seal Bone Breaker +4
+#   Rogue: seal Legacy of the Sightless +3 · Gladiator's Triumph +4
+#   Necromancer: Red Blessing +2 · Blood Wave "overfills" +2     Sorcerer: Inferno "overfills" +2
+#   Warlock: Valloch +2 tối đa, +1 "overfill"
+#   Skill phải ở trên bar và đã học nhánh. "Grants N stacks" chỉ nạp cho đầy, không tăng mức tối đa.
 # Các dòng "+X% damage per Overpower stack" cộng thêm vào 15% gốc, tất cả vào additive_bucket_multiplier:
 overpower_add_bonus = overpower_stacks * (0.15 + sum(per_stack_add_list))
-# Planner luôn tính 4 stack.
+# Planner luôn tính lúc đủ stack (user chốt).
 # Vd 4 stack, không có dòng nào khác: +60% [+]; thêm temper +4.5% mỗi stack: 4 × 19.5% = +78% [+]
 # Các dòng "[x]Y% damage per Overpower stack" nhân độc lập theo tổng stack:
 overpower_mult_factor = prod(1 + (overpower_stacks * y_i))

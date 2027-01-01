@@ -2127,6 +2127,29 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Overpower: mặc định 4 stack, +15% [+] mỗi stack (4 stack = +60%, thêm temper 4.5% = +78%), hiện trong Damage Modifiers',
     op.def === 4 && [1, 1.6, 1.78].every((x, i) => Math.abs(op.f[i] - x) < 1e-9) && Math.abs(op.diff - op.want) < 1e-9 && /60(\.0)?%/.test(opTxt), JSON.stringify(op) + ' ' + opTxt);
 
+  // Overpower tối đa = 4 + mọi nguồn trong build; bỏ tick 1 nguồn thì trừ stack của nó
+  const opMax = await page.evaluate(async () => {
+    const keep = JSON.stringify(P.build), o = {};
+    const mk = async (cls, skills, gear, seal) => {
+      await D4READY(cls); P.setBuild(P.newBuild(cls)); const d = P.data(), v = P.variant();
+      skills.forEach(([id, mod], i) => { d.skillTree.nodes.forEach((n, k) => { if (n.power === id && (n.kind === 'skill' || n.mod === mod)) v.skills.tree[k] = 1; }); v.skills.bar[i] = id; });
+      Object.entries(gear || {}).forEach(([slot, name]) => { const u = Object.values(d.uniques).find((x) => x.name === name), a = Object.values(d.aspects).find((x) => x.name === name);
+        v.gear[slot] = Object.assign(P.newGear(u ? 'unique' : 'legendary'), u ? { unique: u.id } : { base: Object.values(d.bases).find((b) => (b.slots || []).includes(slot)).id, aspect: a.id }); });
+      if (seal) { const a = d.affixes[seal], c = Object.keys(d.charms).filter((x) => d.charms[x].set === a.set).slice(0, 3); v.talisman = { seal: { id: Object.keys(d.seals)[0], affixes: [{ id: seal }] }, charms: [0, 1, 2, 3, 4, 5].map((i) => (c[i] ? { id: c[i], affixes: [] } : null)) }; }
+      P.changed('all'); const r = P.calc.run(v); return [r.inp.overpower_stacks, r.src.filter((x) => x.key.startsWith('op:')).length];
+    };
+    o.sorc = await mk('sorcerer', [['Sorcerer_Meteor'], ['Sorcerer_Inferno', 'Upgrade2']], { Amulet: 'Tidal Aspect' });
+    { const v = P.variant(); v.calc = { ...v.calc, off: { 'op:Tidal Aspect': true } }; o.off = P.calc.run(v).inp.overpower_stacks; v.skills.bar[1] = null; o.nobar = P.calc.run(v).inp.overpower_stacks; }
+    o.ring = await mk('sorcerer', [['Sorcerer_Meteor']], { Ring1: 'Tidal Aspect' });
+    o.necro = await mk('necromancer', [['Necromancer_BloodLance'], ['Necromancer_BloodWave', 'Upgrade4']], { Amulet: 'Red Blessing' });
+    o.lock = await mk('warlock', [['Warlock_Command_Ritualist_Demon']]);
+    o.rogue = await mk('rogue', [['Rogue_Barrage']], { Gloves: "Gladiator's Triumph" }, 'Talisman_SealAffix_Set_Rogue_05_MaxOverpowerStacks');
+    o.sum = ((r) => [r.out.overpower_add_bonus, r.src.filter((x) => x.on && x.bucket === 'overpower_base').reduce((t, x) => t + x.value, 0)])(P.calc.run(P.variant()));
+    P.setBuild(JSON.parse(keep)); await D4READY(P.build.cls); P.changed('all'); return o;
+  });
+  check('Overpower tối đa = 4 + Tidal Aspect, Inferno, Red Blessing, Valloch, Gladiator\'s Triumph, dòng seal; bỏ tick thì trừ',
+    JSON.stringify([opMax.sorc, opMax.off, opMax.nobar, opMax.ring, opMax.necro[0] >= 6, opMax.lock, opMax.rogue]) === JSON.stringify([[10, 2], 6, 4, [7, 1], true, [7, 1], [11, 2]]) && Math.abs(opMax.sum[0] - opMax.sum[1]) < 1e-9, JSON.stringify(opMax));
+
   // ---- Cooldown của skill sau Upgrade + CDR (maxroll: (gốc − giây giảm) × (1 − CDR) × Π(1 − CDR theo tag)) ----
   const cds = await page.evaluate(() => {
     const d = P.data(), v = P.variant(), saved = JSON.stringify([v.gear, v.skills, v.calc, v.talisman, v.paragon]), T = d.skillTree.nodes;
