@@ -54,7 +54,10 @@
                    → bonus "Cutthroat Skill Damage", "Shade Skills deal …", "Shadow Clone deals …" áp cho clone (user chốt)
   clone_hit      = N% × hit của nhân vật, tính với các tag trên   (N theo rank Shadow Clone: "deals N% of your damage")
   clone_dot      = N% × DoT của chính skill đó
-  clone_imbue_ot = Overtime của Imbuement, bằng đúng của nhân vật (không × N%); không có Imitated Imbuement thì = 0
+  clone_imbue_ot = Overtime của Imbuement tính từ 100% damage nhân vật (không × N%) × bonus theo TAG CỦA CLONE
+                   (Cutthroat, Shade khi học Awakening, Marksman + Trap khi học Sentry…): set Blurring Blade, seal, glyph Eclipse… (user chốt;
+                   maxroll: tick độc của clone mang tag Cutthroat). KHÔNG nhận bonus theo tag của skill bị bắt chước,
+                   và độc do chính nhân vật gây ra vẫn không nhận các bonus này. Không có Imitated Imbuement thì = 0
 ```
 
 Nhánh "becomes a Marksman / Cutthroat Skill" ĐỔI tag (bỏ tag cũ): Shadow Clone Sentry, Dance of Knives Star Shards (Cutthroat → Marksman),

@@ -1365,7 +1365,7 @@
     const pdImb = {};
     dots.forEach((x) => {
       const key = x.imbue + (x.burst ? '|burst' : '');
-      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || poolsOf(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb }), cr));
+      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || poolsOf(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...(r.ctx.as ? { as: r.ctx.as } : null), ...imb }), cr));
       x.final = base1 * x.pct * x.pools.total * (x.burst ? x.pools.crit.k : 1);
     });
     const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
@@ -1804,12 +1804,14 @@
     const imbued = !!ctx.imbued || !!(imbue && imbue.applied);
     let barTags = null; // tag của mọi skill trên bar
     const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
+    // độc do Shadow Clone gây ra mang tag của clone (FORMULA-rogue R2): nhận bonus Cutthroat / Shade…, không nhận tag của skill bị bắt chước
+    const asTags = ctx.noImbued && ctx.as && clsDef().clone ? cloneTags(v, data, ctx.as) : [], cloneHas = (g) => asTags.includes(g);
     const condOne = (c) => {
       if (!c) return true;
       // Overtime do Imbuement gây ra chỉ lấy Base damage của skill (FORMULA-rogue R2): bonus riêng của skill ra đòn (Upgrade, "<Tag> Skills deal …")
       // không áp vào; chỉ nhận dòng ghi Imbuement Skills / đúng tên Imbuement đó
       if (ctx.noImbued && c.startsWith('skill:')) return !!imbue && !!sk && c === 'skill:' + dtype + ' Imbuement';
-      if (ctx.noImbued && /^tags?:/.test(c)) return c.replace(/^tags?:/, '').split(',').some((g) => g === 'Imbuement' || g === 'Non-Basic');
+      if (ctx.noImbued && /^tags?:/.test(c)) return c.replace(/^tags?:/, '').split(',').some((g) => g === 'Imbuement' || g === 'Non-Basic' || cloneHas(g));
       if (c.startsWith('skill:')) return !!sk && (sk.s.name === c.slice(6) || sk.also === c.slice(6));
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
       // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)

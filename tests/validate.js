@@ -1507,6 +1507,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const a0 = [hit('Rogue_Barrage'), hit('Rogue_ShadowClone')];
     v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: ring, affixes: [{ id: cut }] });
     o.clone = [hit('Rogue_Barrage') / a0[0], hit('Rogue_ShadowClone') / a0[1]];
+    // độc của clone mang tag của clone (Cutthroat, Shade khi có Awakening); độc của nhân vật thì không
+    const dotOf = (id) => P.calc.skillBreakdown(v, id).dotFinal, r1 = v.gear.Ring1;
+    const poison = (up, affix) => {
+      v.skills = { tree: { [at('Rogue_ShadowClone')]: 5, [at('Rogue_Barrage')]: 5, [at('Rogue_PoisonImbue')]: 1, ...(up ? { [at('Rogue_ShadowClone', up)]: 1 } : null) }, bar: ['Rogue_Barrage', 'Rogue_ShadowClone', 'Rogue_PoisonImbue', null, null, null] };
+      v.gear.Ring2 = Object.assign(P.newGear('legendary'), { base: ring, aspect: Object.values(d.aspects).find((x) => x.name === 'Aspect of Imitated Imbuement').id });
+      const get = () => [dotOf('Rogue_Barrage'), dotOf('Rogue_ShadowClone')];
+      v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: ring, affixes: [] }); const x = get();
+      v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: ring, affixes: [{ id: affix }] }); const y = get();
+      return [x[1] > 0, Math.abs(y[0] / x[0] - 1) < 1e-9, y[1] / x[1] > 1.02].join();
+    };
+    const shade = 'Tempered_Damage_Rogue_Tag_Shade_Tier3', keepSk = v.skills;
+    o.poison = [poison(null, cut), poison('UpgradeC', cut), poison('UpgradeB', shade), poison(null, shade)];
+    v.skills = keepSk; v.gear.Ring1 = r1; delete v.gear.Ring2;
     v.calc = { skill: 'Rogue_ShadowClone' }; P.changed('all');
     o.rows = [...document.querySelectorAll('.stats-card li')].map((e) => [...e.children].map((c) => c.textContent).join('=')).filter((x) => /^(Nhóm|Weapon Damage|Base Ranged)/.test(x));
     o.dm = [...document.querySelectorAll('#sec-dmg .dm-src')].filter((e) => /không áp cho Shadow Clone/.test(e.textContent)).length;
@@ -1522,6 +1535,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
     return o;
   });
+  check('Shadow Clone: độc nhận bonus theo tag của clone (Cutthroat; Sentry thì không; Shade khi học Awakening), độc của nhân vật không đổi',
+    tagAll.poison.join(' ') === 'true,true,true true,true,false true,true,true true,true,false', JSON.stringify(tagAll.poison));
   check('Rogue: nhánh "becomes a … Skill" đổi tag (Sentry, Star Shards: Cutthroat → Marksman; Three of a Kind: Marksman → Cutthroat), nhánh khác giữ tag',
     tagAll.swap === 'Marksman+Trap,Cutthroat+Shade,Marksman,Cutthroat,Cutthroat,Marksman', tagAll.swap);
   check('Crit theo loại build: đánh trực tiếp luôn Crit, build DoT không Crit; tick Critical Strike đổi được cả Calculations, tick lại về tự động',
