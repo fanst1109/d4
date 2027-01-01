@@ -600,12 +600,12 @@
     if (g.aspect2 && extraAspectSlot(slot, data)) out.push(['aspect2', g.aspect2]);
     return out.filter(([, id]) => data.aspects[id]);
   }
-  // Aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (§6.1)
+  // Aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (§6.2a)
   function aspectFactor(slot, g, data) {
     if (/Amulet/.test(slot)) return 1.5;
     return TWO_HAND.test(itemType(slot, g, data)) ? 2 : 1;
   }
-  // nhân MỌI số random (Affix_Value) trong mô tả aspect theo §6.1, cả số không có % (maxroll: Ferocious Aspect 6 → 12 trên vũ khí 2 tay, 9 trên Amulet);
+  // nhân MỌI số random (Affix_Value) trong mô tả aspect theo §6.2a, cả số không có % (maxroll: Ferocious Aspect 6 → 12 trên vũ khí 2 tay, 9 trên Amulet);
   // số cố định (Static Value, c-number) và chu kỳ "every N seconds" giữ nguyên
   // như maxroll (vd Exploiter's trên Amulet: "50%[+] increased Crowd Control Duration" · "75%[x] increased damage")
   function scaleAspectDesc(html, k) {
@@ -950,6 +950,14 @@
     if (!base && granted(v, data, s.id)) base = 1;
     const items = base > 0 ? (rankBonus || []).filter((r) => !r.off && rankHits(r, s, ownTags(v, data, s))).map((r) => ({ label: rankSrcLabel(r), n: r.n, src: r.src })) : [];
     return { base, items, mods, total: base + items.reduce((x, r) => x + r.n, 0) };
+  }
+
+  // Icon của skill theo Upgrade đang bật (maxroll Ja(): mod có modIcon thì lấy icon của mod), vd Shadow Clone + Sentry → icon xanh.
+  // Chỉ nhánh chính (có frame) mới đổi icon; tính cả nhánh do unique / set cho. FORMULA §7.2
+  function skillIcon(s, v, data) {
+    v = v || P.variant(); data = data || P.data();
+    const on = classEnv(v, data).mods(s.id), m = (s.mods || []).find((x) => x.frame && x.icon && on.has(x.key));
+    return m ? m.icon : s.icon;
   }
 
   // Cooldown gốc + số Charge của skill sau các Upgrade đã học / được set cho miễn phí. Chỉ tính phần luôn có tác dụng;
@@ -1697,7 +1705,7 @@
     BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    formula, classifyLine, classifyPower, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     GIVES_FEROCITY, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

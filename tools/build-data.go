@@ -2077,9 +2077,10 @@ type Mod struct {
 	Key   string   `json:"key"`
 	Name  string   `json:"name"`
 	Desc  string   `json:"desc"`
-	Icon  *uint32  `json:"icon,omitempty"`  // icon riêng (mod Side*); Upgrade A/B/C dùng icon skill gốc
+	Icon  *uint32  `json:"icon,omitempty"`  // icon riêng (maxroll mods[].icons[0]); mod có frame đang bật thì icon skill đổi theo
 	Frame *uint32  `json:"frame,omitempty"` // khung riêng của Upgrade A/B/C (maxroll mods[].border)
 	Rk    RankVals `json:"rk,omitempty"`
+	hash  uint32   // arMods[].szName = maxroll mods[].id
 }
 
 // RankVals: số thứ i (đếm trong phần text, bỏ thẻ HTML) của desc → giá trị ở rank 1..rankValsMax
@@ -2632,6 +2633,7 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	type mi struct {
 		id        int
 		key, real string
+		hash      uint32
 	}
 	var mods []mi
 	formulas, _ := json.Marshal(p)
@@ -2639,7 +2641,7 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	for _, m := range arr(p["arMods"]) {
 		o := obj(m)
 		h := uint32(num(o["szName"]))
-		mods = append(mods, mi{int(num(o["dwModId"])), modKeyFromHash(h), modRealName(text, h)})
+		mods = append(mods, mi{int(num(o["dwModId"])), modKeyFromHash(h), modRealName(text, h), h})
 	}
 	sort.Slice(mods, func(i, j int) bool { return mods[i].id < mods[j].id })
 	for _, m := range mods {
@@ -2656,7 +2658,7 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 		if m.key == "" && m.real != "" {
 			me = env.withMods(key, m.real)
 		}
-		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, me), Rk: b.rankVals(ds, me)})
+		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, me), Rk: b.rankVals(ds, me), hash: m.hash})
 	}
 	return s
 }
@@ -3922,10 +3924,6 @@ func fillIconsFromMaxroll(out *Out) {
 				Border uint32   `json:"border"`
 			} `json:"mods"`
 		} `json:"skills"`
-		SkillTreeRewards map[string]struct {
-			Power string `json:"power"`
-			Mod   uint32 `json:"mod"`
-		} `json:"skillTreeRewards"`
 		SkillTags map[string]struct {
 			Image uint32 `json:"image"`
 		} `json:"skillTags"`
@@ -3986,19 +3984,11 @@ func fillIconsFromMaxroll(out *Out) {
 	for id, x := range out.Charms {
 		fill(id, &x.Icon)
 	}
-	// icon mod skill: reward "<Class>_Mod_<Skill>_<Key>" → mod id → skills[power].mods[].icons[0]
-	for rid, r := range mx.SkillTreeRewards {
-		sk := out.Skills[r.Power]
-		if sk == nil || r.Mod == 0 {
-			continue
-		}
-		key := rid[strings.LastIndex(rid, "_")+1:]
-		for _, m := range mx.Skills[r.Power].Mods {
-			if m.ID != r.Mod {
-				continue
-			}
-			for i := range sk.Mods {
-				if sk.Mods[i].Key != key {
+	// icon + khung của mod skill: ghép theo hash tên mod (nhánh chính có thể tên UpgradeA, VariantA, FuryScaling…)
+	for id, sk := range out.Skills {
+		for i := range sk.Mods {
+			for _, m := range mx.Skills[id].Mods {
+				if m.ID != sk.Mods[i].hash {
 					continue
 				}
 				if len(m.Icons) > 0 && m.Icons[0] != 0 && sk.Mods[i].Icon == nil {

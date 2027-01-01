@@ -71,7 +71,7 @@
 ## R5. Attack Speed
 
 - **Fist of the Iron Rose:** Marksman +15% và Cutthroat +15%, tính đủ cả hai = **+30% Attack Speed, nhóm 1** (`as_bucket_1_list`).
-- **Ferocity:** mỗi stack **+5% Attack Speed, nhóm 1**, tối đa 4 stack (+20%); Ferocious Aspect cộng thêm stack theo ô đồ (FORMULA.md §6.1): ô thường +6 → 10 stack (+50%), Amulet +9 → 13 (+65%), vũ khí 2 tay +12 → 16 (+80%). Tự bật khi build có nguồn cho Ferocity, luôn tính max stack.
+- **Ferocity:** mỗi stack **+5% Attack Speed, nhóm 1**, tối đa 4 stack (+20%); Ferocious Aspect cộng thêm stack theo ô đồ (FORMULA.md §6.2a): ô thường +6 → 10 stack (+50%), Amulet +9 → 13 (+65%), vũ khí 2 tay +12 → 16 (+80%). Tự bật khi build có nguồn cho Ferocity, luôn tính max stack.
 - **Cast Speed (nhóm 2):** nhánh Cast Speed của Flurry / Barrage +20%, Invigorating Strike tối đa +20%, Rain of Arrows / Breakneck Quiver +50% (chỉ cho chính skill đó); Way of the Blurring Blade 5 món +40%; glyph sau khi dùng Shade Skill +20%.
 - **Legacy of the Sightless 3 món:** mọi nhánh phụ của Concealment miễn phí → có Ferocity khi Concealment trên bar. Spellbound Steel 5 món: nhánh phụ Shadow Imbuement cũng cho Ferocity.
 

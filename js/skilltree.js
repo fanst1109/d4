@@ -231,7 +231,7 @@
     const mods = r.mods.map((m) => `<li>${P.calc.rankText(m.desc, m.rk, rank)}</li>`).join('');
     const src = [`<li><span class="c-grey">Base</span>: <span class="c-grey">${r.base}</span></li>`]
       .concat(r.items.map((x) => `<li><span class="c-blue">${P.esc(x.label)}</span>: <span class="c-green">${x.n}</span></li>`)).join('');
-    return `<div class="gtip sktip"><div class="sk-frame${s.isPassive ? ' passive' : ''}"><div class="sk-ic" style="background-image:url(${P.iconUrl(s.icon)})"></div></div>
+    return `<div class="gtip sktip"><div class="sk-frame${s.isPassive ? ' passive' : ''}"><div class="sk-ic" style="background-image:url(${P.iconUrl(P.calc.skillIcon(s, v, d))})"></div></div>
       <div class="sk-title">${P.esc(s.name)}</div>
       <div class="sk-header">Rank <span class="c-magic">${r.total}</span>/${s.maxRank || 15}</div>
       ${item ? `<div class="sk-center">(Item Contribution: <span class="c-magic">${item}</span>)</div>` : ''}
@@ -363,8 +363,8 @@
       const sk = s0(n), mi = n.kind === 'mod' ? modInfo(n) : null;
       const rank = a[i] || 0;
       let cls, icon, frame = null;
-      if (n.kind === 'skill') { cls = 'd4t-node-skill-v2'; icon = sk && sk.icon; }
-      else if (mi && mi.frame) { cls = 'd4t-node-mod'; icon = sk && sk.icon; frame = mi.frame; } // Upgrade A/B/C: khung riêng
+      if (n.kind === 'skill') { cls = 'd4t-node-skill-v2'; icon = sk && P.calc.skillIcon(sk); }
+      else if (mi && mi.frame) { cls = 'd4t-node-mod'; icon = mi.icon || (sk && sk.icon); frame = mi.frame; } // nhánh chính: icon + khung riêng
       else { cls = 'd4t-node-mod-minor'; icon = (mi && mi.icon) || (sk && sk.icon); }
       const dis = !act[i] && (exclTaken(n, i) || levelLocked(n));
       const added = n.kind === 'skill' && sk ? plus(sk) : 0;

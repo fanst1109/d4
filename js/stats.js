@@ -279,12 +279,14 @@
     out.forEach((g) => { g.nameN = g.n > 1 ? `${g.label} ×${g.n}` : g.label; });
     return out;
   }
-  // Thứ tự bảng Multiplicative (user chọn): season item → transfig → trang bị Mythic → aspect → charm, seal → node Legendary → glyph → còn lại
+  // Thứ tự bảng Multiplicative (FORMULA §7.1): season item → transfig → trang bị Mythic → aspect → charm, seal → node Legendary → glyph → còn lại
   const IND_ORDER = ['Horadric', 'Transfiguration', 'Unique', 'Aspect', 'Talisman', 'Paragon', 'Glyph', 'Skill tree', 'Gem', 'Rune', 'Mercenary'];
   const indRank = (x) => {
     const i = IND_ORDER.indexOf(x.src);
     return (i < 0 ? IND_ORDER.length : i) + (/^tal:seal/.test(x.key) ? 0.2 : /^tal:set/.test(x.key) ? 0.1 : 0);
   };
+  // icon skill theo Upgrade đang bật
+  const skIc = (s, cls) => { const ic = s.icon && P.calc.skillIcon(s); return h('span.sk-ic' + (cls || ''), { style: { backgroundImage: P.hasIcon(ic) ? `url(${P.iconUrl(ic)})` : '' } }); };
   // bật / tắt 1 nhóm nguồn (lưu ở v.calc.on / off)
   // autoOf: nguồn có tự bật không (Damage Modifiers: xét mọi cột, vì nguồn DoT chỉ tự bật ở cột Overtime)
   function flipGroup(members, want, autoOf = (x) => x.auto) {
@@ -444,7 +446,7 @@
     const ids = barSkills(v);
     const tabs = ids.length > 1 ? h('div.dm-skills', ids.map((id) => h('button.dm-skill' + (bk && bk.id === id ? '.on' : ''), {
       onclick: () => { ctxOf().skill = id; P.changed('stats'); },
-    }, h('span.sk-ic', { style: { backgroundImage: P.hasIcon(d.skills[id].icon) ? `url(${P.iconUrl(d.skills[id].icon)})` : '' } }), h('span', d.skills[id].name)))) : null;
+    }, skIc(d.skills[id]), h('span', d.skills[id].name)))) : null;
     return h('div.dm-sec', tabs, h('div.dm-tablewrap', table));
   }
 
@@ -492,7 +494,7 @@
       const d = P.data();
       return h('div.dm-imbue', { title: b.imbue.from },
         h('span.ch-lab', 'Imbued: '),
-        b.imbue.list.map((x) => { const s = d.skills[x] || { name: x }; return h('span.ch-chip', h('span.sk-ic', { style: { backgroundImage: s.icon && P.hasIcon(s.icon) ? `url(${P.iconUrl(s.icon)})` : '' } }), s.name); }),
+        b.imbue.list.map((x) => { const s = d.skills[x] || { name: x }; return h('span.ch-chip', skIc(s), s.name); }),
         h('span.ch-from', b.imbue.from));
     }
     // Cây damage của 1 skill — CÙNG số với section Damage Modifiers (P.calc.skillBreakdown): Hit + từng phần Overtime
@@ -516,7 +518,7 @@
       const arsenalRow = !opts ? null : h('div.ch-row.ch-arsenal', h('span.ch-lab', 'Vũ khí'), opts.length ? h('div.dt-list', arsBtn('auto', 'Tự động · ' + an[res.arsenal]), opts.map((k) => arsBtn(k, an[k]))) : h('span.ch-src', 'Chưa mang vũ khí skill này cần'));
       const params = h('div.calc-head',
         h('div.ch-top',
-          h('span.sk-ic.ch-ic', { style: { backgroundImage: P.hasIcon(sk.s.icon) ? `url(${P.iconUrl(sk.s.icon)})` : '' } }),
+          skIc(sk.s, '.ch-ic'),
           h('div.ch-main',
             h('div.ch-name', sk.s.name, h('span.ch-rank', { title: rankTxt }, 'Rank ' + b.rank)),
             h('div.ch-tags', sk.tags.map((t) => h('span.ch-tag', t))))),
@@ -611,7 +613,7 @@
       const slotBtn = (id, name, icon) => h('div.sk-slot' + (calcSkill === id ? '.active' : ''), { onclick: () => { ctxOf().skill = id; changed(); } },
         h('span.sk-ic', { style: { backgroundImage: icon && P.hasIcon(icon) ? `url(${P.iconUrl(icon)})` : '' } }), h('span', name));
       return [h('div.sk-bar',
-        bar.map((id) => slotBtn(id, d.skills[id].name, d.skills[id].icon))),
+        bar.map((id) => slotBtn(id, d.skills[id].name, P.calc.skillIcon(d.skills[id])))),
       skillTree(calcSkill)];
     }
 

@@ -75,7 +75,7 @@
       tree.forEach((n, i) => {
         const r = v.skills.tree[i], s = n.power && d.skills[n.power];
         if (!(r > 0) || !s) return;
-        const e = o.skills[s.id] = o.skills[s.id] || { name: s.name, icon: s.icon, pts: 0, rank: P.calc.rankFor(s, v, d, rb).total, lines: [], tip: () => within(b, () => P.skillTip(s.id)) };
+        const e = o.skills[s.id] = o.skills[s.id] || { name: s.name, icon: P.calc.skillIcon(s, v, d), pts: 0, rank: P.calc.rankFor(s, v, d, rb).total, lines: [], tip: () => within(b, () => P.skillTip(s.id)) };
         if (n.kind === 'mod') e.lines.push(((s.mods || []).find((m) => m.key === n.mod) || { name: n.mod }).name);
         else e.pts = r;
         o.points += r;

@@ -19,6 +19,16 @@
 > - Cộng dồn (additive) hay nhân (multiplicative) → ghi rõ.
 > - Cuối file có mục **Ví dụ kiểm tra**: input cụ thể → output mong đợi. Claude dùng để viết test.
 
+## Tra nhanh luật chung
+
+| Luật | Mục |
+|---|---|
+| Aspect: vũ khí 2-Hand +100%, Amulet +50% | §6.2a |
+| Hiệu ứng cộng dồn: luôn tính đủ stack | §6.4c |
+| Maximum resource (Melted Heart of Selig = +100%) | §6.4d |
+| Thứ tự các dòng Multiplicative | §7.1 |
+| Icon skill đổi theo Upgrade | §7.2 |
+
 ---
 
 ## 0. Thông tin chung
@@ -261,17 +271,25 @@ effective_hp = max_life / (1 - total_dr)
 - Masterwork upgrade (nút ◆): +50% giá trị gốc, cần Quality 25, mỗi món chỉ 1 dòng.
 - Ba phần trên cộng với nhau, không nhân: giá trị = gốc × (1 + 0.25 nếu GA + quality / 100 + 0.50 nếu upgrade).
   Vd Dex gốc 121: Quality 25 → 151 · thêm GA → ×1.50 = 182 (làm tròn) · thêm upgrade → ×2.00 = 242.
-- Giá trị Aspect theo ô đồ (chung cho MỌI aspect, MỌI class):
-    giá trị = gốc × (1 + bonus ô)
-    Vũ khí 2-Hand (2H): bonus ô = +100%  (×2.0)
-    Dây chuyền (Amulet): bonus ô = +50%  (×1.5)
-    Nhẫn / Găng / Vũ khí 1-Hand / Giáp: +0% (×1.0)
-  Áp cho mọi số random của aspect, có dấu % hay không (% damage, số stack tối đa, +Maximum resource, số giây…).
-  Số cố định trong mô tả và chu kỳ "every N seconds" giữ nguyên. Số stack sau khi nhân làm tròn xuống.
-  Vd Ferocious Aspect (Maximum Ferocity +6): ô thường +6 → 10 stack · Amulet +9 → 13 · 2H +12 → 16.
+- Aspect trên vũ khí 2-Hand +100%, trên Amulet +50%: xem §6.2a.
 - Transfiguration: dòng "N%[x] <hệ> Damage" (vd 7.5%[x] Poison Damage) nhân độc lập vào independent_multiplier (Multiplicative).
   Chỉ dòng "xN% All Damage Multiplier" mới cộng vào gear_elem_mult_list (rổ Gear [x]).
 - Dòng +Weapon Damage trên vũ khí: cộng thẳng vào weapon_min và weapon_max (không bị pha loãng bởi rổ khác, nhưng chỉ có tác dụng trên vũ khí trực tiếp dùng để thi triển kỹ năng).
+```
+
+### 6.2a Aspect: 2-Hand +100%, Amulet +50%
+
+```text
+Chung cho MỌI aspect, MỌI class:
+  giá trị = gốc × (1 + bonus ô)
+
+  Vũ khí 2-Hand (2H)                 bonus ô = +100%  (×2.0)
+  Dây chuyền (Amulet)                bonus ô = +50%   (×1.5)
+  Nhẫn / Găng / Vũ khí 1-Hand / Giáp bonus ô = +0%    (×1.0)
+
+- Áp cho mọi số random của aspect, có dấu % hay không (% damage, số stack tối đa, +Maximum resource, số giây…).
+- Số cố định trong mô tả và chu kỳ "every N seconds" giữ nguyên. Số stack sau khi nhân làm tròn xuống.
+- Vd Ferocious Aspect (Maximum Ferocity +6): ô thường +6 → 10 stack · Amulet +9 → 13 · 2H +12 → 16.
 ```
 
 ### 6.2 Aspect / Unique
@@ -365,6 +383,34 @@ Những con số nào cần hiện ở bảng stats, theo thứ tự:
 3. Expected DPS trung bình (tính theo crit_chance và actual_aps)
 4. Effective Multiplier từng rổ (Main Stat, Additive, Gear Affix [x], Independent [x]) để so sánh đồ
 5. Effective HP (EHP) & Total Damage Reduction (%)
+```
+
+### 7.1 Thứ tự các dòng Multiplicative
+
+Dùng chung cho bảng Multiplicative ở Damage Modifiers và ở Calculations, mọi class. Chỉ là thứ tự hiển thị, không đổi kết quả (phép nhân).
+
+```text
+1. Season item (Horadric)
+2. Transfiguration
+3. Trang bị Mythic (Unique)
+4. Aspect
+5. Charm, rồi bonus Set Charm, rồi Seal
+6. Paragon: node Legendary
+7. Glyph
+8. Còn lại: Skill tree, Gem, Rune, Mercenary
+```
+
+### 7.2 Icon skill đổi theo Upgrade
+
+Dùng chung cho mọi skill, mọi class (như game / maxroll).
+
+```text
+- Skill đang bật nhánh chính (Upgrade A / B / C) có icon riêng → icon skill đổi sang icon của nhánh đó.
+  Nhánh do unique / set cho miễn phí cũng tính. Nhánh không có icon riêng → giữ icon gốc.
+  Vd Shadow Clone + Sentry → icon xanh.
+- Áp ở mọi chỗ hiện icon của skill: thanh skill, tooltip, cây Skills, Calculations, Damage Modifiers, Compare Build.
+- Trên cây Skills, node của từng nhánh luôn hiện icon của chính nhánh đó.
+- Nhánh phụ (Side) không đổi icon skill.
 ```
 
 ---

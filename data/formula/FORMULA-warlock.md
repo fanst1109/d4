@@ -12,7 +12,7 @@
 - Main Stat = Willpower. 1 vũ khí 1 tay + Focus, hoặc 1 vũ khí 2 tay (Sword / Axe / Mace).
 - Wrath: 100. Dominance: 30.
   Maximum Wrath     = (100 + Σ Maximum Wrath + 40 × Potency nếu chọn Ritualist) × (1 + Σ %)
-  Maximum Dominance = (30 + Σ Maximum Dominance + 40 nếu Aspect of Authority, × bonus ô đồ §6.1) × (1 + Σ %)
+  Maximum Dominance = (30 + Σ Maximum Dominance + 40 nếu Aspect of Authority, × bonus ô đồ §6.2a) × (1 + Σ %)
   Σ % gồm 50% của Metamorphosis nhánh A; Wrath thêm 100% của Melted Heart of Selig (FORMULA.md §6.4d).
 - Nhánh đổi tag thì BỎ tag cũ (Abyss ↔ Hellfire, Lesser ↔ Greater Demon…): nguồn theo tag tính theo tag sau khi đổi.
 - Skill có tag Summon: 4 Command, Tortured Wretch, Wall of Agony, Bombardment, Rampage, Infernal Breath, Profane Sentinel,
@@ -34,7 +34,7 @@ Tự bật khi build có nguồn, tắt / bật tay ở Calculations.
 hex = 1 + (0.15 + Σ Hex Damage Bonus) × số stack × phần máu quái đã mất
   số stack = 3 (4 với Ritualist Fragment A)
   phần máu đã mất = 20% khi quái Healthy · 65% khi không Healthy cũng không Injured · 100% khi Injured
-Shadowform tối đa = min(14, 6 + 6 (Aspect of Deeper Shadows, × bonus ô đồ §6.1) + 4 (Unfathomable Fragment; 8 với Rictus of Terror))
+Shadowform tối đa = min(14, 6 + 6 (Aspect of Deeper Shadows, × bonus ô đồ §6.2a) + 4 (Unfathomable Fragment; 8 với Rictus of Terror))
 ```
 
 ## W3. Soul Shard (1 Shard + 1 Fragment)

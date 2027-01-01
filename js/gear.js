@@ -128,7 +128,7 @@
     const il = P.calc.itemLines(slot, g, D());
     [...il.affixes, ...il.tempers, ...il.transfig].forEach((l) => lis.push(lineLi(l)));
     if (g.kind === 'unique' && it.u.desc) lis.push(`<li class="l-mythic l-power mythic">${it.u.desc}</li>`);
-    // aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (FORMULA.md §6.1)
+    // aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (FORMULA.md §6.2a)
     if (g.kind === 'legendary' && it.a) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);
     if (it.a2) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a2.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);
     // Horadric Aspect (Season 16): dòng seal "Set" (chỉ có tác dụng khi bộ ≥ 2 món) hoặc "+1 Set count" (Amulet / Ring)
@@ -672,10 +672,10 @@
     return h('div.skillbar', v.skills.bar.map((id, i) => {
       const s = id && d.skills[id];
       const el = h('div.sk' + (s ? '' : '.empty') + (s && !allocated.has(id) ? '.warn' : ''), {
-        style: s ? bg(s.icon) : {},
+        style: s ? bg(P.calc.skillIcon(s, v, d)) : {},
         onclick: () => P.picker('Chọn skill — ô ' + keys[i],
           Object.values(d.skills).filter((x) => !x.isPassive && !talents.has(x.id) && P.calc.granted(v, d, x.id) !== false).map((x) => ({
-            id: x.id, name: x.name, desc: x.desc, group: x.category || 'Khác', sub: allocated.has(x.id) ? 'đã học' : '', cls: allocated.has(x.id) ? 'learned' : '', icon: x.icon, tip: () => P.skillTip(x.id),
+            id: x.id, name: x.name, desc: x.desc, group: x.category || 'Khác', sub: allocated.has(x.id) ? 'đã học' : '', cls: allocated.has(x.id) ? 'learned' : '', icon: P.calc.skillIcon(x, v, d), tip: () => P.skillTip(x.id),
           })).sort((a, b) => allocated.has(b.id) - allocated.has(a.id)),
           (it) => { v.skills.bar[i] = it.id; P.changed('skills'); },
           { current: id, groups: skillGroups(d), extra: h('button.btn.ghost.sm', { onclick: () => { v.skills.bar[i] = null; P.changed('skills'); P.$('.modal-wrap').remove(); } }, 'Bỏ trống ô này') }),

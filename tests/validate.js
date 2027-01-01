@@ -1807,6 +1807,39 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Cooldown skill: Shadow Clone 60s → −10s → Sentry −20s (30s, 3 Charges), nhân CDR chung + CDR Trap (chỉ khi Sentry), tối thiểu 25%; Dash, Shadow Step, Smoke Grenade, Rain of Arrows; hiện trong tooltip và Calculations',
     JSON.stringify(cds.r) === JSON.stringify([[60, 1, 60], [50, 1, 50], [40, 3, 40], [30, 3, 30], [26.595, 3, 26.595], [45, 1, 45], [12.5, 1, 12.5], [9, 3, 9], [9, 2, 9], null, [40, 1, 40]]) &&
     /Charges: 3 ?Charge Cooldown: 30 seconds/.test(cds.tip) && /^Charge Cooldown30s · 3 Charges/.test(cds.line), JSON.stringify(cds).slice(0, 900));
+  // ---- Icon skill đổi theo Upgrade (FORMULA §7.2): Shadow Clone + Sentry → icon của Sentry ở mọi chỗ ----
+  const icoOf = async (ms) => {
+    await page.evaluate((ms) => {
+      const v = P.variant(), T = P.data().skillTree.nodes, SC = 'Rogue_ShadowClone';
+      window.__ico = window.__ico || JSON.stringify(v.skills);
+      const nd = (m) => T.findIndex((n) => n.power === SC && (m ? n.kind === 'mod' && n.mod === m : n.kind === 'skill'));
+      v.skills = { tree: Object.fromEntries([[nd(), 5], ...ms.map((m) => [nd(m), 1])]), bar: [SC, 'Rogue_Flurry', null, null, null, null] }; P.changed('all');
+    }, ms);
+    await wait(300);
+    const shown = await page.evaluate(() => {
+      const s = P.data().skills.Rogue_ShadowClone, hash = (e) => ((e && /(\d+)\.webp/.exec(e.getAttribute('style') || e.style.backgroundImage)) || [])[1];
+      const div = document.createElement('div'); div.innerHTML = P.skillTip(s.id);
+      const txt = (sel) => [...document.querySelectorAll(sel)].find((e) => e.textContent.includes('Shadow Clone'));
+      return { base: String(s.icon), sentry: String(s.mods.find((m) => m.key === 'UpgradeC').icon), bar: hash(document.querySelector('.skillbar .sk')), tip: hash(div.querySelector('.sk-ic')),
+        calc: hash((txt('#sec-calc .sk-slot') || div).querySelector('.sk-ic')), dmg: hash((txt('#sec-dmg .dm-skill') || div).querySelector('.sk-ic')) };
+    });
+    await page.locator('.sec-tab', { hasText: 'Skills' }).click();
+    await wait(300);
+    const tree = await page.evaluate(() => {
+      const T = P.data().skillTree.nodes, node = (f) => (/(\d+)\.webp/.exec(document.querySelector('#sec-skills [data-node-id="' + T.find((n) => n.power === 'Rogue_ShadowClone' && f(n)).id + '"] .d4t-icon').style.backgroundImage) || [])[1];
+      return { tree: node((n) => n.kind === 'skill'), mod: node((n) => n.mod === 'UpgradeC') };
+    });
+    if (ms.includes('UpgradeC')) await page.locator('#sec-skills [data-node-id="' + await page.evaluate(() => P.data().skillTree.nodes.find((n) => n.power === 'Rogue_ShadowClone' && n.kind === 'skill').id) + '"]').screenshot({ path: OUT + '/12-icon-tree.png' });
+    await page.locator('.sec-tab', { hasText: 'Equipment' }).click();
+    await wait(300);
+    return { ...shown, ...tree };
+  };
+  const ico0 = await icoOf(['Side1', 'UpgradeA']), ico1 = await icoOf(['Side1', 'UpgradeC']);
+  await page.locator('.skillbar').screenshot({ path: OUT + '/12-icon-sentry.png' });
+  await page.evaluate(() => { P.variant().skills = JSON.parse(window.__ico); P.changed('all'); });
+  await wait(200);
+  check('Icon skill đổi theo Upgrade: Shadow Clone + Sentry → icon Sentry ở thanh skill, tooltip, Calculations, Damage Modifiers, cây Skills; Relentless / Side giữ icon gốc; node Sentry luôn hiện icon riêng',
+    ico0.base !== ico0.sentry && ['bar', 'tip', 'calc', 'dmg', 'tree'].every((k) => ico0[k] === ico0.base && ico1[k] === ico1.sentry) && ico0.mod === ico0.sentry && ico1.mod === ico1.sentry, JSON.stringify([ico0, ico1]));
 
   // ---- Attack Speed Breakpoint: đúng bảng đo của maxroll, Cast Speed chỉ dùng để tìm mốc ----
   const bpt = await page.evaluate((flurry) => {
@@ -2010,6 +2043,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
         const b = P.calc.skillBreakdown(v, id), r = P.calc.run(v, { skill: id });
         return [id, +(b.hitPct || 0).toFixed(1), r.dtype, Math.abs((b.hitPct || 0) - want) < 0.06 && (!dt || r.dtype === dt), b.total > 0];
       }), { list: spec.nums });
+      out.icons = await g.evaluate(() => {
+        const D = P.data(), v = P.variant(), bad = []; let n = 0;
+        Object.values(D.skills).filter((s) => !s.isPassive).forEach((s) => D.skillTree.nodes.filter((x) => x.power === s.id && x.kind === 'mod').forEach((x) => {
+          const m = s.mods.find((y) => y.key === x.mod); window.__learn(s.id, [x.mod]);
+          if (m.frame && m.icon && m.icon !== s.icon) n++;
+          if (P.calc.skillIcon(s) !== (m.frame && m.icon || s.icon) || !P.hasIcon(P.calc.skillIcon(s)) || (m.frame && !P.hasIcon(m.frame))) bad.push(s.id + ' ' + x.mod);
+        }));
+        return [n, bad];
+      });
       out.extra = spec.extra ? await g.evaluate(spec.extra) : [];
       await g.evaluate((id) => { window.__wear(true); window.__learn(id, []); P.setBuild(P.build); }, spec.nums[0][0]);
       await g.waitForTimeout(400);
@@ -2029,6 +2071,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     check(N + ': chọn được class, bấm chọn cơ chế riêng dưới Talisman, không lỗi JS, share link mở lại khớp', r.mech === NEW_CLASSES[r.cls].mech && !r.errs.length && r.share, JSON.stringify([r.mech, r.share, r.errs.slice(0, 2)]));
     check(N + ': mọi skill × từng nhánh tính ra số (1 tay + offhand và 2 tay), cooldown / cost hợp lệ', !!r.bad && r.bad[0] > 200 && !r.bad[1].length, JSON.stringify(r.bad && [r.bad[0], r.bad[1].slice(0, 5)]));
     check(N + ': % sát thương và hệ của skill mẫu khớp mô tả', !!r.nums && r.nums.length > 0 && r.nums.every((x) => x[3] && x[4]), JSON.stringify(r.nums));
+    check(N + ': icon từng skill đổi theo nhánh chính, đủ file icon và khung', !!r.icons && r.icons[0] >= 8 && !r.icons[1].length, JSON.stringify(r.icons && [r.icons[0], r.icons[1].slice(0, 5)]));
     if ((r.extra || []).length) check(N + ': cơ chế riêng vào đúng rổ', r.extra.every((x) => x[1]), JSON.stringify(r.extra));
   });
 

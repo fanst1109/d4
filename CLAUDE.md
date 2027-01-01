@@ -16,6 +16,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
    - Mọi file công thức nằm trong `data/formula/`, không để ở thư mục gốc.
    - `FORMULA.md` là nguồn chính, user tự viết. Khi file đổi thì cập nhật `js/calc.js` theo.
    - `FORMULA.md` chỉ ghi công thức chung cho mọi class. Cơ chế riêng của 1 class ghi ở `data/formula/FORMULA-<class>.md` (vd `FORMULA-rogue.md`).
+   - Luật chung user đã chốt (aspect 2H / Amulet, thứ tự Multiplicative, icon skill theo Upgrade…) có bảng "Tra nhanh luật chung" ở đầu `FORMULA.md`. Chốt thêm luật mới thì ghi vào đó.
    - Mục có `TODO:` thì hỏi user, không tự đoán.
    - Thấy FORMULA lệch với game / maxroll thì báo user, không tự sửa.
 4. **Validate bằng Playwright và có ảnh.**
