@@ -157,7 +157,7 @@
     let q = g.quality == null ? MAX_QUALITY : g.quality;
     (g.transfig || []).forEach((l) => {
       const d = lineDef(l.id, g, data);
-      if (d && /Item Quality/i.test(P.plain(d.text))) q += firstNumber(d.text);
+      if (d && /Item Quality/i.test(P.plain(d.text))) q += rollOf(g, l, d, 'transfig') ?? firstNumber(d.text);
     });
     return q;
   }
@@ -178,18 +178,29 @@
     return String(Math.round(x * 10) / 10);
   }
   // pre: hệ số GetTotalAffixBonus() nằm TRONG công thức của affix (gscale) → Round(gốc × pre) rồi mới × k (như maxroll)
-  function scaleText(html, k, isInt, pre) {
+  // roll: số gốc user chọn thay cho MAX (chỉ số đầu tiên của dòng)
+  function scaleText(html, k, isInt, pre, roll) {
     let first = null;
     const out = String(html).split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part
       : part.replace(/\d+(?:\.\d+)?/g, (tok) => {
-        let v = parseFloat(tok);
+        const own = first == null && roll != null;
+        let v = own ? roll : parseFloat(tok);
         if (pre) v = Math.round(v * pre);
         v *= k;
         if (isInt) v = Math.floor(v + 1e-9);
         if (first == null) first = v;
-        return k === 1 && !pre ? tok : `<span class="v">${fmtVal(v, tok)}</span>`;
+        return k === 1 && !pre && !own ? tok : `<span class="v">${fmtVal(v, tok)}</span>`;
       }))).join('');
     return { html: out, value: first == null ? 0 : first };
+  }
+
+  // Số gốc user nhập cho dòng của đồ Legendary (Line.roll), trong khoảng min – MAX của affix; null = MAX.
+  // Như maxroll: dòng Greater (và Tempering) luôn MAX. Mythic Unique luôn MAX (user chốt).
+  const canRoll = (g, l, def, kind) => !!def && def.min != null && g.kind === 'legendary' && kind !== 'temper' && !(l.greater && kind === 'affix');
+  function rollOf(g, l, def, kind) {
+    if (!canRoll(g, l, def, kind) || !Number.isFinite(l.roll)) return null;
+    const max = Math.abs(firstNumber(def.text)), r = Math.max(def.min, l.roll);
+    return r < max ? r : null;
   }
 
   // Mọi dòng của 1 món: { affixes, tempers, transfig } — mỗi dòng
@@ -211,7 +222,10 @@
       const mw = def.nomod && !def.gscale ? 0 : q / 100 + (upgrade ? UPGRADE_BONUS : 0);
       const bonus = 1 + (greater ? GREATER_BONUS : 0) + mw;
       const k = def.gscale ? mult : mult * (def.nomod ? 1 : bonus);
-      const sc = scaleText(def.text, k, def.int, def.gscale ? bonus : 0);
+      const pre = def.gscale ? bonus : 0, sc = scaleText(def.text, k, def.int, pre, rollOf(g, l, def, kind));
+      // khoảng nhập trên UI: số đang hiện (đã nhân Quality / Masterwork / 2H); toRoll đổi ngược về số gốc
+      const shown = (roll) => Math.abs(firstNumber(scaleText(def.text, k, def.int, pre, roll).html));
+      const range = canRoll(g, l, def, kind) ? { min: shown(def.min), max: shown(null), toRoll: (x) => x / k / (pre || 1) } : null;
       let cls = kind === 'temper' ? 'l-tempered' : kind === 'transfig' ? 'l-cube l-transfig' : 'l-affix';
       if (kind !== 'transfig' && kind !== 'temper') {
         if (greater && upgrade) cls = 'l-greater-crit';
@@ -219,7 +233,7 @@
         else if (greater) cls = 'l-greater';
       }
       const ucls = mw > 0.75 ? 'u4' : mw > 0.5 ? 'u3' : mw > 0.25 ? 'u2' : mw > 0 ? 'u1' : '';
-      return { id: l.id, kind, def, text: sc.html, value: sc.value, greater, upgrade, cls, ucls, src: l };
+      return { id: l.id, kind, def, text: sc.html, value: sc.value, greater, upgrade, cls, ucls, range, src: l };
     };
     res.affixes = affixList(g, data).map((l) => make(l, 'affix')).filter(Boolean);
     res.tempers = (g.tempers || []).map((l) => make(l, 'temper')).filter(Boolean);

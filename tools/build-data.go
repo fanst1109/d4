@@ -954,8 +954,17 @@ func (p *parser) call(name string, a []float64, raw []string) float64 {
 		return math.Abs(arg(0))
 	case "RandomInt", "RandomFloat", "FloatRandomRangeWithInterval", "FloatRangeWithInterval",
 		"FloatRandomRangeWithIntervalUniqueAffixPityBonus":
+		if p.st.lowRoll { // số nhỏ nhất: RandomX(min, max) · …WithInterval(bước, min, max)
+			if strings.HasPrefix(name, "Random") {
+				return arg(0)
+			}
+			return arg(1)
+		}
 		return last() // MAX
 	case "SharedRandomFloat":
+		if p.st.lowRoll {
+			return 0
+		}
 		return 1
 	case "GetCollectiblePowerEquippedSlotIndex": // không gắn = -1 (như maxroll)
 		return -1
@@ -1071,6 +1080,8 @@ type Stats struct {
 	// raw: số bị làm tròn khi hiển thị thì kèm giá trị gốc <span class="rv" data-v="9.75">9.8</span>
 	// (aspect / unique: JS nhân stack với giá trị gốc, FORMULA §6.4c)
 	raw bool
+	// lowRoll: dòng random lấy giá trị nhỏ nhất thay vì MAX (khoảng min – max của affix)
+	lowRoll bool
 }
 
 func (s *Stats) perr(expr string) {
@@ -2484,10 +2495,12 @@ type ULine struct {
 }
 
 type Affix struct {
-	ID    string   `json:"id"`
-	Kind  string   `json:"kind"` // affix | implicit | temper | transfig
-	Name  string   `json:"name,omitempty"`
-	Text  string   `json:"text"`
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // affix | implicit | temper | transfig
+	Name string `json:"name,omitempty"`
+	Text string `json:"text"` // giá trị MAX
+	// affix / transfig có khoảng random: số nhỏ nhất của dòng (số đầu tiên trong text)
+	Min   *float64 `json:"min,omitempty"`
 	Slots []string `json:"slots"`
 	// affix vũ khí chỉ roll trên một số loại (Dagger / Sword / Bow / Crossbow); trống = không giới hạn
 	Types []string `json:"types,omitempty"`
@@ -3499,6 +3512,27 @@ func (b *Builder) buildTorment(out *Out) {
 	}
 }
 
+// affixMin: số đầu tiên của dòng khi roll thấp nhất; nil nếu dòng không có khoảng random.
+var reFirstNum = regexp.MustCompile(`\d+(?:\.\d+)?`)
+
+func (b *Builder) affixMin(a M, maxText string) *float64 {
+	b.st.lowRoll = true
+	low := strings.Join(b.affixAttrTexts(a), "<br>")
+	b.st.lowRoll = false
+	first := func(s string) float64 {
+		v, err := strconv.ParseFloat(reFirstNum.FindString(strings.ReplaceAll(stripTags(s), ",", "")), 64)
+		if err != nil {
+			return 0
+		}
+		return v
+	}
+	lo, hi := first(low), first(maxText)
+	if lo <= 0 || lo >= hi {
+		return nil
+	}
+	return &lo
+}
+
 func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string, extra *Affix) {
 	texts := b.affixAttrTexts(a)
 	if len(texts) == 0 {
@@ -3568,6 +3602,9 @@ func (b *Builder) addAffix(byText map[string]*Affix, id string, a M, kind string
 	af := &Affix{ID: id, Kind: kind, Name: b.affixName(id), Text: text, Slots: slots, Types: types, Tags: tags, NoMod: ignoresBonuses(a), Int: intAttrs(a), GScale: bonusInFormula(a)}
 	if extra != nil {
 		af.Recipe, af.Group = extra.Recipe, extra.Group
+	}
+	if kind == "affix" || kind == "transfig" {
+		af.Min = b.affixMin(a, text)
 	}
 	byText[key] = af
 }

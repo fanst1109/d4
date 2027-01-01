@@ -525,6 +525,10 @@ select.input { cursor: pointer; }
 .ed-line { flex-wrap: wrap; }
 .ed-line .txt[title] { cursor: pointer; }
 .ed-line .txt[title]:hover { text-decoration: underline dotted #666; }
+/* số sửa được trong dòng item, như .d4t-HoverNumber của maxroll */
+.hover-num { position: relative; display: inline-block; padding: 0 2px; background: #1b1b1d; border: 1px solid #2b2b2e; border-radius: 4px; cursor: text; }
+.hover-num input { position: absolute; z-index: 1; left: -1px; top: -1px; width: 86px; height: calc(100% + 2px); box-sizing: border-box; padding: 0 2px; opacity: 0; background: #1b1b1d; border: 1px solid var(--blue); border-radius: 4px; outline: none; color: inherit; font: inherit; }
+.hover-num:hover input, .hover-num input:focus { opacity: 1; }
 .ed-repl { flex-basis: 100%; }
 /* nút buff kiểu maxroll (d4t-mod-buffs): ★ greater, ◆ masterwork upgrade — sprite tt-bullets */
 .ed-line .buff { appearance: none; border: 0; padding: 0; width: 24px; height: 24px; cursor: pointer; background: url(../assets/ui/tt-bullets.webp) 0 0 / 264px 48px; filter: saturate(.05) brightness(.5); }

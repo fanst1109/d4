@@ -373,15 +373,49 @@
     };
     const unCustom = (g2) => { if (g2.kind === 'unique' && !g2.custom) { g2.affixes = P.calc.affixList(g2, D()).map((x) => ({ ...x })); g2.custom = true; } };
 
+    // Số của dòng sửa được như maxroll (.d4t-HoverNumber): rê / bấm vào số → ô nhập, tooltip là khoảng min – max
+    function numberEdit(txt, line, l) {
+      const walk = document.createTreeWalker(txt, NodeFilter.SHOW_TEXT);
+      let n = walk.nextNode();
+      while (n && !/\d/.test(n.data)) n = walk.nextNode();
+      if (!n) return;
+      const m = n.data.match(/\d[\d,]*(?:\.\d+)?/), { min, max, toRoll } = line.range;
+      const val = (s) => parseFloat(s.replace(/,/g, '')), num = h('span', m[0]);
+      // dòng % và số lẻ: bước 0.1, còn lại bước 1
+      const step = !line.def.int && max < 100 && (/%/.test(P.plain(line.def.text)) || max % 1 || min % 1) ? 0.1 : 1;
+      const inp = h('input', {
+        type: 'number', min, max, step, value: val(m[0]), 'aria-label': 'Giá trị của dòng',
+        onclick: (e) => e.stopPropagation(),
+        onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+        onchange: (e) => {
+          const x = parseFloat(e.target.value);
+          if (Number.isFinite(x) && x < max) l.roll = toRoll(Math.max(min, x)); else delete l.roll;
+          commit();
+          if (/Item Quality/i.test(line.text)) { draw(); return; } // đổi Quality → mọi dòng đổi theo
+          // chỉ cập nhật số và dải Sát thương, không vẽ lại để còn bấm tiếp mũi tên / nút khác
+          const now = P.calc.itemLines(slot, g, D())[kindKey(line.kind)][(g[kindKey(line.kind)] || []).indexOf(l)];
+          const shown = P.plain(now.text).match(/\d[\d,]*(?:\.\d+)?/)[0];
+          num.textContent = shown; e.target.value = val(shown);
+          const dd = dlg.querySelector('.dmg-delta');
+          if (dd) dd.replaceWith(dmgDelta());
+        },
+      });
+      const box = h('span.hover-num', { title: [min, max].map((x) => x.toLocaleString('en-US')).join('–'), onclick: (e) => e.stopPropagation() }, num, inp);
+      n.replaceWith(n.data.slice(0, m.index), box, n.data.slice(m.index + m[0].length));
+    }
+    const kindKey = (kind) => ({ affix: 'affixes', temper: 'tempers', transfig: 'transfig' }[kind]);
+
     function lineRow(key, arr, i, kind, line) {
       const l = arr[i];
       const q = P.calc.itemQuality(g, D());
       const canUp = kind !== 'transfig' && (!line.def.nomod || line.def.gscale) && q >= P.calc.MAX_QUALITY; // dòng skill (gscale): Round(gốc × (1 + Greater + Quality + Masterwork)) như maxroll
       const upOther = [...(g.affixes || []), ...(g.tempers || [])].some((x) => x !== l && x.upgrade);
       const repl = openSec === key + '#' + i;
+      const txt = h('div.txt.' + (line.ucls || 'u0'), { html: line.text, title: 'Bấm để đổi affix', onclick: () => { openSec = repl ? null : key + '#' + i; draw(); } });
+      if (line.range) numberEdit(txt, line, l);
       return h('div.ed-line' + (repl ? '.open.cbx' : ''),
         h('span.bul.' + line.cls.split(' ')[0]),
-        h('div.txt.' + (line.ucls || 'u0'), { html: line.text, title: 'Bấm để đổi affix', onclick: () => { openSec = repl ? null : key + '#' + i; draw(); } }),
+        txt,
         h('div.ctl',
           kind === 'affix' ? tipBtn(h('button.buff.greater' + (l.greater ? '.on' : ''), {
             onclick: () => { ensureCustom(); g.affixes[i].greater = !g.affixes[i].greater; commit(); draw(); },
@@ -405,7 +439,7 @@
             'Bỏ dòng này', (g2) => { if (kind === 'affix') unCustom(g2); g2[kind === 'affix' ? 'affixes' : key === 'tempers' ? 'tempers' : key].splice(i, 1); })),
         repl ? h('div.ed-repl', comboPanel({
           pool: poolOf(kind), taken: new Set(arr.map((x) => x.id)), group: kind === 'temper', title: kind === 'transfig' ? 'Transfigured' : null, preview: previewOf(kind),
-          onPick: (a) => { if (kind === 'affix') ensureCustom(); const tgt = kind === 'affix' ? g.affixes : arr; tgt[i] = { ...tgt[i], id: a.id }; openSec = null; commit(); draw(); },
+          onPick: (a) => { if (kind === 'affix') ensureCustom(); const tgt = kind === 'affix' ? g.affixes : arr; tgt[i] = { ...tgt[i], id: a.id }; delete tgt[i].roll; openSec = null; commit(); draw(); },
         }, () => { openSec = null; draw(); })) : null);
     }
 
@@ -645,7 +679,7 @@
         h('div.dlg-body', body),
         dmgDelta(),
         h('div.dlg-foot',
-          h('span.muted.sm', 'Giá trị luôn max · ★ Greater +25% · ◆ Masterwork +50% · Quality +1%/điểm'),
+          h('span.muted.sm', (g && g.kind === 'legendary' && tab === 'edit' ? 'Mặc định max, rê vào số để chỉnh' : 'Giá trị luôn max') + ' · ★ Greater +25% · ◆ Masterwork +50% · Quality +1%/điểm'),
           h('span.grow'),
           h('button.btn.primary', { onclick: close }, '✓ Done')));
       const ed = dlg.querySelector('.ed');
