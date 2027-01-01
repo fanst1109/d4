@@ -116,3 +116,6 @@ Thorns = Σ "+N Thorns" × (1 + Σ "+N% Thorns") × Π (1 + các dòng [x])     
 | Payback + Bristling Vengeance | 150%, không tăng theo rank |
 | Primary Spirit Hall Gorilla | 150% mỗi lần tung skill Gorilla có đòn đánh, không tăng theo rank. Wumba's Embrace (5): × 3.5 = 525% |
 | Balazan's Maxtlatl | 195% mỗi lần tung + độc 100% của đòn đó trong 3 giây × 4 (đủ stack) |
+
+- Armored Hide B: app tính 1 lần Evade cho mỗi lần bật. Build Evade liên tục trúng nhiều lần trong lúc Armored Hide còn bật → tự nhân thêm.
+- Hesha e Kesungi: bật khi The Protector ở trên bar, hoặc có Bliss of the Multitude (5) và 1 skill Gorilla trên bar (bộ này tự gọi The Protector, 5% mỗi lần tung, kéo dài 10 giây; tính lúc đang có).

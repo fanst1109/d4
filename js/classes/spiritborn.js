@@ -157,7 +157,7 @@
     'Nesekem, the Herald': () => [[1, null, CC]],
     'Fists of Fate': (n) => [[(n[0] + n[1]) / 2 - 1]],
     'Craze of the Dead God': (n) => [[-n[0], 'hit']],
-    'Hesha e Kesungi': (n) => [[n[0], 'tags:Gorilla&onbar:The Protector&nocc'], [n[0] * 2, 'tags:Gorilla&onbar:The Protector&cc', null, 'Knocked Down / Boss']],
+    'Hesha e Kesungi': (n) => [[n[0], 'tags:Gorilla&protector&nocc'], [n[0] * 2, 'tags:Gorilla&protector&cc', null, 'Knocked Down / Boss']],
     'Harmony of Ebewaka': (n) => [[(e) => n[0] * spiritsOf(e)]],
     "Loyalty's Mantle": (n) => [[n[2], 'loyal'], [n[1], 'loyal', COST]],
     'Protection of the Prime': (n) => [[n[0], null, DR]],
@@ -390,11 +390,13 @@
       base: (e, a) => !!e.sk && e.sk.s.tags.includes(a[0]),
       loyal: (e) => { const m = matched(e); return !!m && !!e.sk && e.sk.s.tags.includes(m[0]); },
       spirits2: (e) => SPIRITS.filter((x) => e.bar.some((id) => e.data.skills[id].tags.includes(x))).length > 1,
+      // The Protector có mặt: trên bar, hoặc Bliss of the Multitude (5) tự gọi khi tung skill Gorilla
+      protector: (e) => e.onBar(PROTECTOR) || (e.setCount('Bliss of the Multitude', 5) && e.bar.some((id) => e.tags(id).includes('Gorilla'))),
       circle: (e) => ['Plains', 'Forest', 'Soil', 'Sky'].some((x) => e.wears(`Aspect of ${x} Power`)),
       hunterhall: (e) => e.onBar(HUNTER) && !e.mech(HALL[0][1]),
     },
     COND_LABEL: { fero: 'có Ferocity', resolve: 'có Resolve', weaken: 'quái Weakened', hinder: 'quái Hindered / Weakened', poisoned: 'quái dính độc', nocc: 'quái không bị CC', nonelite: 'không phải Elite', base: (a) => 'Base Spirit ' + a,
-      loyal: '2 Spirit Hall cùng thú, skill của thú đó', spirits2: 'bar có 2 Base Spirit', circle: 'có Mystic Circle', hunterhall: 'bar có The Hunter' },
+      loyal: '2 Spirit Hall cùng thú, skill của thú đó', spirits2: 'bar có 2 Base Spirit', protector: 'có The Protector', circle: 'có Mystic Circle', hunterhall: 'bar có The Hunter' },
     GLYPH: [[/while Healthy/, 'healthy'], [/Pestilent Swarms/, 'part:Pestilent Swarm'], [/Storm Feather/, 'part:Storm Feather'], [/Mystic Circle/, 'other']],
     LINES: [
       [new RegExp(` (${SPIRIT}|Incarnate|Focus|Potency|Mobility|Defensive|Summon) (?:Skill )?Damage$`), 'tags:$1'],

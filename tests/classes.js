@@ -59,6 +59,10 @@ module.exports = {
         const a = at(HIDE, ['UpgradeB']), b = at(HIDE, ['UpgradeB', 'Side2']), c = at(S + 'Gorilla_Basic', ['UpgradeA'], [pr]), z = at(S + 'Centipede_Focus', [], [pr]);
         ok('Thorns: Armored Hide 200% + 300%, nhánh Thorns +20%, Razorplate trung bình 97.5% chỉ vào đòn Thorns', [a.map((x) => +x.raw.toFixed(1)), +(b[0].flat / a[0].flat).toFixed(3), a[0].pools.src.filter((x) => x.on && /Razorplate/.test(x.label)).map((x) => +x.value.toFixed(3))], [[200, 300], 1.2, [0.975]]);
         ok('Thorns: Rock Splitter 100% + Primary Gorilla 150%, Shattered Stone cộng 3,489 Thorns; Toxic Skin không có đòn đánh → không có', [c.map((x) => +x.raw.toFixed(1)), Math.round(c[0].flat - a[0].flat), z.length], [[100, 150], 3489, 0]); }
+      { const v = P.variant(), D = P.data(), ROCK = S + 'Gorilla_Basic', old = v.talisman, seal = { id: Object.values(D.seals).sort((a, b) => b.slots - a.slots)[0].id, affixes: [] }, set = Object.values(D.charmSets).find((x) => x.name === 'Bliss of the Multitude');
+        const at = (n) => { __wear(false); __learn(ROCK, []); v.mechanic = { sel: [], type: {} }; v.talisman = { seal, charms: set.members.slice(0, n).map((id) => ({ id, affixes: [] })) }; v.gear.Gloves = Object.assign(P.newGear('unique'), { unique: Object.values(D.uniques).find((u) => u.name === 'Hesha e Kesungi').id });
+          const r = P.calc.skillBreakdown(v, ROCK).poolsHit.src.filter((x) => x.on && /Hesha/.test(x.label)).length; v.gear.Gloves = null; v.talisman = old; return r; };
+        ok('Hesha e Kesungi: không có The Protector trên bar thì tắt, Bliss of the Multitude đủ 5 món tự gọi The Protector → bật', [at(3), at(5)], [0, 1]); }
       ok('Ultimate của Spiritborn gây damage', P.data().skills[S + 'Jaguar_Ultimate'].isPassive !== true && q(S + 'Jaguar_Ultimate').total > 0, true);`),
   },
   paladin: {
