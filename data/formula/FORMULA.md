@@ -36,7 +36,7 @@
 ## 0. Thông tin chung
 
 - Phiên bản game / season áp dụng: `Diablo 4 Season 16 (Patch 3.3.0 - Lord of Hatred)`
-- Level nhân vật mặc định: `70` (Paragon `328`)
+- Level nhân vật mặc định: `70` (Paragon tối đa `346` điểm, user chốt)
 - World Tier / độ khó (nếu ảnh hưởng công thức): `Pit / Tower` (Quái endgame mặc định có `monster_dr = 0.80`)
 
 ---
@@ -470,7 +470,7 @@ Dùng chung cho mọi skill, mọi class (như game / maxroll).
 ## 8. Ví dụ kiểm tra
 
 ```text
-Input (Test chuẩn cho Class Rogue - Level 70, Paragon 328):
+Input (Test chuẩn cho Class Rogue - Level 70, Paragon 346):
   class = "rogue"
   weapon_min = 1256
   weapon_max = 1884

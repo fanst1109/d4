@@ -484,7 +484,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('.sec-tab', { hasText: 'Paragon' }).click();
   await wait(200);
   // ---- Paragon: bấm thẳng vào socket chưa nối → tự cộng đường ngắn nhất + mở bảng glyph ----
-  check('Paragon tối đa 328 điểm', (await page.locator('#sec-paragon .points input').inputValue()) === '328');
+  check('Paragon tối đa 346 điểm', (await page.locator('#sec-paragon .points input').inputValue()) === '346');
   check('Glyph / node paragon không còn "?"', await page.evaluate(() => !JSON.stringify(P.data().paragon).includes('c-unk')));
   await page.evaluate(() => {
     const d = P.data().paragon, def = d.boards[P.variant().paragon.boards[0].id];

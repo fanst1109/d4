@@ -16,7 +16,7 @@
   'use strict';
   const { h } = P;
   const CELL = 64; // px / ô (= EM khi vẽ) — dùng cho tâm board khi animate xoay
-  const DEFAULT_MAX = 328; // tổng điểm paragon tối đa (user chốt 2026-12-31)
+  const DEFAULT_MAX = 346; // tổng điểm paragon tối đa (user chốt 2027-01-01)
 
   const pdata = () => (P.data() || {}).paragon;
   const pv = () => P.variant().paragon;
