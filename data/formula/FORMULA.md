@@ -286,7 +286,7 @@ effective_hp = max_life / (1 - total_dr)
 - Ba phần trên cộng với nhau, không nhân: giá trị = gốc × (1 + 0.25 nếu GA + quality / 100 + 0.50 nếu upgrade).
   Vd Dex gốc 121: Quality 25 → 151 · thêm GA → ×1.50 = 182 (làm tròn) · thêm upgrade → ×2.00 = 242.
 - Aspect trên vũ khí 2-Hand +100%, trên Amulet +50%: xem §6.2a.
-- Transfiguration: dòng "N%[x] <hệ> Damage" (vd 7.5%[x] Poison Damage) nhân độc lập vào independent_multiplier (Multiplicative).
+- Transfiguration: dòng "N%[x] <hệ> Damage" (gốc 4–5%, Quality 25 = 6.3%, thêm ◆ = 8.8%) nhân độc lập vào independent_multiplier (Multiplicative).
   Chỉ dòng "xN% All Damage Multiplier" mới cộng vào gear_elem_mult_list (rổ Gear [x]).
 - Dòng +Weapon Damage trên vũ khí: cộng thẳng vào weapon_min và weapon_max (không bị pha loãng bởi rổ khác, nhưng chỉ có tác dụng trên vũ khí trực tiếp dùng để thi triển kỹ năng).
 ```

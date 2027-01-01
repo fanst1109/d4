@@ -14,6 +14,8 @@ window.P.defineRules('3.3', (P) => {
     maxParagon: 346, // user chốt 2027-01-01
     maxQuality: 25, // Masterwork / Quality
     greaterBonus: 0.25, upgradeBonus: 0.5,
+    // max gốc chốt tay: datamine ghi công thức 4–6 nhưng giới hạn (tValueRange) 4–5; trong game Quality 25 = 6.3% (user chốt 4–5)
+    affixMax: [[/^X2_Transfiguration_DamageTypePercent_/, 5]],
     extraAmuletAspect: true, // Amulet có thêm 1 ô aspect (từ Season 13)
     removedIds: /^S15_Rune_/, // rune của season cũ: build cũ mở lại thì bỏ
 

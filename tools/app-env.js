@@ -13,7 +13,7 @@ module.exports = (cls, version) => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   [...html.matchAll(/src="(js\/[^"?]+)/g)].map((m) => m[1]).filter((f) => !/loader|app\.js/.test(f)).forEach(run);
   const P = w.P;
-  P.data = () => w.D4DATA[cls];
+  P.data = () => P.fixData(w.D4DATA[cls]);
   P.build = P.newBuild(cls);
   P.variant = () => P.build.variants[0];
   return P;

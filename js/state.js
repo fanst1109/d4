@@ -140,7 +140,15 @@
   // ---- State toàn cục ----
   P.build = P.newBuild();
 
-  P.data = () => (window.D4DATA || {})[P.build.cls] || null;
+  // số chốt tay đè lên data của version (rules affixMax), mỗi class làm 1 lần
+  const fixed = new WeakSet();
+  P.fixData = (d) => {
+    if (!d || fixed.has(d)) return d;
+    fixed.add(d);
+    (P.rules.affixMax || []).forEach(([re, max]) => Object.values(d.affixes || {}).forEach((a) => { if (re.test(a.id)) a.text = a.text.replace(/[\d.]+(?=%)/, max); }));
+    return d;
+  };
+  P.data = () => P.fixData((window.D4DATA || {})[P.build.cls] || null);
 
   // ---- Version data game (js/loader.js nạp data/<version>/<class>.js) ----
   P.dataVersions = () => ((window.D4VERSIONS || {}).list || []);
