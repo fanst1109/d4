@@ -329,6 +329,16 @@
     'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * 100, cond: 'types:Cold&cc', stacks: 100 }],
     // luôn Berserking (25%[x]) + đang Burning. Class có cơ chế Berserking riêng thì phần 25% nằm ở dòng Berserking
     'Blood-Mad Idol': (b, n) => [...(clsDef().berserkFrom ? [] : [{ bucket: b, value: 0.25, cond: null, part: 'Berserking' }]), { bucket: b, value: n[1], cond: null, part: 'Burning' }],
+    'Aspect of Frozen Memories': (b, n) => [{ bucket: b, value: n[0] * 3, cond: 'types:Cold&cc', part: 'Frozen' }],
+    'Aspect of Biting Cold': (b, n) => [{ bucket: b, value: n[0], cond: 'types:Cold' }],
+    'Aspect of Piercing Cold': (b, n) => [{ bucket: b, value: n[1], cond: 'cc' }],
+    'Writhing Aspect': (b, n) => [{ bucket: b, value: n[0] * 10, cond: 'dot', part: '10 giây' }],
+    'Aspect of Crippling Darkness': (b, n) => [{ bucket: b, value: n[0] * n[1], cond: 'type:Shadow', part: 'trung bình' }],
+    'Hellbent Commander Aspect': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Summon' }],
+    'Aspect of Reanimation': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Summon' }],
+    'Aspect of Frenzied Onslaught': () => [], // Attack Speed của Summon
+    'Aspect of Accursed Touch': () => [], // damage của linh hồn Vampiric Curse
+    'Wendigo Brand': (b, n) => [{ bucket: b, value: n[0], cond: 'other' }], // khi giết quái
     'Aspect of Creeping Death': (b, n) => n.map((value) => ({ bucket: b, value, cond: 'dot' })),
   };
   // name: tên hiệu ứng, để class khai báo riêng (fx trong js/classes/<class>.js); không có thì đọc mô tả
@@ -490,6 +500,9 @@
     for (const f of focus || []) { tags = tagIn(f); if (tags.length) break; }
     if (!tags.length) tags = tagIn(sentence);
     if (!sk && tags.length) c.push('tags:' + tags.join(','));
+    // "Your Arrow Storms deal …", "Your Stun Grenades deal …", "Your Grenades … deal …": chỉ đòn loại đó, không phải mọi damage
+    const own = !sk && !tags.length && sentence.match(/(?:\bYour |^\s*)(Stun Grenade|Grenade|Arrow Storm)s\b[^.]*\bdeals?\b/i);
+    if (own) c.push('tags:' + own[1]);
     const types = DAMAGE_TYPES.filter((d) => new RegExp('\\b' + d + '\\b').test(near));
     if (/Non-physical/i.test(near)) c.push('type:Non-Physical');
     else if (types.length) c.push('types:' + types.join(','));
@@ -507,6 +520,13 @@
   // text mô tả aspect / unique / node legendary / glyph: mỗi "N%[x]" là 1 hệ số nhân riêng (§6.2),
   // "N%[+]" (damage) vào rổ additive; Attack Speed / Crit Chance / Damage Reduction tách riêng.
   // Chỉ nhận số đi với "damage" (bỏ "35%[x] increased Lucky Hit Chance", "Resistance"…).
+  // câu ngay sau nói mức cao hơn khi đủ điều kiện → vẫn 1 dòng, giá trị đổi theo điều kiện (như Cheap Shot):
+  // "This bonus increases to 80%[x] against Healthy enemies." / "This bonus is doubled against Bosses."
+  const ALT_COND = { Healthy: 'healthy', Injured: 'injured', 'Crowd Controlled': 'cc', Bosses: 'elite' };
+  function altOf(o, t, i) {
+    const m = o.alt || !/mult/.test(o.bucket) ? null : t.slice(i).match(/^[^.%]*\.\s*This bonus (?:increases to ([\d.]+)%\[x\]|is doubled) against (Healthy|Injured|Crowd Controlled|Bosses)/i);
+    return m ? { alt: { cond: ALT_COND[m[2]], value: m[1] ? parseFloat(m[1]) / 100 : o.value * 2, note: 'với ' + m[2] } } : null;
+  }
   function readPower(html, multBucket, k) {
     const out = [];
     const t = plainBr(rawVals(html)).replace(/,(?=\d)/g, '').replace(/\s+/g, ' ')
@@ -537,7 +557,7 @@
       const perFero = m[2] === '[x]' && FERO_STACK.test(t.slice(t.lastIndexOf('. ', m.index) + 1).split(/\.(?:\s|$)/)[0]); // số stack thật của build: collect()
       // "… now grants an additional 250%[x]": cộng dồn vào hiệu ứng cũ (vd bonus set 5 món cộng vào bonus 2 món)
       const addl = /\badditional\s*\+?$/i.test(t.slice(Math.max(0, m.index - 14), m.index));
-      const outPush = (o) => out.push(Object.assign({}, o, perFero ? { fero: v / stacks } : stacks > 1 ? { stacks } : null, addl ? { addl: true, subject: t.slice(t.lastIndexOf('. ', m.index) + 1, m.index) } : null));
+      const outPush = (o) => out.push(Object.assign({}, o, altOf(o, t, re.lastIndex), perFero ? { fero: v / stacks } : stacks > 1 ? { stacks } : null, addl ? { addl: true, subject: t.slice(t.lastIndexOf('. ', m.index) + 1, m.index) } : null));
       // mệnh đề: tách theo ". " và ", and " (vd Malice: "…Vulnerable enemies, and 40%[x] … Knocked Down enemies")
       let sStart = Math.max(t.lastIndexOf('. ', m.index) + 1, t.lastIndexOf(', and ', m.index) + 1, 0);
       // " and <làm gì đó>ing … grants N%[x]" là hiệu ứng riêng: "… reduces your Ultimate Skills' active Cooldowns by 6 seconds
@@ -552,7 +572,12 @@
       const focus = [after.split(/ and |, /)[0], before.split(/, /).pop()];
       // "Marksman or Cutthroat Skills each grant a +15% Attack Speed bonus" (Fist of the Iron Rose): đủ cả 2 = +30%, nhóm 1
       if (/\w+ or \w+ Skills each grants? an?\s*\+?$/i.test(before) && /^\s*Attack Speed/i.test(after)) { outPush({ bucket: 'as_bucket_1_list', value: v * 2, cond: null }); continue; }
-      if (/^\s*(increased |bonus )?Attack Speed/i.test(after) || /Attack Speed( bonus)? (by|of)\s*\+?$/i.test(before)) { outPush({ bucket: 'as_bucket_1_list', value: v, cond: condFor(sentence, '') }); continue; }
+      if (/^\s*(increased |bonus )?Attack Speed/i.test(after) || /Attack Speed( bonus)? (by|of)\s*\+?$/i.test(before)) {
+        // "Critical Strikes with Core Skills increase your Attack Speed": buff cho người chơi, chỉ cần bar có skill loại đó
+        const c = condFor(sentence, '');
+        outPush({ bucket: 'as_bucket_1_list', value: v, cond: c && /\bincrease your Attack Speed|\bgrants? you\b/i.test(sentence) ? c.replace(/^tags:/, 'bar:') : c });
+        continue;
+      }
       // Cast Speed → nhóm 2: "Flurry gains +20% increased Cast Speed", "Cast Speed is increased by +50%", "Cast Speed by 5% …, up to 20%" (tính 20%)
       if (/^\s*(increased )?Cast Speed/i.test(after) || /Cast Speed (is )?(increased )?by\s*\+?$/i.test(before)) {
         const cap = /Cast Speed/i.test(before) && after.match(/up to ([\d.]+)%/i), own = ownSkill(sentence);
@@ -560,12 +585,19 @@
         continue;
       }
       if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: selfCond(sentence, false) }); continue; }
-      if (/^\s*(increased )?Damage Reduction/i.test(after)) { outPush({ bucket: 'dr_sources_list', value: v, cond: selfCond(sentence, true) }); continue; }
+      if (/^\s*(increased )?Damage Reduction/i.test(after)) {
+        // "4% Damage Reduction per Resolve, up to 40%" / "3% Damage Reduction, up to 13 enemies" / "8% …, up to 5 times": mức tối đa (§6.4c)
+        const top = stacks === 1 && after.match(/,? up to ([\d.]+)(%| (?:enemies|times))/i);
+        if (top) v = top[2] === '%' ? Math.max(v, parseFloat(top[1]) * (k || 1) / 100) : v * top[1]; outPush({ bucket: 'dr_sources_list', value: v, cond: selfCond(sentence, true) }); continue; }
       // "Resource Cost is increased by +30%" (Crown of Lucion) — × max stack (§6.4c)
       if (/Resource Cost (is )?increased by\s*\+?$/i.test(before)) { outPush({ bucket: 'resource_cost_inc', value: v }); continue; }
       // set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x]) → [x] nhân riêng (FORMULA-rogue R2)
       if (!m[2] && /\bdeals?\s*$/i.test(before) && /^\s*increased damage\b/i.test(after)) { outPush({ bucket: multBucket, value: v, cond: condFor(sentence, '') }); continue; }
       if (!m[2]) continue;
+      // "Poisoned enemies deal 10%[x] less damage to you", "apply 50%[x] more Chill", "3%[x] more Fury": không phải damage gây ra
+      if (/^\s*less damage/i.test(after) || /^\s*(?:more|increased) (?:Chill|Fury|Energy|Mana|Spirit|Essence|Vigor|Wrath|Faith)\b/i.test(after)) continue;
+      // "Marksman Skills deal 60%[x] increased Critical Strike Damage": chỉ đòn Crit
+      if (m[2] === '[x]' && /^\s*increased Critical Strike Damage/i.test(after)) { outPush({ bucket: 'crit_ind_list', value: v, cond: ['crit', condFor(sentence, '', focus)].filter(Boolean).join('&') }); continue; }
       // damage NHẬN vào ("you … take 200%[x] increased damage", "damage taken") — không phải damage gây ra;
       // "enemies take X% more damage" (debuff lên quái) vẫn tính
       const taker = before.slice(-80);
@@ -604,7 +636,7 @@
       if (pre && m[2] === '[x]' && /Critical Strike Damage$/i.test(pre[1])) { outPush({ bucket: 'crit_ind_list', value: v, cond: 'crit' }); continue; }
       // "Increase Stun Grenade damage by …" / "Increase Arrow Storms damage by …": chỉ skill loại đó
       const only = pre && pre[1].match(/^\s*Increase (?:Stun )?(Grenade|Arrow Storm)s? damage$/i);
-      if (only) { outPush({ bucket: multBucket, value: v, cond: 'tags:' + only[1] }); continue; }
+      if (only) { outPush({ bucket: multBucket, value: v, cond: 'tags:' + (/^\s*Increase Stun/i.test(pre[1]) ? 'Stun Grenade' : only[1]) }); continue; }
       // "…, your damage is increased by 8%[x]" (Expectant): mọi damage — vế trước chỉ là điều kiện kích hoạt (luôn tính max)
       if (pre && /^\s*your damage$/i.test(pre[1])) { outPush({ bucket: m[2] === '[x]' ? multBucket : 'dmg_add_list', value: v, cond: null }); continue; }
       // vế thứ 2 sau "… by 78%[x] and Non-Physical damage by 78%[x]" (Etna): điều kiện chỉ lấy từ chính vế đó
@@ -1686,6 +1718,12 @@
 
     // "N%[x] … per stack of Ferocity" (Scoundrel's Kiss, nhánh Ferocity của skill): × số stack tối đa của build
     src.filter((x) => x.fero).forEach((x) => { x.value = x.fero * fero.max; x.label += ` (${fero.max} Ferocity)`; x.cond = x.cond ? x.cond + '&ferocity' : 'ferocity'; });
+
+    // "30%[x] damage from your Damage with Ultimate bonus … Maximum Bonus: 60%[x]" (No Witnesses): % × tổng dòng Ultimate Damage của build
+    src.filter((x) => x.ofTag).forEach((x) => {
+      const sum = src.filter((y) => y.bucket === 'dmg_add_list' && y.cond === 'tag:' + x.ofTag.tag && !y.unmet).reduce((a, y) => a + y.value, 0);
+      x.value = Math.min(x.ofTag.max, x.ofTag.k * sum);
+    });
 
     // điều kiện → bật/tắt; damage type "auto": skill đang Imbued → hệ của Imbuement, không thì Physical
     const dtype = ctx.dtype === 'auto' ? ((imbue && imbue.elem) || (cdef.dtype && sk && cdef.dtype(sk.id, env.mods(sk.id), env)) || 'Physical') : ctx.dtype;

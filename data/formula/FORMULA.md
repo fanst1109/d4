@@ -353,6 +353,11 @@ Chung cho MỌI aspect, MỌI class:
   Mô tả không ghi số tối đa thì lấy theo cơ chế game (maxroll): Ferocity tối đa 4 stack (Scoundrel's Kiss 19.5% × 4 = 78%[x]).
   Signet of Pelghain tối đa 100 stack (quái Frozen 100 giây): 19.5% × 100 = 1950%[x].
   giá trị = giá trị mỗi stack × N (cộng trong cùng nguồn), vd Crown of Lucion: 9.75%[x] × 6 = 58.5%[x].
+- "This bonus increases to N%[x] against Healthy / Injured / Crowd Controlled enemies", "is doubled against Bosses": vẫn 1 dòng,
+  đủ điều kiện thì lấy mức cao.
+- Chỉ áp cho đòn được nhắc tên: "Your Arrow Storms deal…", "Stun Grenades deal…", "Summon damage" không nhân vào skill khác.
+- "[x] increased Critical Strike Damage" chỉ nhân đòn Crit. "less damage to you", "more Chill", "more Fury" không phải damage gây ra.
+- "Lucky Hit / tỉ lệ P% deal N%[x]": tính trung bình P × N.
 - Mọi chỉ số khác trong cùng câu cũng × N, vd Crown of Lucion: Resource Cost +30% × 6 = +180%.
 - Resource cost của skill: cost = base_cost × (1 + Σ resource_cost_increase) × (1 − Σ resource_cost_reduction)
   (resource_cost_reduction: các dòng "X% Resource Cost Reduction" cộng chung).

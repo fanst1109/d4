@@ -32,6 +32,17 @@
     'Aspect of Volatile Shadows': (b, n) => [{ bucket: b, value: 0, dyn: (e) => n[0] * e.rank, cond: 'skill:Shadow Imbuement', part: '× Skill Rank' }],
     // "their damage" = damage của Arrow Storm, không phải mọi skill; đủ stack 120%[x]
     'Aspect of Arrow Storms': (b, n) => [{ bucket: b, value: n[1], cond: 'tags:Arrow Storm' }],
+    'Orphan Maker': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Basic,Core' }], // Reload Skills = Basic và Core
+    "Pitfighter's Gull": (b, n) => [{ bucket: b, value: n[1], cond: 'tags:Grenade' }],
+    'Aspect of Imitated Imbuement': (b, n) => [{ bucket: b, value: n[0], cond: 'bar:Imbuement&type:Non-Physical' }],
+    'Impairing Aspect': (b, n) => [{ bucket: b, value: n[0] * n[1], cond: 'tags:Marksman', part: 'trung bình' }], // tỉ lệ × phần tăng
+    'glyph:Grenadier+': (b, n) => [{ bucket: b, value: n[1], cond: 'tags:Grenade&not:Ultimate' }],
+    // 30% của tổng "Ultimate Damage", tối đa 60%[x]; tung Ultimate xong thì mọi skill khác cũng nhận
+    'node:No Witnesses': (b, n) => [{ bucket: b, value: 0, ofTag: { tag: 'Ultimate', k: n[0], max: n[n.length - 1] }, cond: 'bar:Ultimate' }],
+    'Rogue_DeathTrap:UpgradeA': (b, n) => [{ bucket: b, value: n[n.length - 1], cond: 'skill:Death Trap' }],
+    'Rogue_DeathTrap:Mod9': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Trap&onbar:Death Trap' }],
+    'Rogue_PoisonTrap:Mod10': (b, n) => [{ bucket: b, value: n[0], cond: 'type:Non-Physical&onbar:Poison Trap' }],
+    'Rogue_ShadowImbue:Mod7': (b, n) => [{ bucket: 'crit_chance', value: n[0], cond: 'onbar:Shadow Imbuement' }],
     // 20%[x] + 25% cơ hội gây gấp đôi = trung bình ×1.25
     'Rogue_RainofArrows:Side2': (b, n) => [{ bucket: b, value: n[0], cond: 'skill:Rain of Arrows' }, { bucket: b, value: n[1], cond: 'skill:Rain of Arrows', part: 'Double Damage, trung bình' }],
     'mech:Rogue_Talent_Mechanic_T1_N3': () => [{ bucket: 'passive_mult_list', value: 0, dyn: combo, cond: 'combo', part: '3 điểm' }],

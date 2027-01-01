@@ -57,6 +57,7 @@
 ## R4. Paragon riêng của Rogue
 
 ```text
+No Witnesses: 30% × tổng các dòng Ultimate Damage của build, tối đa 60%[x]; bar có Ultimate thì mọi skill đều nhận (datamine maxroll)
 - "Enemies damaged by your A, B, C, or D Skills take N%[x] increased damage each" (Tricks of the Trade): mỗi loại skill là 1 debuff riêng
   → N%[x] mỗi loại, nhân riêng; tính đủ cho loại có skill trên bar (đủ 4 loại: 1.2⁴ = ×2.07).
 - Glyph Bane "Poisoning damage effects have a 20% chance to deal double": trung bình = 0.8 × 1 + 0.2 × 2 = ×1.20, nhân riêng trong glyph_mult_list,
