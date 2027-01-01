@@ -227,7 +227,7 @@
   let listSeason = ''; // season đang lọc ('' = tất cả, 0 = chưa rõ)
   const seasonName = (n) => (n ? 'S' + n : 'Chưa rõ season');
   function myBuilds() {
-    const body = h('div');
+    const body = h('div.builds');
     let note = 'Đang tải danh sách…', err = false, busy = false;
     const act = (fn) => async () => { // 1 thao tác 1 lúc
       if (busy) return;
@@ -239,8 +239,9 @@
     const openIt = (it) => act(async () => { await P.store.open(it.id); close(); })();
     const row = (it) => h('div.build-item' + (it.id === P.store.currentId ? '.on' : ''), { role: 'button', tabIndex: 0, title: 'Mở build này',
       onclick: (e) => { if (!e.target.closest('button')) openIt(it); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openIt(it); } },
-      h('div.grow', h('b', it.name || 'Build'), h('div.muted.sm', seasonName(it.season) + ' · ', new Date(it.updated).toLocaleString('vi-VN'),
-        it.remote && !it.dirty ? null : h('span.c-warn', it.dirty ? ' · chưa đưa lên được' : ' · chỉ có trên máy này'))),
+      h('b.build-name', { title: it.name || 'Build' }, it.name || 'Build'),
+      h('span.build-meta', { title: 'Lưu lúc ' + new Date(it.updated).toLocaleString('vi-VN') }, it.remote && !it.dirty ? null : h('span.c-warn', (it.dirty ? 'chưa đưa lên được' : 'chỉ có trên máy này') + ' · '),
+        seasonName(it.season) + ' · ' + new Date(it.updated).toLocaleDateString('vi-VN')),
       it.remote && !it.dirty ? null : h('button.btn.sm', { title: 'Đưa vào danh sách chung, ai mở trang cũng thấy', onclick: act(() => P.cloud.push([it.id])) }, 'Đưa lên'),
       h('button.btn.ghost.sm', { onclick: act(async () => { if (confirm('Xoá "' + it.name + '"?' + (it.remote ? ' Build sẽ mất khỏi danh sách chung của mọi người.' : ''))) await P.store.remove(it.id); }) }, 'Xoá'));
     const draw = () => {
@@ -250,12 +251,14 @@
       if (!groups.some(([c]) => c.id === listCls)) listCls = '';
       const chip = (id, name, n) => h('button.btn.sm' + (listCls === id ? '.primary' : ''), { onclick: () => { listCls = id; draw(); } }, name + ' (' + n + ')');
       const sChip = (n, name, k) => h('button.btn.sm' + (listSeason === n ? '.primary' : ''), { onclick: () => { listSeason = n; draw(); } }, name + ' (' + k + ')');
+      const top = (P.$('.build-list', body) || {}).scrollTop || 0;
       body.replaceChildren(
         h('div.build-cls.build-season', sChip('', 'Mọi season', every.length), seasons.map((n) => sChip(n, seasonName(n), every.filter((x) => (x.season || 0) === n).length))),
         h('div.build-cls', chip('', 'Tất cả', all.length), groups.map(([c, l]) => chip(c.id, c.name, l.length))),
         h('div.build-list', groups.filter(([c]) => !listCls || c.id === listCls).map(([c, l]) => [h('div.build-head', c.name), l.map(row)]),
           all.length || !P.cloud.rows() ? null : h('div.muted', 'Chưa có build nào.')),
-        h('p.sm.' + (err ? 'c-warn' : 'muted'), { style: { marginTop: '12px' } }, note));
+        h('p.sm.' + (err ? 'c-warn' : 'muted'), { style: { margin: '10px 0 0' } }, note));
+      const ul = P.$('.build-list', body); ul.scrollTop = top; // xoá / tải lại không nhảy về đầu
     };
     const close = P.modal('Danh sách build', body, {
       footer: (close) => [

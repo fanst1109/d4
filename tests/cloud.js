@@ -66,6 +66,11 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await chips.filter({ hasText: 'S' + sea[1] }).click();
     const only1 = [await item(a, 'Cloud test 1').count(), await item(a, 'Cloud test season').count()];
     await chips.first().click();
+    const fitBox = await a.evaluate(() => { // 40 build: khung vừa màn hình, mỗi build 1 dòng, chỉ danh sách cuộn
+      const ul = P.$('.builds .build-list'), it = P.$('.build-item', ul), m = P.$('.modal').getBoundingClientRect.bind(P.$('.modal'));
+      for (let i = 0; i < 40; i++) ul.append(it.cloneNode(true));
+      const w = P.$('.modal-wrap'); return { row: it.offsetHeight, fit: m().bottom <= innerHeight, page: w.scrollHeight <= w.clientHeight, scroll: ul.scrollHeight > ul.clientHeight }; });
+    check('Danh sách build: mỗi build 1 dòng, khung vừa màn hình, chỉ danh sách cuộn', fitBox.row <= 40 && fitBox.fit && fitBox.page && fitBox.scroll, JSON.stringify(fitBox));
     await a.keyboard.press('Escape');
     await a.evaluate((api) => fetch(api + '?id=cloudtestsea', { method: 'DELETE' }), API);
     check('Danh sách chung: lưu kèm season, hiện nhãn và lọc theo season', sea[0] > 0 && sea[0] === sea[1] && tagS.includes('S' + sea[1] + ' · ') && only0.join() === '0,1' && only1.join() === '1,0', JSON.stringify([sea, tagS, only0, only1]));
