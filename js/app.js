@@ -139,8 +139,9 @@
   }
 
   // ---------- sidebar ----------
+  const SHOW_CONTENTS = false; // tạm ẩn mục lục, nhường chỗ cho Stats (user chốt) — đổi true để hiện lại
   function sidebar() {
-    const toc = h('div.card',
+    const toc = SHOW_CONTENTS && h('div.card',
       h('div.side-head', '☰ Contents'),
       h('nav.toc', SECTIONS.map((s, i) => h('a', {
         href: '#sec-' + s.id,
@@ -156,7 +157,7 @@
         h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); afterSave(); } }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
         h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
-    return [h('div.side-scroll', toc, P.sideStats()), profile];
+    return [h('div.side-scroll', toc || null, P.sideStats()), profile];
   }
 
   // Lưu build không đổi nội dung nào ngoài giờ "Lưu lần cuối" → chỉ vẽ lại hero, phần còn lại (Stats…) đứng yên

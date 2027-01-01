@@ -656,7 +656,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const f2 = (x) => '×' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return {
       last: last.querySelector('.sec-title').textContent, order: order.join(','),
-      inStats: !!document.querySelector('.stats-card .dm-sec'), toc: [...document.querySelectorAll('nav.toc a')].some((a) => /Damage Modifiers/.test(a.textContent)),
+      inStats: !!document.querySelector('.stats-card .dm-sec'), toc: !document.querySelector('nav.toc') && document.querySelector('.side-scroll').firstElementChild.matches('.stats-card'), // Contents tạm ẩn, Stats lên đầu cột
       groups: [...last.querySelectorAll('.dm-title')].map((e) => e.textContent).join(','),
       mixed: offNames.filter((n) => /^(All Damage|Damage Over Time|Vulnerable Damage|Critical Strike Damage|Damage with|Damage vs)/.test(n)),
       add: foot('Additive') === f2(b.poolsHit.add), gear: foot('Multiplier') === f2(b.poolsHit.gear), ind: foot('Multiplicative') === f2(b.poolsHit.ind * 1.2 * 1.5),
@@ -1481,6 +1481,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     perm.names === 0 && perm.tags === 'Ultimate,Cutthroat' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
 
   // ---- Bấm Lưu build: bảng Stats giữ vị trí cuộn ----
+  const svVp = page.viewportSize(); // màn hình thấp: bảng Stats chắc chắn phải cuộn
+  await page.setViewportSize({ width: svVp.width, height: 620 }); await page.waitForTimeout(200);
   const sv = await page.evaluate(() => {
     const cur = () => ['.side-col .side-scroll', '.side-col .st-list'].map((q) => { const el = document.querySelector(q); return el ? Math.round(el.scrollTop) : 0; });
     const ls = JSON.stringify({ ...localStorage }), id = P.store.currentId;
@@ -1493,6 +1495,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     localStorage.clear(); Object.entries(JSON.parse(ls)).forEach(([k, v]) => localStorage.setItem(k, v)); P.store.currentId = id;
     return r;
   });
+  await page.setViewportSize(svVp); await page.waitForTimeout(100);
   check('Bấm Lưu build / sửa build / vẽ lại: bảng Stats giữ nguyên vị trí cuộn (kể cả ở cuối)', !sv.redrawn && sv.before.some((x) => x > 200) && [sv.after, sv.edit, sv.all].every((x) => JSON.stringify(x) === JSON.stringify(sv.before)), JSON.stringify(sv));
 
   // ---- Mercenary: widget như maxroll (Hired + cây 4 điểm, Reinforcement + skill + điều kiện gọi), buff vào sát thương nhân vật ----
