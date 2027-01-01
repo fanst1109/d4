@@ -72,6 +72,7 @@ window.P.defineRules('3.3', (P) => {
       'Aspect of Biting Cold': (b, n) => [{ bucket: b, value: n[0], cond: 'types:Cold' }],
       'Aspect of Piercing Cold': (b, n) => [{ bucket: b, value: n[1], cond: 'cc' }],
       'Writhing Aspect': (b, n) => [{ bucket: b, value: n[0] * 10, cond: 'dot', part: '10 giây' }],
+      'Aspect of Channeling': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Channeled' }],
       'Aspect of Crippling Darkness': (b, n) => [{ bucket: b, value: n[0] * n[1], cond: 'type:Shadow', part: 'trung bình' }],
       'Hellbent Commander Aspect': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Summon' }],
       'Aspect of Reanimation': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Summon' }],

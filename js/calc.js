@@ -193,7 +193,7 @@
   function scaleText(html, k, isInt, pre, roll) {
     let first = null;
     const whole = wholePct(html);
-    const out = String(html).split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part
+    const out = String(html).split(/(<[^>]*>|&#\d+;)/).map((part) => (/^(<|&#\d)/.test(part) ? part
       : part.replace(/\d+(?:\.\d+)?/g, (tok, at) => {
         const own = first == null && roll != null;
         let v = own ? roll : parseFloat(tok);

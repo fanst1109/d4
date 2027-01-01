@@ -397,6 +397,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.mouse.move(5, 5);
   await page.evaluate(() => { const v = P.variant(), c = JSON.parse(window.__chestSaved); if (c) v.gear.Chest = c; else delete v.gear.Chest; P.changed('gear'); });
 
+  // ---- Nhân đôi số trên vũ khí 2 tay: không được đụng vào mã ký tự (&#39;) ----
+  const ent = await page.evaluate(() => {
+    const d = P.data(), hz = Object.values(d.affixes).find((x) => x.hslots && x.kind !== 'setcount' && /&#39;/.test(x.text) && x.hslots.includes('Ranged')) || Object.values(d.affixes).find((x) => x.hslots && x.hslots.includes('Ranged') && x.kind !== 'setcount');
+    const keep = hz.text; hz.text = "Assassin&#39;s: +10%[x] Damage";
+    const bow = Object.values(d.bases).find((x) => x.itemType === 'Bow'), out = P.calc.horadricText('Ranged', Object.assign(P.newGear('legendary'), { base: bow.id, horadric: hz.id }), d);
+    hz.text = keep; return P.plain(out);
+  });
+  check('Horadric trên vũ khí 2 tay: số ×2, dấu nháy trong tên giữ nguyên', /^Assassin(&#39;|')s: \+20%\[x\] Damage$/.test(ent), ent);
+
   // ---- Amulet có 2 ô aspect (season 13+, như maxroll mP): Writhing + Exploiter's ×1.5 = 75% ----
   const amu2 = await page.evaluate(() => {
     const d = P.data(), v = P.variant();

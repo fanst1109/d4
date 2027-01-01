@@ -3132,6 +3132,9 @@ func (b *Builder) mythicDesc(a M, tpl string) string {
 // Item_Affix_Bonus_Per_Magic_Type của affix S14_Mythic_UniquePotency
 const mythicUniqueBonus = 0.3
 
+// Aspect không có trong Codex (cờ 1 tắt) nhưng đồ rơi ra có: người chơi Season 16 đang mặc
+var dropOnlyAspects = map[string]bool{"legendary_generic_135_x2": true}
+
 func (b *Builder) buildAspects(out *Out) {
 	type cand struct {
 		asp   *Aspect
@@ -3151,7 +3154,7 @@ func (b *Builder) buildAspects(out *Out) {
 		}
 		cls := ints(a["fAllowedForPlayerClass"])
 		flags := int(num(a["dwFlags"]))
-		if b.cls.idx >= len(cls) || cls[b.cls.idx] != 1 || flags&1 == 0 {
+		if b.cls.idx >= len(cls) || cls[b.cls.idx] != 1 || flags&1 == 0 && !dropOnlyAspects[an] {
 			continue
 		}
 		stl := b.L.STL("Affix_" + an)

@@ -22,6 +22,7 @@ module.exports = {
     async pick(page) { for (const i of [0, 1]) { await tap(page, '.mech-slot', i); await page.locator('.pick-item').nth(3 + i).click(); await page.waitForTimeout(150); } },
     nums: [['Sorcerer_Fireball', [], false, 170, 'Fire'], ['Sorcerer_FrostBolt', [], false, 90, 'Cold'], ['Sorcerer_ArcLash', [], false, 80, 'Lightning'], ['Sorcerer_Fireball', [], true, 170, 'Fire']],
     extra: inPage(`const S = 'Sorcerer_'; { const m = q(S + 'Meteor', ['UpgradeB']), i = q(S + 'IceShards'), h = q(S + 'Hydra'); ok('Nhiều viên: còn đòn chính → đủ 6 Meteorite; không đòn chính → 1 viên (Ice Shards, Hydra)', [m.hit, m.part('Meteorite'), i.part('Mảnh băng (tính 1 / 5)'), h.part('Đầu Hydra (tính 1 / 3)')], [240, 525, 33, 35]); } ok('Blizzard 350% / 4s, nhánh Shock 525%', [q(S + 'Blizzard').part('Frostbite'), q(S + 'Blizzard', ['UpgradeC']).part('Sparking')], [350, 525]);
+      ok('Aspect of Channeling: 70%[x], chỉ nhân skill Channeled', ['Incinerate', 'Fireball'].map((x) => q(S + x, [], [], { Ring1: 'Aspect of Channeling' }).src(/Channeling/)), [[0.7], []]);
       let r = q(S + 'BallLightning', ['UpgradeC']); ok('Ball Lightning Pyromancy: Fire, bỏ tag Shock, cooldown 10s, không cost', [r.type, r.tags.includes('Pyromancy'), r.tags.includes('Shock'), r.cd, r.cost], ['Fire', true, false, 10, 0]);
       ok('Meteor: 50%[x] + 120%[x], cooldown 10s', [q(S + 'Meteor', ['Upgrade1', 'Upgrade3']).src(/^Meteor/).sort(), q(S + 'Meteor', ['Upgrade3']).cd], [[0.5, 1.2], 10]);`),
   },
