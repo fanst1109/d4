@@ -49,6 +49,12 @@ module.exports = {
     extra: inPage(`const S = 'Spiritborn_'; const a = q(S + 'Centipede_Core'), b = q(S + 'Centipede_Core', [], [P.data().mechanic.groups.find((g) => g.name === 'Jaguar').id]); ok('Primary Jaguar: skill thành Jaguar, 3%[x] × 5 = ×1.15', [b.tags.includes('Jaguar'), +(b.total / a.total).toFixed(3)], [true, 1.15]);
       const r = q(S + 'Eagle_Core', ['UpgradeC']); ok('Quill Volley nhánh Jaguar: 1 trong 3 lông, 2 lần = 87.6% Fire, cost 20', [r.part('Lông (tính 1 / 3)'), r.type, r.cost], [87.6, 'Fire', 20]);
       const p = q(S + 'Gorilla_Potency', ['UpgradeB']); ok('Payback thành Core: 375%, 70 Vigor, không cooldown', [p.hit, p.cost, p.cd], [375, 70, null]);
+      { const v = P.variant(), D = P.data(), HIDE = S + 'Gorilla_Defensive1', pr = P.data().mechanic.groups.find((g) => g.name === 'Gorilla').id;
+        const at = (id, mods, sel) => { __wear(false); __learn(id, mods); v.mechanic = { sel: sel || [], type: {} }; v.gear.Chest = Object.assign(P.newGear('unique'), { unique: Object.values(D.uniques).find((u) => u.name === 'Razorplate').id });
+          const b = P.calc.skillBreakdown(v, id).dots.filter((x) => x.part === 'Thorns'); v.gear.Chest = null; return b; };
+        const a = at(HIDE, ['UpgradeB']), b = at(HIDE, ['UpgradeB', 'Side2']), c = at(S + 'Gorilla_Basic', ['UpgradeA'], [pr]), z = at(S + 'Centipede_Focus', [], [pr]);
+        ok('Thorns: Armored Hide 200% + 300%, nhánh Thorns +20%, Razorplate trung bình 97.5% chỉ vào đòn Thorns', [a.map((x) => +x.raw.toFixed(1)), +(b[0].flat / a[0].flat).toFixed(3), a[0].pools.src.filter((x) => x.on && /Razorplate/.test(x.label)).map((x) => +x.value.toFixed(3))], [[200, 300], 1.2, [0.975]]);
+        ok('Thorns: Rock Splitter 100% + Primary Gorilla 150%, Shattered Stone cộng 3,489 Thorns; Toxic Skin không có đòn đánh → không có', [c.map((x) => +x.raw.toFixed(1)), Math.round(c[0].flat - a[0].flat), z.length], [[100, 150], 3489, 0]); }
       ok('Ultimate của Spiritborn gây damage', P.data().skills[S + 'Jaguar_Ultimate'].isPassive !== true && q(S + 'Jaguar_Ultimate').total > 0, true);`),
   },
   paladin: {

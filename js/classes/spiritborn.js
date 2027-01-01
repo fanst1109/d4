@@ -64,6 +64,49 @@
       * (1 + rawSum(e, new RegExp(`^x([\\d.]+)% (?:${who}|All) Damage Multiplier$`, 'i')) / 100) - 1;
   }, 0);
 
+  // SB7. Thorns. Datamine: Thorns_Flat_Total = Σ "+N Thorns" × (1 + Σ "+N% Thorns"); các dòng [x] nhân riêng
+  const num = (t, re) => { const m = P.plain(t).replace(/,(?=\d{3})/g, '').match(re); return m ? parseFloat(m[1]) : 0; };
+  function thorns(e) { // → { total, from: [[nguồn, giá trị]] }
+    const on = (id, k) => (e.onBar(id) ? e.mod(id, k) : ''), asp = (n, re) => (e.aspect(n) ? num(e.aspect(n).desc, re) : 0), wumba = e.setCount("Wumba's Embrace", 2), flat = new Map(), pct = new Map();
+    const add = (m, n, x) => { if (x) m.set(n, (m.get(n) || 0) + x); }, name = (id, k) => `${e.data.skills[id].name} — ${(e.data.skills[id].mods.find((m) => m.key === k) || {}).name}`;
+    e.raw.forEach((x) => { add(flat, x.label, num(x.text, /^\s*\+?([\d.]+) Thorns\s*$/)); add(pct, x.label, num(x.text, /^\s*\+?([\d.]+)% Thorns\s*$/) / 100); });
+    add(flat, "Wumba's Embrace (2)", wumba ? 10000 : 0);
+    add(flat, 'Aspect of Spiked Armor', asp('Aspect of Spiked Armor', /([\d.]+) Thorns/));
+    add(flat, "Aspect of Lapa's Scripture", resolve(e) ? asp("Aspect of Lapa's Scripture", /grants you ([\d.]+) Thorns/) : 0);
+    add(flat, name(ROCK, 'UpgradeA'), num(on(ROCK, 'UpgradeA'), /Thorns by ([\d.]+)/));
+    add(flat, name(SCOURGE, 'UpgradeC') + ' (1 quái)', num(on(SCOURGE, 'UpgradeC'), /gaining ([\d.]+) Thorns/));
+    add(pct, name(DEVOURER, 'Side4'), num(on(DEVOURER, 'Side4'), /([\d.]+)% increased Thorns/) / 100);
+    add(pct, name(HIDE, 'Side2'), num(on(HIDE, 'Side2'), /Thorns by ([\d.]+)%/) / 100);
+    add(pct, name(PAYBACK, 'UpgradeC'), num(on(PAYBACK, 'UpgradeC'), /Thorns by ([\d.]+)%/) / 100);
+    const spiney = ((e.v.paragon || {}).boards || []).some((b) => { const d = e.data.paragon.boards[b.id]; return d && (b.alloc || []).some((i) => d.cells[i] === 'Spiritborn_Legendary_002'); });
+    add(pct, 'Spiney Skin', spiney ? 1 : 0);
+    const sumF = [...flat.values()].reduce((a, x) => a + x, 0), from = [...flat];
+    let total = sumF;
+    pct.forEach((x, n) => { from.push([`${n} (+${Math.round(x * 100)}%)`, sumF * x]); total += sumF * x; });
+    const mult = (n, x) => { if (x) { from.push([`${n} (${Math.round(x * 100)}%[x])`, total * x]); total *= 1 + x; } };
+    mult(name(TOXIC, 'Side2'), num(on(TOXIC, 'Side2'), /Thorns by ([\d.]+)%/) / 100);
+    mult("Wumba's Embrace (2)", wumba ? 0.6 : 0);
+    return { total, from };
+  }
+  // Primary Gorilla: đánh bằng skill Gorilla gây thêm 150% Thorns. Wumba's Embrace (5) cho miễn phí, +250% potency
+  const gorillaHall = (e) => 150 * (e.setCount("Wumba's Embrace", 5) ? 3.5 : e.mech(HALL[2][1]) ? potency(e) : 0);
+  // Các đòn Thorns của 1 lần tung skill (không gồm phần tự nổ khi bị đánh / Block / né)
+  function thornsParts(e, t, hits) { // hits: skill có đòn đánh
+    const list = [], hit = (label, pct, count) => pct && list.push(direct(label, pct, { count }));
+    if (e.id === ROCK) hit('Thorns · đòn thứ 3', num(t('UpgradeA'), /deals ([\d.]+)% of your Thorns/));
+    if (e.id === HAND) hit('Thorns', num(t('UpgradeB'), /and ([\d.]+)% of your Thorns/));
+    if (e.id === SCOURGE && t('UpgradeC')) hit('Thorns (The Beast Within)', num(t('UpgradeC'), /dealing ([\d.]+)% against/), 1 + Math.floor(num(t('UpgradeC'), /for ([\d.]+) seconds?\.?\s*$/) / num(t('UpgradeC'), /every ([\d.]+) seconds?/) + 1e-6));
+    if (e.id === HIDE && t('UpgradeB')) { hit('Thorns · lúc bật', num(t('UpgradeB'), /Activating Armored Hide deals ([\d.]+)%/)); hit('Thorns · Evade xuyên qua quái', num(t('UpgradeB'), /you deal ([\d.]+)% of your Thorns/)); }
+    if (e.id === PAYBACK && e.aspect('Aspect of Bristling Vengeance')) hit('Thorns (Bristling Vengeance)', num(e.aspect('Aspect of Bristling Vengeance').desc, /deals ([\d.]+)% of your Thorns/));
+    if (e.id === PROTECTOR && t('Side4')) hit('Thorns (mỗi 1.5 giây)', num(t('Side4'), /deals ([\d.]+)%/), Math.floor((num(e.text(PROTECTOR), /for ([\d.]+) seconds/) + num(t('UpgradeA'), /additional ([\d.]+) seconds/)) / 1.5 + 1e-6));
+    if ((hits || list.length) && e.tags(e.id).includes('Gorilla')) hit('Thorns · Spirit Hall Gorilla', gorillaHall(e));
+    const maxt = e.unique("Balazan's Maxtlatl");
+    if (maxt) { const k = num(maxt.desc, /for ([\d.]+)% of your Thorns/); hit("Thorns · Balazan's Maxtlatl", k); list.push(dot("Thorns · Balazan's Maxtlatl (độc, đủ stack)", k * num(maxt.desc, /deals ([\d.]+)% of this damage/) / 100 * 4, 3, 'Poison')); }
+    if (!list.length) return [];
+    const th = thorns(e);
+    return th.total ? list.map((x) => ({ type: 'Physical', ...x, part: 'Thorns', flat: th.total, flatFrom: th.from })) : [];
+  }
+
   // Skill tạo ra Pestilent Swarm / Spirit Storm / độc / Spark / Weaken / Knock Down
   const KIND = { 'Pestilent Swarm': /Pestilent\sSwarm/, 'Spirit Storm': /Spirit\sStorm/, Poison: /Poison(?:ing|s|ed)? (?:damage|them|enemies)|Poisoning them|trail of poison/i, Spark: /Sparks enemies|Sparking damage|Spirit\sStorm/,
     Weaken: /\bWeakens?\b|\bWeakening\b|\bare Weakened\b/, 'Knock Down': /\bKnocks? Down\b|\bKnocking Down\b/ };
@@ -76,6 +119,7 @@
     'mech:spiritborn_gorilla_moon_passive': (n) => [[(e) => n[0] * potency(e), 'resolve', ARMOR]],
     'mech:spiritborn_centipede_sun_passive': (n) => [[n[0] * 8, null, DR]],
     // --- aspect ---
+    Razorplate: (n) => [[n[0] * n[1], 'part:Thorns', null, 'trung bình']],
     'Neurotoxic Aspect': (n) => [[n[0], 'type:Non-Physical&hinder']],
     'Accelerating Aspect': (n) => [[n[0], 'bar:Core', AS]],
     'Aspect of the Moonrise': (n) => [[n[0] * 5, 'bar:Basic', AS], [n[1], 'tags:Basic']],
@@ -326,6 +370,9 @@
       return { hit: N(d, DMG), more: [direct('Phun', N(d, /others for ([\d.]+)%/)), a && dot('Toxic Glob', N(a, /apply ([\d.]+)%/), 6), c && dot(`Lightning Storm (${sec} giây)`, sparks(c) * sec, sec, 'Lightning')] };
     },
   };
+
+  // mọi skill: thêm các đòn Thorns vào sau đòn riêng của skill
+  Object.keys(PARTS).forEach((id) => { const f = PARTS[id]; PARTS[id] = (d, t, e) => { const x = f(d, t, e); return { ...x, more: [...(x.more || []), ...thornsParts(e, t, x.hit > 0 || (x.more || []).flat().some((y) => y && y.burst && y.pct > 0))] }; }; });
 
   const SPIRIT = SPIRITS.join('|');
   const def = P.CLASS.spiritborn = P.kit.define({

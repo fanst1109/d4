@@ -544,7 +544,7 @@
       const from = bk.dots.find((y) => y !== q && y.raw && q.label.startsWith(y.label + ' · ')), n = q.count > 1 && q.each ? q.count : 1, one = q.each || q.raw;
       const eachOf = from && (from.each || from.raw), parts = eachOf ? [`${num(eachOf, 1)}% mỗi ${from.label}`, num(one / eachOf * 100, 1).replace(/\.0$/, '') + '%'] : [num(one, 1) + '%'];
       if (n > 1) parts.push(from ? `${n} ${from.label}${countFrom(n, from.label)}` : `${n} lần`);
-      return (parts.length > 1 ? parts.join(' × ') + ' = ' : '') + num(q.raw, 1) + '% vũ khí' + (q.sec ? `, trong ${num(q.sec, 1).replace(/\.0$/, '')}s` : '');
+      return (parts.length > 1 ? parts.join(' × ') + ' = ' : '') + num(q.raw, 1) + (q.flat ? '% Thorns' : '% vũ khí') + (q.sec ? `, trong ${num(q.sec, 1).replace(/\.0$/, '')}s` : '');
     };
     const extraRows = (bk ? P.calc.partSources(P.variant(), bk.id) : []).map((x) => {
       const val = cols.map((c) => x.add.filter((a) => (a.label === '' ? c.label === 'Hit' : bk.dots.some((q) => q.label === a.label && q.pools === c.p && !(c.label === 'Hit')))).reduce((t, a) => t + a.pct, 0));
@@ -561,7 +561,7 @@
     const table = h('table.dm-table', { style: `max-width:${520 + 120 * cols.length}px` },
       h('thead', h('tr.dm-colh', h('th', 'Nguồn'), cols.map((c) => h('th.dm-c', h('div', c.label), c.sub ? h('div.dm-csub', c.sub) : null)))),
       h('tbody',
-        extraRows.length ? [head('[+]', 'dm-ext', 'Đòn thêm', 'aspect / unique / set tạo ra hoặc tăng đòn riêng, tính theo % vũ khí'), extraRows] : null,
+        extraRows.length ? [head('[+]', 'dm-ext', 'Đòn thêm', 'aspect / unique / set tạo ra hoặc tăng đòn riêng, tính theo % vũ khí' + (bk.dots.some((q) => q.flat) ? ' hoặc % Thorns' : '')), extraRows] : null,
         head('[+]', 'dm-add', 'Additive', 'mọi dòng [+] cộng chung: × (1 + Σ)', (c) => xv(addOf(c))),
         addRows.length ? addRows : [empty()],
         head('[x]', 'dm-gear', 'Multiplier', 'cộng trong từng rổ gear, nhân giữa các rổ', (c) => xv(gearOf(c))),

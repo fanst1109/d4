@@ -2,7 +2,7 @@
 
 > Bổ sung cho `FORMULA.md` (công thức chung). Ở đây chỉ ghi cơ chế mà chỉ Spiritborn có.
 > Lấy từ mô tả trong game và hàm tính của maxroll (patch 3.3.0). Code: `js/classes/spiritborn.js`.
-> Quy ước: hiệu ứng cần đánh / tung skill trước thì tính đủ stack; phần chỉ có khi giết quái thì không tính. Thorns không tính.
+> Quy ước: hiệu ứng cần đánh / tung skill trước thì tính đủ stack; phần chỉ có khi giết quái thì không tính. Thorns: mục "Thorns" ở cuối file.
 
 ---
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | Jaguar | 3%[x] × 5 stack (Beat Strike không tính) | Ferocity tối đa +1, là nguồn Ferocity |
 | Eagle | Storm Feather (không tính) | 20%[x] với quái Vulnerable · Crit Chance +5% |
-| Gorilla | Thorns (không tính) | Resolve tối đa +2 · +50% Armor |
+| Gorilla | 150% Thorns mỗi lần đánh bằng skill Gorilla | Resolve tối đa +2 · +50% Armor |
 | Centipede | đòn độc phụ (không tính) · Damage Reduction × 8 | hồi máu |
 
 ```text
@@ -90,6 +90,29 @@ Aspect of Redirected Force Critical Strike Damage = 60%[x] × Block Chance × 2
 ## SB6. Chưa tính
 
 ```text
-Thorns · Storm Feather · Beat Strike · Mystic Circle nổ · đòn phụ của đồ (firestorm, nova…) · Touch of Death nhánh B (nổ 150% khi swarm bị thay)
+Thorns tự nổ khi bị đánh / Block / né (Bristleback, xung của Wumba's Embrace, Tormentor's, Needleflare) · Free Strike của Rock Splitter · Storm Feather · Beat Strike · Mystic Circle nổ · đòn phụ của đồ (firestorm, nova…) · Touch of Death nhánh B (nổ 150% khi swarm bị thay)
 Prodigy's Tempo (+5 rank) · giảm Cooldown của Loyalty's Mantle · Craze of the Dead God: chỉ trừ 19.5%, chưa đổi sang Poisoning
 ```
+
+## Thorns
+
+```text
+Thorns = Σ "+N Thorns" × (1 + Σ "+N% Thorns") × Π (1 + các dòng [x])      (datamine: Thorns_Flat_Total)
+  +N : đồ, Paragon, Wumba's Embrace (2) 10,000, Spiked Armor, Lapa's Scripture, Rock Splitter A, Scourge C (tính 1 quái)
+  +N%: seal và Horadric Wumba's Embrace, The Devourer Side4 50%, Armored Hide Side2 20%, Payback C 30%, Spiney Skin 100%
+  [x]: Toxic Skin Side2 20%[x], Wumba's Embrace (2) 60%[x]
+1 đòn Thorns = Thorns × % của đòn × chỉ số chính × các rổ của skill (Physical) × hệ số riêng của Thorns
+  cách nhân như Shield of Retribution (maxroll): Thorns thay chỗ Weapon Damage, có Crit
+  hệ số riêng: Razorplate 30% × 325% (trung bình)
+```
+
+| Đòn | % Thorns (rank 1, tăng theo rank) |
+|---|---|
+| Rock Splitter A | đòn thứ 3: 100% |
+| Crushing Hand B | 150% |
+| Scourge C | 200% × 3 lần (ngay + mỗi 0.75 giây trong 1.5 giây) |
+| Armored Hide B | lúc bật 200% + Evade xuyên qua quái 300% |
+| The Protector Side4 | 350% mỗi 1.5 giây, không tăng theo rank |
+| Payback + Bristling Vengeance | 150%, không tăng theo rank |
+| Primary Spirit Hall Gorilla | 150% mỗi lần tung skill Gorilla có đòn đánh, không tăng theo rank. Wumba's Embrace (5): × 3.5 = 525% |
+| Balazan's Maxtlatl | 195% mỗi lần tung + độc 100% của đòn đó trong 3 giây × 4 (đủ stack) |
