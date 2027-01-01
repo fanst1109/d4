@@ -331,6 +331,7 @@
     'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * Math.min(100, STAGGER_SECONDS * STAGGER_TIMES), cond: 'types:Cold&cc', part: `Stagger ${STAGGER_TIMES} lần = ${STAGGER_SECONDS * STAGGER_TIMES} giây` }],
     // luôn Berserking (25%[x]) + đang Burning. Class có cơ chế Berserking riêng thì phần 25% nằm ở dòng Berserking
     'Blood-Mad Idol': (b, n) => [...(clsDef().berserkFrom ? [] : [{ bucket: b, value: 0.25, cond: null, part: 'Berserking' }]), { bucket: b, value: n[1], cond: null, part: 'Burning' }],
+    'Melted Heart of Selig': (b, n) => [{ bucket: 'life_pct', value: -n[0], cond: null }],
     "Prepared Assailant's Aspect": (b, n) => [{ bucket: 'armor_pct', value: n[0], cond: 'resolve' }],
     "Aspect of Glynn's Anvil": (b, n) => [{ bucket: 'dr_sources_list', value: 0, dyn: (e) => Math.min(n[1], n[0] * e.resolveMax), cond: 'resolve' }],
     'Aspect of Frozen Memories': (b, n) => [{ bucket: b, value: n[0] * 3, cond: 'types:Cold&cc', part: 'Frozen' }],
@@ -1805,7 +1806,8 @@
     let barTags = null; // tag của mọi skill trên bar
     const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
     // độc do Shadow Clone gây ra mang tag của clone (FORMULA-rogue R2): nhận bonus Cutthroat / Shade…, không nhận tag của skill bị bắt chước
-    const asTags = ctx.noImbued && ctx.as && clsDef().clone ? cloneTags(v, data, ctx.as) : [], cloneHas = (g) => asTags.includes(g);
+    // điều kiện "trừ Basic / Core" xét theo clone (Ultimate), không theo skill bị bắt chước
+    const ownCl = ctx.as && clsDef().clone ? cloneTags(v, data, ctx.as) : null, cloneHas = (g) => !!ctx.noImbued && !!ownCl && ownCl.includes(g);
     const condOne = (c) => {
       if (!c) return true;
       // Overtime do Imbuement gây ra chỉ lấy Base damage của skill (FORMULA-rogue R2): bonus riêng của skill ra đòn (Upgrade, "<Tag> Skills deal …")
@@ -1816,12 +1818,12 @@
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
       // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)
       if (c.startsWith('not:') && ctx.noImbued) return !c.slice(4).split(',').includes('Imbuement');
-      if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => sk.tags.includes(g));
+      if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => (ownCl || sk.tags).includes(g));
       if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => (g === 'Imbued' ? imbued && !ctx.noImbued : sk.tags.includes(g)));
       if (c.startsWith('types:')) return c.slice(6).split(',').includes(dtype);
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
-      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && !sk.tags.includes('Basic')));
+      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && !(ownCl || sk.tags).includes('Basic')));
       if (c === 'hit') return !ctx.dot && !ctx.burst; // chỉ đòn đánh, không áp lên Overtime / vụ nổ infection
       if (c === 'other') return false;
       if (c === 'ferocity') return feroOn;

@@ -1517,6 +1517,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: ring, affixes: [{ id: affix }] }); const y = get();
       return [x[1] > 0, Math.abs(y[0] / x[0] - 1) < 1e-9, y[1] / x[1] > 1.02].join();
     };
+    // "Non-Basic and Non-Core Skills" (Versatility): clone là Ultimate nên được tính, Barrage (Core) thì không
+    const notCore = (over) => { const s = { bucket: 'misc_mult_list', value: 0.25 }; v.paragon = { boards: [{ id: 'Paragon_Rogue_00', x: 0, y: 0, rot: 0, glyph: Object.values(d.paragon.glyphs).find((g) => g.name === 'Versatility').id, glyphLvl: 150, alloc: d.paragon.boards.Paragon_Rogue_00.cells.map((k, i) => (k ? i : -1)).filter((i) => i >= 0), parent: null, dir: null }] };
+      const l = P.calc.run(v, over).src.filter((x) => /^not:Basic,Core/.test(x.cond || '')); return l.length ? l.every((x) => x.on) : 'không có'; };
+    o.versa = [notCore({ skill: 'Rogue_Barrage' }), notCore({ skill: 'Rogue_Barrage', as: 'Rogue_ShadowClone' })].join(); v.paragon = { boards: [] };
     const shade = 'Tempered_Damage_Rogue_Tag_Shade_Tier3', keepSk = v.skills;
     o.poison = [poison(null, cut), poison('UpgradeC', cut), poison('UpgradeB', shade), poison(null, shade)];
     v.skills = keepSk; v.gear.Ring1 = r1; delete v.gear.Ring2;
@@ -1535,6 +1539,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
     return o;
   });
+  check('Shadow Clone là Ultimate: nhận bonus "Non-Basic and Non-Core" (Versatility) dù bắt chước skill Core', tagAll.versa === 'false,true', tagAll.versa);
+  check('Calculations: Additive [+] nằm trên Multiplier [x]', await page.evaluate(() => { const t = document.querySelector('#sec-calc').textContent, a = t.indexOf('Additive [+]'), m = t.indexOf('Multiplier [x]'); return a >= 0 && a < m; }));
   check('Shadow Clone: độc nhận bonus theo tag của clone (Cutthroat; Sentry thì không; Shade khi học Awakening), độc của nhân vật không đổi',
     tagAll.poison.join(' ') === 'true,true,true true,true,false true,true,true true,true,false', JSON.stringify(tagAll.poison));
   check('Rogue: nhánh "becomes a … Skill" đổi tag (Sentry, Star Shards: Cutthroat → Marksman; Three of a Kind: Marksman → Cutthroat), nhánh khác giữ tag',

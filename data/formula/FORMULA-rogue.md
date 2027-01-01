@@ -51,6 +51,7 @@
   bắt chước skill mạnh nhất của nhân vật trên bar:
   tag của đòn    = tag skill được bắt chước + tag của Shadow Clone theo nhánh đã học:
                      mặc định Ultimate + Cutthroat · Awakening thêm Shade · Sentry bỏ Cutthroat, thêm Marksman + Trap (user chốt, datamine)
+                   điều kiện "trừ Basic / Core" (Versatility) xét theo clone = Ultimate, dù skill bị bắt chước là Core → có áp (user chốt)
                    → bonus "Cutthroat Skill Damage", "Shade Skills deal …", "Shadow Clone deals …" áp cho clone (user chốt)
   clone_hit      = N% × hit của nhân vật, tính với các tag trên   (N theo rank Shadow Clone: "deals N% of your damage")
   clone_dot      = N% × DoT của chính skill đó

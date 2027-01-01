@@ -580,11 +580,11 @@
         imbueNote(b));
       const srcOf = (p, buckets, f) => [].concat(...[].concat(buckets).map((bk) => srcLines({ src: p.src }, bk, f)));
       const sumOn = (p, bk) => p.src.filter((x) => x.on && x.bucket === bk).reduce((t, x) => t + x.value, 0);
-      // các rổ (thứ tự như Damage Modifiers): Multiplier → Additive → Multiplicative (gồm Vulnerable) → Enemy DR
+      // các rổ (user chốt thứ tự): Additive → Multiplier → Multiplicative (gồm Vulnerable) → Enemy DR
       // crit: sát thương trực tiếp luôn tính Crit → rổ Crit nhân thẳng vào 3 rổ, như bảng Damage Modifiers
       const poolKids = (pre, p, direct) => { const crit = direct && p.crit.on; return [
-        line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => crit || bk !== 'gear_crit_mult_list').map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk)))),
         line(pre + 'add', 'Additive [+]', xv2(crit ? p.crit.add : p.add), srcOf(p, ['dmg_add_list', 'overpower_base', 'overpower_add'], (x) => crit || x.cond !== 'crit')),
+        line(pre + 'gear', 'Multiplier [x]', xv2(crit ? p.crit.gear : p.gear), GEAR_B.filter(([bk]) => crit || bk !== 'gear_crit_mult_list').map(([bk, n, note]) => line(pre + bk, n + (note ? ` <span class="d4-color-lightgray">(${esc(note)})</span>` : ''), '+' + pct(sumOn(p, bk)), srcOf(p, bk)))),
         line(pre + 'ind', 'Multiplicative', xv2((crit ? p.crit.ind : p.ind) * p.vuln), [line(pre + 'vuln', 'Vulnerable <span class="d4-color-lightgray">(mặc định của game)</span>', p.vuln !== 1 ? '+' + pct(p.vuln - 1) : '—'),
           crit ? line(pre + 'crit', 'Critical Strike <span class="d4-color-lightgray">(mặc định của game)</span>', '+50%') : null, ...srcLines({ src: p.src }, crit ? [...IND_B, 'crit_ind_list'] : IND_B)].filter(Boolean)),
         line(pre + 'mdr', 'Enemy Damage Reduction', xv2(p.dr) + ` <span class="d4-color-lightgray">(quái giảm ${pct(1 - p.dr, 0)})</span>`),
