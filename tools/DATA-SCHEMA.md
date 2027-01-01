@@ -198,7 +198,7 @@ Slot ID chuẩn dùng trong UI và build:
 - `meta.season: number` (**thêm**): số season (bảng `seasonOf` trong build-data hoặc `-season N`).
 - `skills[id].rk`, `skills[id].mods[].rk` (**thêm**): `{ "<i>": number[80] }`, số thứ i trong phần text của `desc`
   (bỏ thẻ HTML) → giá trị ở rank 1..80. Chỉ ghi số có đổi theo rank. JS: `P.calc.rankText(desc, rk, rank)`.
-- `affixes[id].gscale` (**thêm**, nay cả affix / temper / transfig): công thức có `GetTotalAffixBonus()` →
+- `affixes[id].gscale` (**thêm**, nay cả affix / temper / transfig / dòng cố định của Unique `uniques[id].lines[]`): công thức có `GetTotalAffixBonus()` →
   `Round(gốc × (1 + Greater + Quality% + Masterwork))` rồi mới × hệ số slot (vd +Skill trên Amulet Q25: Round(2 × 1.25) = 3).
 
 ## Bổ sung (2026-12-31, Torment / Amulet 2 aspect)

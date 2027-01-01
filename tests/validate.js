@@ -1821,7 +1821,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 829.04e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 836.957e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',

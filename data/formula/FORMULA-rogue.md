@@ -31,6 +31,9 @@
   chỉ cho đòn của skill đang Imbued (vd Flurry).
 - Sát thương do Imbuement gây ra (Poisoning của Poison Imbuement, vụ nổ infection của Shadow Imbuement) là damage của Imbuement,
   không phải của skill: KHÔNG nhận các dòng "Imbued Skills deal …"; damage type = hệ của Imbuement đó (Poison / Shadow).
+- Phần đó chỉ lấy BASE damage của skill ra đòn: KHÔNG nhận bonus riêng của skill (Upgrade của skill vd Sleight of Hand 75%[x],
+  "to Crowd Controlled or Weakened" 20%[x]; Combo Points; dòng "<tên skill> deals …" / "Core / Cutthroat… Skills deal …" / "+N% Cutthroat Damage").
+  Vẫn nhận dòng "Imbuement Skills …", dòng theo hệ (Poison / Shadow / Non-Physical) và dòng damage chung.
 - Poison Imbuement là Damage Over Time (nhận mọi dòng Damage Over Time). Vụ nổ infection của Shadow Imbuement là sát thương TRỰC TIẾP,
   không phải Overtime: KHÔNG nhận dòng Damage Over Time (cả [+] lẫn [x]). Vụ nổ này Crit được (Poisoning thì không).
 - Có Poison Imbuement cùng lúc (vd Spellbound 5 món): KHÔNG tính vụ nổ infection của Shadow (chỉ nổ khi infection hết hạn, khoảng 0.01% tổng).

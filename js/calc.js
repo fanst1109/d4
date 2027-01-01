@@ -1542,6 +1542,10 @@
     const barHas = (tag) => (barTags = barTags || new Set([].concat(...(v.skills.bar || []).filter((x) => x && data.skills[x]).map((x) => skillTags(v, data, data.skills[x]))))).has(tag);
     const condOne = (c) => {
       if (!c) return true;
+      // Overtime do Imbuement gây ra chỉ lấy Base damage của skill (FORMULA-rogue R2): bonus riêng của skill ra đòn (Upgrade, "<Tag> Skills deal …")
+      // không áp vào; chỉ nhận dòng ghi Imbuement Skills / đúng tên Imbuement đó
+      if (ctx.noImbued && c.startsWith('skill:')) return !!imbue && !!sk && c === 'skill:' + dtype + ' Imbuement';
+      if (ctx.noImbued && /^tags?:/.test(c)) return c.replace(/^tags?:/, '').split(',').some((g) => g === 'Imbuement' || g === 'Non-Basic');
       if (c.startsWith('skill:')) return !!sk && sk.s.name === c.slice(6);
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
       // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)

@@ -41,7 +41,7 @@
     },
 
     fx: (name) => (FX[name] ? FX[name]() : null),
-    cond: (c, e) => (c === 'combo' ? combo(e) > 0 : undefined),
+    cond: (c, e) => (c === 'combo' ? !e.ctx.noImbued && combo(e) > 0 : undefined), // Overtime của Imbuement không nhận Combo Points (R2)
     condLabel: (c) => (c === 'combo' ? 'skill dùng Combo Points' : undefined),
 
     // Vũ khí dùng để tung chiêu (FORMULA-rogue R1): Marksman → tầm xa; còn lại → 2 vũ khí 1 tay

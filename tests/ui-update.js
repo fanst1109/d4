@@ -29,7 +29,9 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     check('Skill tree: bấm upgrade khi chưa học skill → tự cộng 1 điểm skill chính', t1[ids.up] === 1 && t1[ids.skill] === 1, JSON.stringify(t1));
     await press(ids.other);
     const t2 = await tree();
-    check('Skill tree: nhánh loại trừ nhau vẫn chỉ chọn 1', !t2[ids.other] && t2[ids.up] === 1, JSON.stringify(t2));
+    await press(ids.up);
+    const t2b = await tree();
+    check('Skill tree: bấm upgrade khác cùng nhóm → chuyển sang luôn, bỏ nhánh cũ; bấm lại thì chuyển về', t2[ids.other] === 1 && !t2[ids.up] && t2[ids.skill] === 1 && t2b[ids.up] === 1 && !t2b[ids.other], JSON.stringify([t2, t2b]));
     await press(ids.skill, 'left', true);
     await g.evaluate(() => { P.variant().skills.bar[0] = 'Rogue_Flurry'; P.changed('skills'); });
     await press(ids.skill, 'right'); await press(ids.skill, 'right', true); // 6 → 5 → Shift (−5) dừng ở 1 vì còn upgrade
@@ -46,6 +48,62 @@ module.exports = async ({ browser, URL, OUT, check }) => {
       return [P.skilltree.maxPoints() - P.skilltree.spent(), v.skills.tree[i] || 0];
     }, ids.up);
     check('Skill tree: không đủ điểm thì không cộng dở dang', full[0] === 1 && full[1] === 0, JSON.stringify(full));
+
+    // ---- Dòng skill của đồ Unique: Quality 25 → Round(gốc × 1.25), Masterwork được ----
+    const rank = await g.evaluate(async () => {
+      const bad = [];
+      let n = 0;
+      for (const { id } of P.CLASSES) {
+        await window.D4READY(id);
+        P.setBuild(P.newBuild(id));
+        const d = P.data();
+        Object.values(d.uniques).forEach((u) => (u.lines || []).forEach((l, i) => {
+          const m = P.plain(l.text).match(/^\+(\d+) to /);
+          if (!m || l.id === 'SkillRankBonus_Sorc_Primary_02') return; // affix đời cũ (Bucrani's Grip): công thức game không nhân bonus
+          const val = (q, up) => parseInt(P.plain(P.calc.itemLines(u.slots[0], Object.assign(P.newGear('unique'), { unique: u.id, quality: q, custom: true, affixes: u.lines.map((x, j) => ({ id: x.id, upgrade: up && i === j })) }), d).affixes[i].text).slice(1), 10);
+          const got = [val(0), val(25), val(25, true)], two = /^(Bow|Crossbow|Staff|Polearm|Glaive|Quarterstaff)|2H$/.test(u.itemType) ? 2 : 1, want = [1, 1.25, 1.75].map((k) => Math.round(m[1] * k) * two); // vũ khí 2 tay ×2
+          n++;
+          if (got.join() !== want.join()) bad.push([u.name, got, want]);
+        }));
+      }
+      P.setTab('gear'); P.setBuild(P.newBuild('rogue'));
+      const u = Object.values(P.data().uniques).find((x) => x.name === "Etna's Lost Dagger");
+      P.variant().gear.Weapon1 = Object.assign(P.newGear('unique'), { unique: u.id });
+      P.changed('gear');
+      return { n, bad: bad.slice(0, 5) };
+    });
+    await g.locator('[data-slot=Weapon1]').click();
+    const line = g.locator('.ed-line', { hasText: 'to Imbuement Skills' });
+    const was = await line.locator('.txt').textContent();
+    await line.locator('button.upgrade').click();
+    const now = await line.locator('.txt').textContent();
+    await g.screenshot({ path: OUT + '/13-skill-rank.png' });
+    await g.keyboard.press('Escape');
+    check('Unique mọi class: dòng "+N to <skill>" lên theo Quality 25 (+2 → +3) và Masterwork được (+2 → +4)', rank.n > 150 && !rank.bad.length && /^\+3 /.test(was) && /^\+4 /.test(now), JSON.stringify([rank, was, now]));
+
+    // ---- Poison Imbuement chỉ lấy Base damage của skill ra đòn (FORMULA-rogue R2) ----
+    const poison = await g.evaluate(() => {
+      const t = P.data().skillTree.nodes, at = (p, m) => t.findIndex((n) => n.power === p && (m ? n.mod === m : n.kind === 'skill')), TB = 'Rogue_TwistingBlades';
+      P.setBuild(P.newBuild('rogue'));
+      const v = P.variant();
+      v.skills.bar = [TB, 'Rogue_PoisonImbue', null, null, null, null];
+      v.gear.Weapon1 = Object.assign(P.newGear('unique'), { unique: Object.values(P.data().uniques).find((x) => x.name === "Etna's Lost Dagger").id });
+      const run = (mods, mech) => {
+        v.skills.tree = { [at(TB)]: 5, [at('Rogue_PoisonImbue')]: 5 };
+        mods.forEach((m) => { v.skills.tree[at(TB, m)] = 1; });
+        v.mechanic = { sel: mech ? [mech] : [] };
+        P.changed('all');
+        const b = P.calc.skillBreakdown(v, TB);
+        return [b.hitFinal, b.dotFinal];
+      };
+      const base = run([]), all = [run(['UpgradeA']), run(['Side3']), run([], 'Rogue_Talent_Mechanic_T1_N3')];
+      return { base, all: all.map((x) => [x[0] / base[0], x[1] / base[1]]) };
+    });
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    check('Poison Imbuement: Sleight of Hand 75%[x] và Crowd Controlled or Weakened 20%[x], Combo Points 90%[x] của Twisting Blades chỉ tăng đòn đánh, không tăng độc',
+      poison.base[1] > 0 && near(poison.all[0][0], 1.75) && near(poison.all[1][0], 1.2) && near(poison.all[2][0], 1.9) && poison.all.every((x) => near(x[1], 1)), JSON.stringify(poison));
+    const css = ['skilltree.css', 'app.css', 'mercenary.css'].map((f) => fs.readFileSync(__dirname + '/../css/' + f, 'utf8')).join('');
+    check('Ảnh mask nhúng trong CSS (mở index.html bằng file:// vẫn có icon upgrade)', /mask:\s*url\(data:/.test(css) && !/mask(-image)?:\s*url\((?!data:)/.test(css));
 
     // ---- Popup chọn skill: mọi class ----
     const groups = {};

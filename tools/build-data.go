@@ -2461,6 +2461,8 @@ type ULine struct {
 	Text  string `json:"text"`
 	NoMod bool   `json:"nomod,omitempty"`
 	Int   bool   `json:"int,omitempty"`
+	// như Affix.GScale: dòng "+N to <skill>" nhân Greater / Quality / Masterwork rồi Round
+	GScale bool `json:"gscale,omitempty"`
 }
 
 type Affix struct {
@@ -3304,7 +3306,7 @@ func (b *Builder) buildUniques(out *Out) {
 			ts := b.affixAttrTexts(a)
 			un.Affixes = append(un.Affixes, ts...)
 			if len(ts) > 0 {
-				un.Lines = append(un.Lines, ULine{ID: an, Text: strings.Join(ts, "<br>"), NoMod: ignoresBonuses(a), Int: intAttrs(a)})
+				un.Lines = append(un.Lines, ULine{ID: an, Text: strings.Join(ts, "<br>"), NoMod: ignoresBonuses(a), Int: intAttrs(a), GScale: bonusInFormula(a)})
 			}
 		}
 		out.Uniques[id] = un
@@ -4207,7 +4209,7 @@ func (b *Builder) itemLines(it M) ([]ULine, string) {
 			}
 		}
 		if ts := b.affixAttrTexts(a); len(ts) > 0 {
-			lines = append(lines, ULine{ID: an, Text: strings.Join(ts, "<br>"), NoMod: ignoresBonuses(a), Int: intAttrs(a)})
+			lines = append(lines, ULine{ID: an, Text: strings.Join(ts, "<br>"), NoMod: ignoresBonuses(a), Int: intAttrs(a), GScale: bonusInFormula(a)})
 		}
 	}
 	return lines, desc

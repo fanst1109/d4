@@ -77,7 +77,24 @@
 
   // Node phải cộng để học được i: [i], hoặc cả đường ngắn nhất từ node đã học (skill chính → … → i).
   // → { path } hoặc { why }
+  // Upgrade cùng nhóm với cái đã học: chuyển qua lại tự do → { path, drop } (drop = upgrade cũ và các node chỉ nối qua nó).
   function planAdd(i) {
+    const t = tree(), a = alloc(), n = t.nodes[i];
+    const other = n.kind === 'mod' && !(a[i] > 0) && n.exclusiveGroup >= 0 ? t.nodes.findIndex((m, j) => j !== i && m.kind === 'mod' && m.exclusiveGroup === n.exclusiveGroup && a[j] > 0) : -1;
+    if (other < 0) return planFree(i);
+    const old = Object.assign({}, a);
+    delete a[other];
+    const p = planFree(i);
+    if (!p.why) {
+      p.path.forEach((j) => { a[j] = (a[j] || 0) + 1; });
+      const ok = reachable(a);
+      p.drop = [other, ...Object.keys(a).map(Number).filter((k) => a[k] > 0 && !ok.has(k))];
+    }
+    Object.keys(a).forEach((k) => delete a[k]);
+    Object.assign(a, old);
+    return p;
+  }
+  function planFree(i) {
     const why = canAdd(i);
     if (!why) return { path: [i] };
     const t = tree(), a = alloc(), n = t.nodes[i], lvl = P.variant().level;
@@ -112,15 +129,18 @@
 
   function addPoints(i, k) {
     const a = alloc();
-    let did = 0, extra = [];
+    let did = 0, extra = [], drop = [];
     while (k-- > 0) {
       const p = planAdd(i);
       if (p.why) { if (!did) { P.toast(p.why, 'warn'); return; } break; }
+      (p.drop || []).forEach((j) => { delete a[j]; });
+      drop = drop.concat(p.drop || []);
       p.path.forEach((j) => { a[j] = (a[j] || 0) + 1; });
       extra = extra.concat(p.path.filter((j) => j !== i));
       did++;
     }
     P.changed('skills');
+    if (drop.length) P.toast('Chuyển sang ' + nodeName(tree().nodes[i]) + ', bỏ: ' + drop.map((j) => nodeName(tree().nodes[j])).join(', '));
     if (extra.length) P.toast('Cộng luôn: ' + extra.map((j) => nodeName(tree().nodes[j])).join(', '));
   }
   function removePoints(i, k) {
@@ -244,9 +264,9 @@
     const tryAdd = !why;
     const more = tryAdd ? plan.path.filter((j) => j !== i) : [], lost = a[i] === 1 ? lostBy(i) : [];
     const swap = (edit) => { const old = Object.assign({}, a); edit(); return () => { Object.keys(a).forEach((k) => delete a[k]); Object.assign(a, old); }; };
-    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip('Nếu cộng 1 điểm', () => swap(() => plan.path.forEach((j) => { a[j] = (a[j] || 0) + 1; }))) : '') +
+    const wi = P.whatIfTip ? (tryAdd ? P.whatIfTip(plan.drop ? 'Nếu chuyển sang nhánh này' : 'Nếu cộng 1 điểm', () => swap(() => { (plan.drop || []).forEach((j) => delete a[j]); plan.path.forEach((j) => { a[j] = (a[j] || 0) + 1; }); })) : '') +
       (a[i] > 0 ? P.whatIfTip('Nếu bỏ 1 điểm', () => swap(() => { if (a[i] > 1) a[i]--; else { delete a[i]; lost.forEach((j) => delete a[j]); } })) : '') : '';
-    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Điểm: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(why)}</span> · ` : ''}${P.isTouch() ? '' : 'Click trái +1 · Click phải −1'}${more.length ? `<div>Cộng luôn: ${P.esc(more.map((j) => nodeName(tree().nodes[j])).join(', '))}</div>` : ''}${lost.length ? `<div>Bỏ điểm cuối trả lại luôn ${lost.reduce((t, j) => t + a[j], 0)} điểm upgrade</div>` : ''}</div>`;
+    const foot = `${wi}<div class="sk-foot">${n.kind === 'mod' ? '' : `Điểm: ${a[i] || 0}/${n.maxRank || 1} · `}${why && !(a[i] > 0) ? `<span class="c-warn">${P.esc(why)}</span> · ` : ''}${P.isTouch() ? '' : 'Click trái +1 · Click phải −1'}${plan.drop ? `<div class="sk-foot-note">Chuyển sang nhánh này, bỏ: ${P.esc(plan.drop.map((j) => nodeName(tree().nodes[j])).join(', '))}</div>` : ''}${more.length ? `<div>Cộng luôn: ${P.esc(more.map((j) => nodeName(tree().nodes[j])).join(', '))}</div>` : ''}${lost.length ? `<div>Bỏ điểm cuối trả lại luôn ${lost.reduce((t, j) => t + a[j], 0)} điểm upgrade</div>` : ''}</div>`;
     if (s && n.kind === 'skill') return skillTip(s.id, foot);
     const mod = s && n.kind === 'mod' && (s.mods || []).find((x) => x.key === n.mod);
     if (mod) return modTip(s, mod, foot);
