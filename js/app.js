@@ -242,7 +242,7 @@
       onclick: (e) => { if (!e.target.closest('button')) openIt(it); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openIt(it); } },
       h('b.build-name', { title: it.name || 'Build' }, it.name || 'Build'),
       h('span.build-meta', { title: 'Lưu lúc ' + new Date(it.updated).toLocaleString('vi-VN') }, it.remote && !it.dirty ? null : h('span.c-warn', (it.dirty ? 'chưa đưa lên được' : 'chỉ có trên máy này') + ' · '),
-        seasonName(it.season) + ' · ' + new Date(it.updated).toLocaleDateString('vi-VN')),
+        seasonName(it.season) + ' · ' + new Date(it.updated).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })),
       it.remote && !it.dirty ? null : h('button.btn.sm', { title: 'Đưa vào danh sách chung, ai mở trang cũng thấy', onclick: act(() => P.cloud.push([it.id])) }, 'Đưa lên'),
       h('button.btn.ghost.sm', { onclick: act(async () => { if (confirm('Xoá "' + it.name + '"?' + (it.remote ? ' Build sẽ mất khỏi danh sách chung của mọi người.' : ''))) await P.store.remove(it.id); }) }, 'Xoá'));
     const draw = () => {
