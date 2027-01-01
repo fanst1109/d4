@@ -39,6 +39,10 @@ module.exports = {
     async pick(page) { await tap(page, '.nb-up', 0); await tap(page, '.nb-sac', 1); },
     nums: [['Necromancer_BoneSpear', [], false, 175, 'Physical'], ['Necromancer_BloodLance', [], false, 175, 'Physical'], ['Necromancer_BloodWave', [], true, 500, 'Physical']],
     extra: inPage(`const N = 'Necromancer_'; const r = q(N + 'BoneSplinters', ['Mod4', 'Upgrade1']); ok('Bone Splinters nhánh Darkness: Shadow, tính 1 trong 4 mảnh = 30%, bỏ tag Bone', [r.part('Splinter (tính 1 / 4)'), r.type, r.tags.includes('Bone')], [30, 'Shadow', false]);
+      { const razor = (id, mods) => { const v = P.variant(), D = P.data(); __wear(false); __learn(id, mods); v.gear.Chest = Object.assign(P.newGear('unique'), { unique: Object.values(D.uniques).find((u) => u.name === 'Razorplate').id });
+          const b = P.calc.skillBreakdown(v, id); v.gear.Chest = null; return b.dots.filter((x) => x.part === 'Thorns'); }, RZ = (l) => l[0].pools.src.filter((x) => x.on && /Razorplate/.test(x.label)).map((x) => +x.value.toFixed(3));
+        const i = razor(N + 'IronMaiden', ['Mod1']), b = razor(N + 'BonePrison', ['Mod1']);
+        ok('Thorns: Iron Maiden cộng 100% vào 2 đòn, Bone Prison 100% mỗi khúc; 3,489 và 349 Thorns; Razorplate 97.5%', [i.map((x) => x.raw), b.map((x) => x.raw), Math.round(i[0].flat - b[0].flat), RZ(i), razor(N + 'IronMaiden', []).length], [[100, 100], [100], 3140, [0.975], 0]); }
       const g = q(N + 'BloodWave', ['Mod6']); ok('Blood Wave thành Core: 70 Essence, không cooldown', [g.cost, g.cd, g.tags.includes('Core')], [70, null, true]);
       ok('Decrepify + Will of Rathma: 650% Shadow', q(N + 'Decrepify', [], [], { Ring1: 'Will of Rathma' }).total > 0, true);`),
   },
@@ -61,7 +65,11 @@ module.exports = {
     mech: 1,
     async pick(page) { await tap(page, '.mech-slot'); await page.locator('.tm-skill').first().click(); await page.waitForTimeout(150); },
     nums: [['Paladin_Advance_lunge', [], false, 105, 'Physical'], ['Paladin_BlessedHammer', [], false, 115, 'Holy'], ['Paladin_Brandish', [], false, 75, 'Holy']],
-    extra: inPage(`const S = 'Paladin_'; { const id = Object.values(P.data().skills).find((x) => x.name === 'Spear of the Heavens').id, a = q(id), c = q(id, ['UpgradeA']); ok('Spear of the Heavens: tính 1 giáo; nhánh A 1 giáo × 12 giây', [a.part('Giáo rơi'), a.part('Giáo nổ'), c.part('Giáo ban đầu')], [160, 120, 1440]); } const z = q(S + 'PreTrailZeal', ['UpgradeA'], ['Paladin_Oath_Zealot']); ok('Zealot Oath: Echo 45% × 3 Fervor', [z.hit, z.part('echo')], [80, 438.8]);
+    extra: inPage(`const S = 'Paladin_'; { const razor = (id, mods) => { const v = P.variant(), D = P.data(); __wear(false); __learn(id, mods); v.gear.Chest = Object.assign(P.newGear('unique'), { unique: Object.values(D.uniques).find((u) => u.name === 'Razorplate').id });
+          const b = P.calc.skillBreakdown(v, id); v.gear.Chest = null; return b.dots.filter((x) => x.part === 'Thorns'); }, RZ = (l) => l[0].pools.src.filter((x) => x.on && /Razorplate/.test(x.label)).map((x) => +x.value.toFixed(3));
+        const f = razor(S + 'Fortress', ['UpgradeC']), g = razor(S + 'Fortress', ['UpgradeC', 'Upgrade4']), d = razor(S + 'Defensive_Aura', ['UpgradeC']);
+        ok('Thorns: Fortress 500% × 8 giây (12 giây với Upgrade4), nova của Defiance Aura 500%, Razorplate 97.5%', [f.map((x) => x.raw), g.map((x) => x.raw), d.map((x) => x.raw), RZ(f)], [[4000], [6000], [500], [0.975]]); }
+      { const id = Object.values(P.data().skills).find((x) => x.name === 'Spear of the Heavens').id, a = q(id), c = q(id, ['UpgradeA']); ok('Spear of the Heavens: tính 1 giáo; nhánh A 1 giáo × 12 giây', [a.part('Giáo rơi'), a.part('Giáo nổ'), c.part('Giáo ban đầu')], [160, 120, 1440]); } const z = q(S + 'PreTrailZeal', ['UpgradeA'], ['Paladin_Oath_Zealot']); ok('Zealot Oath: Echo 45% × 3 Fervor', [z.hit, z.part('echo')], [80, 438.8]);
       const f = q(S + 'LanceDive_OLD', ['UpgradeA'], ['Paladin_Oath_Angel']); ok('Disciple Oath: 100%[x], Wing Strikes 200%', [f.src(/^Disciple/), f.part('Wing Strikes')], [[1], 200]);
       const c = q(S + 'ShieldCharge_Channel_Short', ['UpgradeA']); ok('Shield Charge thành Core: bỏ tag Valor, không cooldown', [c.tags.includes('Core'), c.tags.includes('Valor'), c.cd], [true, false, null]);
       const v = P.variant(); __wear(true); __learn(S + 'ShieldBash', []); ok('Shield Bash không có Shield: 0', P.calc.skillBreakdown(v, S + 'ShieldBash').total, 0);`),

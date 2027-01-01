@@ -98,7 +98,7 @@ Prodigy's Tempo (+5 rank) · giảm Cooldown của Loyalty's Mantle · Craze of 
 
 ```text
 Thorns = Σ "+N Thorns" × (1 + Σ "+N% Thorns") × Π (1 + các dòng [x])      (datamine: Thorns_Flat_Total)
-  +N : đồ, Paragon, Wumba's Embrace (2) 10,000, Spiked Armor, Lapa's Scripture, Rock Splitter A, Scourge C (tính 1 quái)
+  +N : đồ, Paragon, Wumba's Embrace (2) 10,000, Spiked Armor, Lapa's Scripture × 20 stack (build có Resolve), Rock Splitter A, Scourge C (tính 1 quái)
   +N%: seal và Horadric Wumba's Embrace, The Devourer Side4 50%, Armored Hide Side2 20%, Payback C 30%, Spiney Skin 100%
   [x]: Toxic Skin Side2 20%[x], Wumba's Embrace (2) 60%[x]
 1 đòn Thorns = Thorns × % của đòn × chỉ số chính × các rổ của skill (Physical) × hệ số riêng của Thorns

@@ -78,18 +78,11 @@
     if (state(e).hasResolve) b += aspectN(e, 'Aspect of Interdiction', /([\d.]+)% Block Chance/) * resolve(e);
     return Math.min(1, b);
   }
-  // P5b. Thorns của build: Σ dòng "+N Thorns" + aspect + nhánh skill trên bar; Lapa's Scripture tính đủ stack khi Juggernaut Oath tiêu Resolve
-  function thorns(e) { // → { total, from: [[nguồn, giá trị]] }
-    const f = (t, re) => { const m = plain(t).replace(/,(?=\d{3})/g, '').match(re); return m ? parseFloat(m[1]) : 0; }, a = (n, re) => { const x = e.aspect(n); return x ? f(x.desc, re) : 0; };
-    const lapa = e.aspect("Aspect of Lapa's Scripture"), used = state(e).hasResolve && oath(e, 'Juggernaut');
-    const src = [...e.raw.map((r) => [r.label, f(r.text, /^\s*\+?([\d.]+) Thorns\s*$/)]), ['Aspect of Spiked Armor', a('Aspect of Spiked Armor', /([\d.]+) Thorns/)],
-      ["Aspect of Lapa's Scripture (đủ stack)", lapa && used ? f(lapa.desc, /grants you ([\d.]+) Thorns/) * f(lapa.desc, /up to (\d+) times/) : 0],
-      ['Clash — Punishment', e.onBar(CLASH) ? f(e.mod(CLASH, 'UpgradeA'), /([\d.]+) Thorns/) : 0], ['Defiance Aura — Rite of Thorns', e.onBar(DEFIANCE) ? f(e.mod(DEFIANCE, 'UpgradeC'), /([\d.]+) Thorns/) : 0]];
-    const by = new Map();
-    src.forEach(([n, x]) => { if (x) by.set(n, (by.get(n) || 0) + x); });
-    const imp = e.onBar(AEGIS) ? N(e.mod(AEGIS, 'UpgradeC'), /gain ([\d.]+)% Thorns/) / 100 : 0, sumT = [...by.values()].reduce((x, y) => x + y, 0);
-    if (imp) by.set('Aegis — Impunity', sumT * imp);
-    return { total: sumT * (1 + imp), from: [...by] };
+  // P5b. Thorns của build: phần chung ở kit.thorns + nhánh skill trên bar; Lapa's Scripture tính đủ stack khi Juggernaut Oath tiêu Resolve
+  function thorns(e) {
+    const on = (id, k, re) => (e.onBar(id) ? P.kit.num(e.mod(id, k), re) : 0);
+    return P.kit.thorns(e, { lapa: state(e).hasResolve && oath(e, 'Juggernaut'),
+      flat: [['Clash — Punishment', on(CLASH, 'UpgradeA', /([\d.]+) Thorns/)], ['Defiance Aura — Rite of Thorns', on(DEFIANCE, 'UpgradeC', /([\d.]+) Thorns/)]], pct: [['Aegis — Impunity', on(AEGIS, 'UpgradeC', /gain ([\d.]+)% Thorns/) / 100]] });
   }
   // chỉ số khác của build (Attack Speed, Armor, rank): tính thử 1 lần không kèm các hệ số phụ thuộc ngược lại chúng
   const probe = (e, id) => (e.ctx.probe ? null : P.calc.run(e.v, { skill: id || e.id, probe: true }));
@@ -131,7 +124,6 @@
     'Virtuous Aspect': (n) => [[n[0], 'cast:Valor']],
     'Aspect of Chastisement': (n) => [[n[0], 'school:Juggernaut&cc']],
     'Aspect of Utmost Glory': (n) => [[(e) => n[0] * (state(e).weak ? 2 : 1), 'healthy']],
-    Razorplate: (n) => [[n[0] * n[1], 'part:Thorns', null, 'trung bình']],
     'Aspect of Holy Punishment': (n) => [[n[0], 'types:Holy,Fire']],
     "Revelator's Aspect": (n) => [[n[1], 'cast:Zealot']],
     'Aspect of the Indomitable': (n) => [[(e) => n[0] * block(e), null, 'armor_pct']],
@@ -242,8 +234,12 @@
       return { hit: a ? deals(a) : b ? dealing(b) : N(d, DMG), more: [a && direct('Mảnh nổ', dealing(a), { count: N(a, /into (\d+) small explosions/) })] };
     },
     // Shield of Retribution: xung % Thorns trên đường bay. 6 xung trong 3 giây (datamine: 0.5 giây × 6)
-    [BSHIELD]: (d, t, e) => { const th = t('UpgradeC') && K.cond('shield', e) ? thorns(e) : { total: 0, from: [] }; return { hit: dealing(t('UpgradeB')) || N(t('UpgradeC'), /bursting for ([\d.]+)%/) || dealing(d),
-      more: [direct('Thorns', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { part: 'Thorns', count: 6, flat: th.total, flatFrom: th.from })].filter((x) => x.flat) }; },
+    [BSHIELD]: (d, t, e) => { return { hit: dealing(t('UpgradeB')) || N(t('UpgradeC'), /bursting for ([\d.]+)%/) || dealing(d),
+      more: P.kit.thornsHits([K.cond('shield', e) && direct('Thorns', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { count: 6 })], () => thorns(e)) }; },
+    // Fortress C: 500% Thorns mỗi giây, đủ thời gian (A −50%, Upgrade4 +4 giây trước khi giảm). Defiance Aura C: nova 500% khi bấm
+    [FORTRESS]: (d, t, e) => { const sec = (N(d, /around you for ([\d.]+) seconds/) + N(t('Upgrade4'), /by ([\d.]+) seconds/)) * (t('UpgradeA') ? 0.5 : 1);
+      return { hit: 0, more: P.kit.thornsHits([direct(`Thorns (${+sec.toFixed(1)} giây)`, N(t('UpgradeC'), /take ([\d.]+)% of your Thorns/), { count: sec })], () => thorns(e)) }; },
+    [DEFIANCE]: (d, t, e) => ({ hit: 0, more: P.kit.thornsHits([direct('Thorns · nova', N(t('UpgradeC'), /dealing ([\d.]+)%/))], () => thorns(e)) }),
     [BRANDISH]: (d, t) => ({ hit: dealing(t('UpgradeA')) || deals(t('UpgradeB')) || N(d, DMG), more: [direct('Đòn quay lại', dealing(t('UpgradeC')))] }),
     [CONDEMN]: (d, t) => ({ hit: dealing(t('UpgradeB')) || dealing(d) }),
     [CONSEC]: (d, t) => {

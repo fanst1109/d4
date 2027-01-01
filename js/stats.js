@@ -243,6 +243,10 @@
       statRow('Effective Health', num(out.effective_hp), () => heroTip('Effective Health', num(out.effective_hp),
         ['Tổng sát thương phải nhận mới chết', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
     ];
+    // Thorns: cùng số với đòn Thorns ở Calculations (đồ, aspect, set, nhánh skill trên bar)
+    const th = ((P.CLASS[cls] || {}).thorns || P.kit.thorns)(res.env);
+    take('Thorns');
+    if (th.total) defensive.push(statRow('Thorns', num(th.total), () => heroTip('Thorns', num(th.total), ['Sát thương gốc của các đòn Thorns'], [{ title: 'Sum', total: num(th.total), unit: 'flat', items: th.from.map(([label, value]) => ({ label, value })) }])));
     rest((n) => DEF_RE.test(n)).forEach((n) => defensive.push(genericRow(n, take(n))));
 
     // ---- Utility: Maximum <resource> + hồi resource (như maxroll UIPrimaryResourceMax), rồi phần còn lại ----

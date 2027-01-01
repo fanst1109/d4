@@ -56,7 +56,7 @@ window.P.defineRules('3.3', (P) => {
 
     // Đồ dùng chung mọi class mà câu mô tả đọc máy sẽ sai điều kiện: (b = rổ [x] của nguồn, n = mọi số "N%" theo thứ tự, đã chia 100)
     COMMON_FX: {
-      Razorplate: () => [], // chỉ Thorns (ghi ở NOTES)
+      Razorplate: (b, n) => [{ bucket: b, value: n[0] * n[1], cond: 'part:Thorns', part: 'trung bình' }], // chỉ đòn Thorns
       "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }, { bucket: 'crit_chance', value: -n[1], cond: null }],
       "Banished Lord's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
       'Ring of Starless Skies': (b, n) => [{ bucket: b, value: n[1], cond: null }], // đủ stack
@@ -98,7 +98,6 @@ window.P.defineRules('3.3', (P) => {
 
     // Có ghi %[x] damage nhưng KHÔNG nhân vào skill đang tính → hiện dòng mờ kèm lý do ở Damage Modifiers: [số thứ mấy trong mô tả, lý do]
     NOTES: {
-      Razorplate: [1, 'chỉ tăng Thorns, app không tính Thorns'],
       'Aspect of Redirected Force': [0, 'theo Block Chance, app chưa tính Block Chance'],
       'Aspect of Unstable Imbuements': [0, 'vụ nổ riêng khi tung Imbuement, chưa tính'],
       'Cowl of the Nameless': [2, 'vụ nổ riêng (Lucky Hit), chưa tính'],

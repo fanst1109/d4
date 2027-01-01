@@ -273,6 +273,10 @@
   const bookDesc = (e, up) => { const id = `${e.id}_${e.minionType(e.id)}_Passive_${up}`, m = e.mechs.find((x) => x.id === id); return m ? P.plain(String(m.desc).replace(/<br\s*\/?>/gi, ' ')) : ''; };
   const mendeln = (e) => { const p = uniqueN(e, 'Ring of Mendeln', /for ([\d.]+)%/); return p ? minion('Ring of Mendeln (trung bình mỗi đòn)', p / 6, { type: 'Physical' }) : null; };
   const rathma = (e) => direct('Will of Rathma', uniqueN(e, 'Will of Rathma', /deal ([\d.]+)% Shadow/), { type: 'Shadow' });
+  // Thorns: Bone Prison Mod1 (tính 1 quái bị nhốt), Iron Maiden Mod1. Iron Maiden Mod1 cộng 100% Thorns vào cả 2 đòn (datamine SF14)
+  const thorns = (e) => P.kit.thorns(e, { flat: [['Bone Prison — Bramble (1 quái)', e.onBar(S + 'BonePrison') ? P.kit.num(e.mod(S + 'BonePrison', 'Mod1'), /gain ([\d.]+) Thorns/) : 0],
+    ['Iron Maiden — Schadenfreude', e.onBar(S + 'IronMaiden') ? P.kit.num(e.mod(S + 'IronMaiden', 'Mod1'), /gain ([\d.]+) Thorns/) : 0]] });
+  const ironThorns = (t, e) => { const k = N(t('Mod1'), /increased by ([\d.]+)% of your Thorns/); return P.kit.thornsHits([direct('Thorns · khi quái đánh', k), direct('Thorns · định kỳ (mỗi 2 giây)', k)], () => thorns(e)); };
   const PARTS = {
     [ARMY]: (d, t) => ({ hit: 0, more: [volatile(t('Mod5') ? N(t('Mod5'), /deals ([\d.]+)% Cold/) : dealing(d), { main: true })] }),
     [S + 'Blight']: (d, t, e) => {
@@ -296,7 +300,7 @@
       direct("Nổ khi 2 sóng gặp nhau (Kessime's Legacy)", uniqueN(e, "Kessime's Legacy", /exploding for ([\d.]+)%/))] }),
     [S + 'BonePrison']: (d, t, e) => {
       const p = e.unique("Path of Trag'Oul"), n = Math.floor(uniqueN(e, "Path of Trag'Oul", /fires ([\d.]+) Bone Splinters/));
-      return { hit: 0, more: [t('Mod3') && desecrated(dealing(t('Mod3'))), p && one("Bone Splinters từ Path of Trag'Oul", n, dealing(e.text(S + 'BoneSplinters')), { main: false })] };
+      return { hit: 0, more: [t('Mod3') && desecrated(dealing(t('Mod3'))), ...P.kit.thornsHits([direct('Thorns · 1 khúc xương vỡ', N(t('Mod1'), /deals ([\d.]+)% of your Thorns/))], () => thorns(e)), p && one("Bone Splinters từ Path of Trag'Oul", n, dealing(e.text(S + 'BoneSplinters')), { main: false })] };
     },
     [S + 'BoneSpear']: (d, t, e) => {
       const hit = t('Mod4') ? N(t('Mod4'), /deals ([\d.]+)% Shadow/) : t('Mod1') ? N(t('Mod1'), /deals ([\d.]+)% damage/) : N(d, DMG);
@@ -340,7 +344,7 @@
       return { hit: c ? N(c, /deals ([\d.]+)% Shadow/) : t('Mod2') ? N(t('Mod2'), /deals ([\d.]+)% Cold/) : N(d, DMG),
         more: [t('Mod1') && direct('Quái xung quanh', N(t('Mod1'), /deals ([\d.]+)%/)), c && volatile(N(c, /that deals ([\d.]+)% damage\.?$/))] };
     },
-    [S + 'IronMaiden']: (d, t, e) => ({ hit: N(d, /and ([\d.]+)% damage each time/), more: [direct('Định kỳ (mỗi 2 giây)', N(d, /take ([\d.]+)% damage every/)), t('Mod3') && direct('4 Blood Orb nổ', N(t('Mod3'), /burst for ([\d.]+)%/), { count: 4 }), rathma(e)] }),
+    [S + 'IronMaiden']: (d, t, e) => ({ hit: N(d, /and ([\d.]+)% damage each time/), more: [direct('Định kỳ (mỗi 2 giây)', N(d, /take ([\d.]+)% damage every/)), t('Mod3') && direct('4 Blood Orb nổ', N(t('Mod3'), /burst for ([\d.]+)%/), { count: 4 }), ...ironThorns(t, e), rathma(e)] }),
     [S + 'Reap']: (d, t) => ({ hit: t('Mod2') ? N(t('Mod2'), /deals ([\d.]+)%/) : t('Mod4') ? N(t('Mod4'), /deals ([\d.]+)%/) : N(d, DMG), more: [t('Mod1') && direct('Quét lần 2', dealing(t('Mod1')))] }),
     [S + 'Sever']: (d, t, e) => ({ hit: N(d, /scythe, dealing ([\d.]+)%/), more: [direct('Lao tới', dealing(d)), t('Mod0') && direct('3 specter thêm', dealing(t('Mod0')), { count: 3 }),
       e.wears('Greaves of the Empty Tomb') && desecrated(uniqueN(e, 'Greaves of the Empty Tomb', /deals ([\d.]+)%/), 2)] }),

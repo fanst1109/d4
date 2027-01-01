@@ -19,6 +19,25 @@
   // tên rổ viết tắt cho bảng FX
   Object.assign(kit, { AS: 'as_bucket_1_list', CS: 'as_bucket_2_list', CRIT: 'crit_ind_list', CC: 'crit_chance', DR: 'dr_sources_list', ADD: 'dmg_add_list', LIFE: 'life_pct', COST: 'resource_cost_red', OP: 'overpower_add' });
 
+  // Thorns của build (mọi class): Σ "+N Thorns" × (1 + Σ "+N% Thorns") × Π (1 + [x]). own = phần riêng của class { flat, pct, mult: [[nguồn, giá trị]], lapa: số stack }
+  const num = kit.num = (t, re) => N(P.plain(t || '').replace(/,(?=\d{3})/g, ''), re);
+  kit.thorns = (e, own = {}) => { // → { total, from: [[nguồn, giá trị]] }
+    const flat = new Map(), pct = new Map(), add = (m, n, x) => { if (x) m.set(n, (m.get(n) || 0) + x); }, asp = (n, re) => (e.aspect(n) ? num(e.aspect(n).desc, re) : 0);
+    e.raw.forEach((x) => { add(flat, x.label, num(x.text, /^\s*\+?([\d.]+) Thorns\s*$/)); add(pct, x.label, num(x.text, /^\s*\+?([\d.]+)% Thorns\s*$/) / 100); });
+    add(flat, 'Aspect of Spiked Armor', asp('Aspect of Spiked Armor', /([\d.]+) Thorns/));
+    if (own.lapa) add(flat, "Aspect of Lapa's Scripture (đủ stack)", asp("Aspect of Lapa's Scripture", /grants you ([\d.]+) Thorns/) * asp("Aspect of Lapa's Scripture", /up to (\d+) times/));
+    if (e.sk && (e.tags(e.sk.id) || []).includes('Channeled')) add(flat, 'Sticker-thought Aspect', asp('Sticker-thought Aspect', /Gain ([\d.]+) Thorns/));
+    (own.flat || []).forEach(([n, x]) => add(flat, n, x));
+    (own.pct || []).forEach(([n, x]) => add(pct, n, x));
+    const sum = [...flat.values()].reduce((a, x) => a + x, 0), from = [...flat];
+    let total = sum;
+    pct.forEach((x, n) => { from.push([`${n} (+${Math.round(x * 100)}%)`, sum * x]); total += sum * x; });
+    (own.mult || []).forEach(([n, x]) => { if (x) { from.push([`${n} (${Math.round(x * 100)}%[x])`, total * x]); total *= 1 + x; } });
+    return { total, from };
+  };
+  // các đòn tính theo % Thorns (list = các kit.direct): gắn số Thorns vào; build không có Thorns → bỏ
+  kit.thornsHits = (list, th) => { const l = list.filter((x) => x && x.pct > 0), t = l.length ? th() : null; return t && t.total ? l.map((x) => ({ ...x, part: 'Thorns', flat: t.total, flatFrom: t.from })) : []; };
+
   // 1 dòng bảng FX → nguồn: [[giá trị | (env) => giá trị, điều kiện, rổ, tên phần, cộng vào bonus bậc thấp], …]
   kit.rows = (f, html, bucket) => f(kit.pcts(html)).map(([v, cond, bk, part, addl]) => ({ bucket: bk || bucket, value: typeof v === 'function' ? 0 : Math.round(v * 1e6) / 1e6, cond: cond || null, ...(typeof v === 'function' ? { dyn: v } : null), ...(part ? { part } : null), ...(addl ? { addl: true, subject: '' } : null) }));
 
