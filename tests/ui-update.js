@@ -81,6 +81,18 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     await g.keyboard.press('Escape');
     check('Unique mọi class: dòng "+N to <skill>" lên theo Quality 25 (+2 → +3) và Masterwork được (+2 → +4)', rank.n > 150 && !rank.bad.length && /^\+3 /.test(was) && /^\+4 /.test(now), JSON.stringify([rank, was, now]));
 
+    // ---- Nguồn Attack Speed bị bỏ tick tay: Stats báo và bật lại được ----
+    const offAs = await g.evaluate(async () => {
+      P.setBuild(P.newBuild('rogue'));
+      const v = P.variant(), base = Object.values(P.data().bases).find((x) => (x.slots || []).includes('Boots')).id, as = () => +P.calc.run(v).out.total_attack_speed_bonus.toFixed(3), row = () => document.querySelector('.st-off');
+      v.gear.Boots = Object.assign(P.newGear('legendary'), { base, transfig: [{ id: 'X2_Transfiguration_AttackSpeed' }] });
+      const key = P.calc.run(v).src.find((s) => s.bucket === 'as_bucket_1_list' && s.on).key, full = as();
+      v.calc.off = { [key]: true }; P.changed('all'); await new Promise((r) => setTimeout(r, 100));
+      const txt = row() && row().textContent, now = as(); if (row()) row().querySelector('button').click(); await new Promise((r) => setTimeout(r, 100));
+      return [full, now, txt, as(), !row()];
+    });
+    check('Stats: nguồn Attack Speed bị tắt tay được ghi rõ, bấm "bật lại" thì tính lại', offAs[0] === 0.125 && offAs[1] === 0 && /Đã tắt: .*Boots.*12\.5%.*bật lại/.test(offAs[2]) && offAs[3] === 0.125 && offAs[4], JSON.stringify(offAs));
+
     // ---- Kéo đổi vị trí dòng modifier: chỉ đổi thứ tự, sát thương và nguồn bật / tắt tay giữ nguyên ----
     await g.evaluate(() => {
       P.setBuild(P.newBuild('rogue'));

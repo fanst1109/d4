@@ -211,6 +211,12 @@
         [{ title: 'Sum', total: '+' + pct(t), unit: '%', items: calcEntries(res, b) }]), !t);
       li.classList.add('st-sub');
       offensive.push(li);
+      // nguồn đủ điều kiện nhưng đang bị bỏ tick tay: nói rõ và cho bật lại tại đây (không phải skill nào cũng có cây Attack Speed trong Calculations)
+      const off = ctxOf().off || {};
+      groupSrc(res.src.filter((s) => s.bucket === b && s.auto && !s.on && !s.unmet && !s.foreign && off[s.key])).forEach((s) => {
+        const row = h('li.st-sub.st-off', h('span', { title: `${s.nameN}: +${pct(s.value)}, đang bị bỏ tick tay` }, `Đã tắt: ${s.nameN.replace(/ \(.*$/, '')} +${pct(s.value)}`), h('button.st-on', { type: 'button', title: 'Tính lại nguồn này', onclick: () => { flipGroup(s.members, true); P.changed('stats'); } }, 'bật lại'));
+        offensive.push(row);
+      });
     });
     offensive.push(statRow('Critical Strike Chance', pct(out.effective_crit_chance), () => heroTip('Critical Strike Chance', pct(out.effective_crit_chance), null,
       [{ title: 'Sum', total: pct(inp.crit_chance), unit: '%', items: calcEntries(res, 'crit_chance') }])));

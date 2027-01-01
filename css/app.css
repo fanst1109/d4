@@ -1382,3 +1382,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 
 /* nút "Có bản mới" (js/fresh.js) */
 .new-version { position: fixed; right: 16px; bottom: 16px; z-index: 1000; }
+
+/* nguồn đang bị bỏ tick tay trong Stats */
+.st-list li.st-off > span:first-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-on { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: var(--blue-2); cursor: pointer; white-space: nowrap; }
+.st-on:hover { text-decoration: underline; }
