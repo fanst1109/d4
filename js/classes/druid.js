@@ -3,7 +3,7 @@
  */
 (function (P) {
   'use strict';
-  const kit = P.kit, { N, DMG, direct, dot, AS, CS, CRIT, CC, DR, ADD, LIFE, COST } = kit;
+  const kit = P.kit, { N, DMG, direct, one, dot, AS, CS, CRIT, CC, DR, ADD, LIFE, COST } = kit;
   const D = 'Druid_', ARMOR = 'armor_pct';
   const HOWL = D + 'BloodHowl', BOULDER = D + 'Boulder', CATA = D + 'Cataclysm', CLAW = D + 'Claw', CYCLONE = D + 'CycloneArmor', ROAR = D + 'DebilitatingRoar', BULWARK = D + 'EarthenBulwark',
     SPIKE = D + 'Earthspike_Instant', GRIZZLY = D + 'GrizzlyRage', HURRICANE = D + 'Hurricane', LACERATE = D + 'Lacerate', LSTORM = D + 'LightningStorm', MAUL = D + 'Maul', PETRIFY = D + 'Petrify',
@@ -305,7 +305,7 @@
         rain && direct(`Wolf's Rain (${countOf(e, WOLVES)} Wolf)`, hit * N(rain, /deals ([\d.]+)% of/) / 100, { count: countOf(e, WOLVES) }), z && direct("Hunter's Zenith · nổ", hit * N(z, /dealing ([\d.]+)%/) / 100)] };
     },
     [LACERATE]: (d, t, e) => ({ hit: N(d, /up to ([\d.]+)% total/) / N(d, /dash ([\d.]+) times/) * strikes(e), more: [] }),
-    [LANDSLIDE]: (d, t, e) => ({ hit: (N(t('UpgradeA'), /increased to ([\d.]+)%/) || N(d, DMG)) * pillars(e), more: [e.wears('Earthbreaker') && tectonic(N(power(e, 'Earthbreaker'), /deal ([\d.]+)% Physical/))] }),
+    [LANDSLIDE]: (d, t, e) => ({ hit: 0, more: [one('Pillar', pillars(e), N(t('UpgradeA'), /increased to ([\d.]+)%/) || N(d, DMG)), e.wears('Earthbreaker') && tectonic(N(power(e, 'Earthbreaker'), /deal ([\d.]+)% Physical/))] }),
     [LSTORM]: (d, t) => ({ hit: N(t('UpgradeC'), /deals ([\d.]+)% damage/) || N(d, DMG), more: [] }),
     [MAUL]: (d, t) => ({ hit: N(t('UpgradeA'), /increased to ([\d.]+)%/) || N(t('UpgradeC'), /dealing ([\d.]+)% damage/) || N(d, DMG), more: [] }),
     [PETRIFY]: (d, t) => ({ hit: N(t('UpgradeB'), /take ([\d.]+)% damage/), more: [] }),

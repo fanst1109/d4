@@ -76,7 +76,7 @@ Tổng = đòn chính + Σ đòn phụ + Σ độc, mỗi đòn trúng 1 lần (
 | Hurricane | tổng 6 giây trong mô tả; nhánh A: 30%[x] × số giây |
 | Lacerate | % mỗi nhát × số nhát; số nhát = (10 + 5 + 7 theo nhánh) × 1.35 nếu có boon Wolf 4 |
 | Lacerate "Damage Bonus to Target" | 5% × (số nhát − 1) / 2 (trung bình các nhát) |
-| Landslide | % mỗi pillar × số pillar (3, nhánh +2, +1, thêm tối đa 2 theo Overpower); nhánh B: trung bình 120%, 90%, 60%… |
+| Landslide | tính 1 pillar (FORMULA §7.1c); số pillar (3, nhánh +2, +1, thêm tối đa 2 theo Overpower); nhánh B: trung bình 120%, 90%, 60%… |
 | Lightning Storm nhánh B | 50%[x] × số tia tối đa |
 | Storm Strike | nhánh C: các lần nảy trúng cùng 1 mục tiêu, 150%[x]; nhánh A: tính lần nảy cuối |
 | Shred | đủ 3 đòn combo; Waxing Gibbous: thêm 0.33 + 0.33² + 0.33³ + 0.33⁴ |

@@ -85,7 +85,7 @@ Light's Epiphany 5          500%[x] cho Disciple Skills (mọi Ultimate thành D
 
 ## P6. Các đòn của skill
 
-Số % ở rank 1. Nhánh ghi "thay" thì bỏ đòn gốc. Nhiều đòn giống nhau: tính tất cả trúng 1 quái.
+Số % ở rank 1. Nhánh ghi "thay" thì bỏ đòn gốc. Nhiều đòn phụ kèm đòn chính: tính tất cả trúng 1 quái. Không có đòn chính (Blessed Hammer C, Spear of the Heavens, Holy Light Active, tia của Heaven's Fury): tính 1 (FORMULA §7.1c).
 
 | Skill | Gốc | Nhánh |
 |---|---|---|

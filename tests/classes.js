@@ -21,7 +21,7 @@ module.exports = {
     mech: 2,
     async pick(page) { for (const i of [0, 1]) { await tap(page, '.mech-slot', i); await page.locator('.pick-item').nth(3 + i).click(); await page.waitForTimeout(150); } },
     nums: [['Sorcerer_Fireball', [], false, 170, 'Fire'], ['Sorcerer_FrostBolt', [], false, 90, 'Cold'], ['Sorcerer_ArcLash', [], false, 80, 'Lightning'], ['Sorcerer_Fireball', [], true, 170, 'Fire']],
-    extra: inPage(`const S = 'Sorcerer_'; ok('Blizzard 350% / 4s, nhánh Shock 525%', [q(S + 'Blizzard').part('Frostbite'), q(S + 'Blizzard', ['UpgradeC']).part('Sparking')], [350, 525]);
+    extra: inPage(`const S = 'Sorcerer_'; { const m = q(S + 'Meteor', ['UpgradeB']), i = q(S + 'IceShards'), h = q(S + 'Hydra'); ok('Nhiều viên: còn đòn chính → đủ 6 Meteorite; không đòn chính → 1 viên (Ice Shards, Hydra)', [m.hit, m.part('Meteorite'), i.part('Mảnh băng (tính 1 / 5)'), h.part('Đầu Hydra (tính 1 / 3)')], [240, 525, 33, 35]); } ok('Blizzard 350% / 4s, nhánh Shock 525%', [q(S + 'Blizzard').part('Frostbite'), q(S + 'Blizzard', ['UpgradeC']).part('Sparking')], [350, 525]);
       let r = q(S + 'BallLightning', ['UpgradeC']); ok('Ball Lightning Pyromancy: Fire, bỏ tag Shock, cooldown 10s, không cost', [r.type, r.tags.includes('Pyromancy'), r.tags.includes('Shock'), r.cd, r.cost], ['Fire', true, false, 10, 0]);
       ok('Meteor: 50%[x] + 120%[x], cooldown 10s', [q(S + 'Meteor', ['Upgrade1', 'Upgrade3']).src(/^Meteor/).sort(), q(S + 'Meteor', ['Upgrade3']).cd], [[0.5, 1.2], 10]);`),
   },
@@ -37,7 +37,7 @@ module.exports = {
     mech: 2,
     async pick(page) { await tap(page, '.nb-up', 0); await tap(page, '.nb-sac', 1); },
     nums: [['Necromancer_BoneSpear', [], false, 175, 'Physical'], ['Necromancer_BloodLance', [], false, 175, 'Physical'], ['Necromancer_BloodWave', [], true, 500, 'Physical']],
-    extra: inPage(`const N = 'Necromancer_'; const r = q(N + 'BoneSplinters', ['Mod4', 'Upgrade1']); ok('Bone Splinters nhánh Darkness: Shadow, 4 mảnh = 120%, bỏ tag Bone', [r.hit, r.type, r.tags.includes('Bone')], [120, 'Shadow', false]);
+    extra: inPage(`const N = 'Necromancer_'; const r = q(N + 'BoneSplinters', ['Mod4', 'Upgrade1']); ok('Bone Splinters nhánh Darkness: Shadow, tính 1 trong 4 mảnh = 30%, bỏ tag Bone', [r.part('Splinter (tính 1 / 4)'), r.type, r.tags.includes('Bone')], [30, 'Shadow', false]);
       const g = q(N + 'BloodWave', ['Mod6']); ok('Blood Wave thành Core: 70 Essence, không cooldown', [g.cost, g.cd, g.tags.includes('Core')], [70, null, true]);
       ok('Decrepify + Will of Rathma: 650% Shadow', q(N + 'Decrepify', [], [], { Ring1: 'Will of Rathma' }).total > 0, true);`),
   },
@@ -46,7 +46,7 @@ module.exports = {
     async pick(page) { for (const i of [0, 1]) { await tap(page, '.sb-slot', i); await page.locator('.sm-skill').nth(i).click(); await page.waitForTimeout(150); } },
     nums: [['Spiritborn_Centipede_Core', [], true, 125, 'Poison']],
     extra: inPage(`const S = 'Spiritborn_'; const a = q(S + 'Centipede_Core'), b = q(S + 'Centipede_Core', [], [P.data().mechanic.groups.find((g) => g.name === 'Jaguar').id]); ok('Primary Jaguar: skill thành Jaguar, 3%[x] × 5 = ×1.15', [b.tags.includes('Jaguar'), +(b.total / a.total).toFixed(3)], [true, 1.15]);
-      const r = q(S + 'Eagle_Core', ['UpgradeC']); ok('Quill Volley nhánh Jaguar: 262.8% Fire, cost 20', [r.hit, r.type, r.cost], [262.8, 'Fire', 20]);
+      const r = q(S + 'Eagle_Core', ['UpgradeC']); ok('Quill Volley nhánh Jaguar: 1 trong 3 lông, 2 lần = 87.6% Fire, cost 20', [r.part('Lông (tính 1 / 3)'), r.type, r.cost], [87.6, 'Fire', 20]);
       const p = q(S + 'Gorilla_Potency', ['UpgradeB']); ok('Payback thành Core: 375%, 70 Vigor, không cooldown', [p.hit, p.cost, p.cd], [375, 70, null]);
       ok('Ultimate của Spiritborn gây damage', P.data().skills[S + 'Jaguar_Ultimate'].isPassive !== true && q(S + 'Jaguar_Ultimate').total > 0, true);`),
   },
@@ -54,7 +54,7 @@ module.exports = {
     mech: 1,
     async pick(page) { await tap(page, '.mech-slot'); await page.locator('.tm-skill').first().click(); await page.waitForTimeout(150); },
     nums: [['Paladin_Advance_lunge', [], false, 105, 'Physical'], ['Paladin_BlessedHammer', [], false, 115, 'Holy'], ['Paladin_Brandish', [], false, 75, 'Holy']],
-    extra: inPage(`const S = 'Paladin_'; const z = q(S + 'PreTrailZeal', ['UpgradeA'], ['Paladin_Oath_Zealot']); ok('Zealot Oath: Echo 45% × 3 Fervor', [z.hit, z.part('echo')], [80, 438.8]);
+    extra: inPage(`const S = 'Paladin_'; { const id = Object.values(P.data().skills).find((x) => x.name === 'Spear of the Heavens').id, a = q(id), c = q(id, ['UpgradeA']); ok('Spear of the Heavens: tính 1 giáo; nhánh A 1 giáo × 12 giây', [a.part('Giáo rơi'), a.part('Giáo nổ'), c.part('Giáo ban đầu')], [160, 120, 1440]); } const z = q(S + 'PreTrailZeal', ['UpgradeA'], ['Paladin_Oath_Zealot']); ok('Zealot Oath: Echo 45% × 3 Fervor', [z.hit, z.part('echo')], [80, 438.8]);
       const f = q(S + 'LanceDive_OLD', ['UpgradeA'], ['Paladin_Oath_Angel']); ok('Disciple Oath: 100%[x], Wing Strikes 200%', [f.src(/^Disciple/), f.part('Wing Strikes')], [[1], 200]);
       const c = q(S + 'ShieldCharge_Channel_Short', ['UpgradeA']); ok('Shield Charge thành Core: bỏ tag Valor, không cooldown', [c.tags.includes('Core'), c.tags.includes('Valor'), c.cd], [true, false, null]);
       const v = P.variant(); __wear(true); __learn(S + 'ShieldBash', []); ok('Shield Bash không có Shield: 0', P.calc.skillBreakdown(v, S + 'ShieldBash').total, 0);`),
@@ -63,7 +63,7 @@ module.exports = {
     mech: 2,
     async pick(page) { await tap(page, '.lb-shard', 1); await tap(page, '.lb-frag', 2); },
     nums: [['Warlock_BrimstoneOrb', [], false, 75, 'Fire'], ['Warlock_BurningSkull', [], false, 115, 'Fire'], ['Warlock_Doombringer', [], false, 666, 'Fire']],
-    extra: inPage(`const W = 'Warlock_', M = W + 'ClassMechanic_'; const g = q(W + 'DemonicSlash', ['Mod0']); ok('Rampage Demonform: Fire 290%', [g.hit, g.type], [290, 'Fire']);
+    extra: inPage(`const W = 'Warlock_', M = W + 'ClassMechanic_'; { const a = q(W + 'ShadowShred'), b = q(W + 'ShadowShred', ['UpgradeA']); ok('Dread Claws: tính 1 vuốt; nhánh A lấy trung bình 4 lượt', [a.part('Vuốt'), b.part('Vuốt')], [70, 101.5]); } const g = q(W + 'DemonicSlash', ['Mod0']); ok('Rampage Demonform: Fire 290%', [g.hit, g.type], [290, 'Fire']);
       const a = q(W + 'Command_Vanguard_Demon', [], [M + 'Vanguard']); ok('Command Abodian có khi chọn Vanguard Shard, rank 1', [a.total > 0, P.calc.granted(P.variant(), P.data(), W + 'Command_Vanguard_Demon'), P.calc.granted(P.variant(), P.data(), W + 'Command_Legion_Demon')], [true, true, false]);
       ok('Wall of Agony: 16 → 8 Dominance', [q(W + 'Demon_Wall').cost, q(W + 'Demon_Wall', ['Upgrade4']).cost], [16, 8]);`),
   },

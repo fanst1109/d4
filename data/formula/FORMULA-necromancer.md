@@ -56,20 +56,20 @@
 ## N3. Các đòn của skill
 
 ```text
-Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi đòn trúng 1 lần (như bảng của maxroll).
+Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi đòn trúng 1 lần (như bảng của maxroll). Mảnh xương / Splinter không kèm đòn chính → tính 1 mảnh (FORMULA §7.1c).
 - Corrupting = Shadow DoT, Frostbite = Cold DoT, không Crit. Kéo dài DoT: sát thương mỗi giây giữ nguyên nên tổng tăng theo thời gian.
 - Blight:           đạn + Defiled Area 6 giây · nhánh Blood: vùng thành 1 vụ nổ Physical
                     Ebonpiercer: 4 tia, mỗi tia = x% × 1.5 × Defiled Area
 - Blood Lance:      nhánh Blood Orb: thêm 1 lance 125% đòn chính · nhánh Shadow: Corrupting 100% mỗi giây × 3 giây
-- Blood Surge:      nova + hút máu 20% · nhánh Bone: 15 mảnh (10 + 5 mảnh từ quái bị hút) thay cho nova
+- Blood Surge:      nova + hút máu 20% · nhánh Bone: tính 1 trong 15 mảnh (10 + 5 mảnh từ quái bị hút), thay cho nova
                     nova 5%[x] mỗi quái bị hút, tối đa 50%[x] · Cruor's Embrace: 4 orb × x% nova
 - Bone Storm:       tổng × (10 + giây kéo dài) / 10       (nhánh Corpse +8 giây, Osseous Gale Aspect +15 giây)
-- Corpse Explosion: 1 Corpse, nhánh phụ thêm 2 Corpse · Miasma / 8 mảnh xương thay cho vụ nổ
+- Corpse Explosion: 1 Corpse, nhánh phụ thêm 2 Corpse · Miasma / mảnh xương (tính 1 trong 8 mảnh mỗi Corpse) thay cho vụ nổ
                     Howl from Below: vụ nổ thành đòn của Volatile Skeleton
 - Iron Maiden:      1 lần khi quái gây damage + 1 lần định kỳ · nhánh Blood: 4 orb nổ
 - Soulrift:         350% / 8 giây · The Unmaker: +8 giây, thêm 1 đòn x% sát thương mỗi giây
 - Army of the Dead: mỗi Volatile Skeleton 1 vụ nổ
-- Path of Trag'Oul: Bone Prison bắn 45 Bone Splinters · Will of Rathma: 1 đòn Shadow khi tung Curse
+- Path of Trag'Oul: Bone Prison bắn 45 Bone Splinters, tính 1 · Will of Rathma: 1 đòn Shadow khi tung Curse
 - Ring of Mendeln:  mỗi 6 đòn nổ 1 lần → cộng 1/6 vào mỗi đòn Minion · The Hand of Naz: đòn vỡ = 80% × (1 + 117%)
 ```
 

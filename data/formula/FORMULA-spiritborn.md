@@ -59,7 +59,7 @@ Basic Skill: đòn thường + đòn thứ 3 (2 dòng riêng).
   Sepazontec: chỉ còn đòn thứ 3; cứ 3 lần tung có 1 lần đánh 3 nhịp → × (1 + 1 + 3) / 3 = 5/3
   Thrash nhánh A: 30% cơ hội ra thêm đòn thứ 3 → pct × 30%, riêng dòng này 20%[x]
 Crushing Hand nhánh A: 12 đòn × 36%, mỗi lần thứ 3 mới có → chia 3
-Quill Volley: 25% × số lông (5, +2, +2) × 2 nếu lông bay về
+Quill Volley: tính 1 lông 25% (có 5, +2, +2), × 2 nếu lông bay về (FORMULA §7.1c)
 Razor Wings: 160% × 2 (đi và về); nhánh A 20%[x] × 5 Spirit Storm
 Rushing Claw: 160% cho 2 nhát; đủ 4 Charge thêm 1 nhát 80%; nhánh B 50%[x] × số Charge tối đa
 The Hunter: nhánh B thêm 5 nhát → 200% × 12 / 7

@@ -3,7 +3,7 @@
  */
 (function (P) {
   'use strict';
-  const { kit } = P, { N, direct, dot, DMG, AS, CS, CRIT, CC, DR, ADD, LIFE, COST } = kit;
+  const { kit } = P, { N, direct, one, dot, DMG, AS, CS, CRIT, CC, DR, ADD, LIFE, COST } = kit;
   const S = 'Necromancer_', RIFT = 'X1_Necromancer_Ultimate4';
   const WARRIOR = S + 'SkeletonWarrior', MAGE = S + 'SkeletonMage', GOLEM = S + 'Golem', ARMY = S + 'ArmyoftheDead', SURGE = S + 'BloodSurge', CE = S + 'CorpseExplosion', DECREPIFY = S + 'Decrepify';
   const TARGETS = 10; // "mỗi quái…" không ghi mức tối đa: tính 10 quái (mức cao nhất của maxroll)
@@ -288,7 +288,7 @@
     [S + 'BloodMist']: (d, t) => (t('Mod2') ? { hit: 0 } : { hit: 0, more: [dot('Blood Mist', t('Mod3') ? N(t('Mod3'), /deals ([\d.]+)% Shadow/) : N(d, /deal ([\d.]+)% damage/), 3)] }),
     [SURGE]: (d, t, e) => {
       const nova = N(d, /blood nova, dealing ([\d.]+)%/), c = t('Mod3');
-      return { hit: c ? 0 : nova, more: [direct('Hút máu', dealing(d)), c && direct(`${10 + 5} mảnh xương`, dealing(c), { count: 15, main: true }), t('Mod1') && direct('Nova vọng', dealing(t('Mod1'))),
+      return { hit: c ? 0 : nova, more: [direct('Hút máu', dealing(d)), c && one('Mảnh xương', 10 + 5, dealing(c)), t('Mod1') && direct('Nova vọng', dealing(t('Mod1'))),
         t('Mod2') && direct('Nova trên Minion', dealing(t('Mod2')), { part: 'Minion Nova' }), direct("Nova trên Minion (Deathspeaker's Pendant)", uniqueN(e, "Deathspeaker's Pendant", /dealing ([\d.]+)%/), { part: 'Mini Nova' }),
         direct("Nova từ 4 Blood Orb (Cruor's Embrace)", nova * uniqueN(e, "Cruor's Embrace", /dealing ([\d.]+)%/) / 100, { count: 4 })] };
     },
@@ -296,7 +296,7 @@
       direct("Nổ khi 2 sóng gặp nhau (Kessime's Legacy)", uniqueN(e, "Kessime's Legacy", /exploding for ([\d.]+)%/))] }),
     [S + 'BonePrison']: (d, t, e) => {
       const p = e.unique("Path of Trag'Oul"), n = Math.floor(uniqueN(e, "Path of Trag'Oul", /fires ([\d.]+) Bone Splinters/));
-      return { hit: 0, more: [t('Mod3') && desecrated(dealing(t('Mod3'))), p && direct(`${n} Bone Splinters (Path of Trag'Oul)`, dealing(e.text(S + 'BoneSplinters')), { count: n })] };
+      return { hit: 0, more: [t('Mod3') && desecrated(dealing(t('Mod3'))), p && one("Bone Splinters từ Path of Trag'Oul", n, dealing(e.text(S + 'BoneSplinters')), { main: false })] };
     },
     [S + 'BoneSpear']: (d, t, e) => {
       const hit = t('Mod4') ? N(t('Mod4'), /deals ([\d.]+)% Shadow/) : t('Mod1') ? N(t('Mod1'), /deals ([\d.]+)% damage/) : N(d, DMG);
@@ -310,7 +310,7 @@
     },
     [S + 'BoneSplinters']: (d, t) => {
       const n = N(d, /Fire ([\d.]+) splinters/) + (t('Upgrade1') ? 1 : 0), a = t('Mod0'), b = t('Mod2'), c = t('Mod4');
-      return { hit: n * (a ? N(a, /deals ([\d.]+)%/) : b ? N(b, /deals ([\d.]+)%/) : c ? N(c, /deals ([\d.]+)%/) : dealing(d)), more: [c && direct(`${n} vụ nổ Shadow`, dealing(c, /additional ([\d.]+)%/), { count: n })] };
+      return { hit: 0, more: [one('Splinter', n, a || b || c ? N(a || b || c, /deals ([\d.]+)%/) : dealing(d)), c && direct('Vụ nổ Shadow', dealing(c, /additional ([\d.]+)%/))] };
     },
     [S + 'BoneStorm']: (d, t, e) => {
       const sec = N(d, /over ([\d.]+) seconds/) || 10, more = (t('Upgrade2') ? N(t('Upgrade2'), /up to ([\d.]+) corpses/i) * N(t('Upgrade2'), /by ([\d.]+) seconds/) : 0) + aspectN(e, 'Osseous Gale Aspect', /by up to ([\d.]+) seconds/);
@@ -319,7 +319,7 @@
     [CE]: (d, t, e) => {
       const a = t('Mod1'), c = t('Mod3'), more = t('Upgrade1') ? N(t('Upgrade1'), /up to ([\d.]+) additional/) : 0, howl = e.wears('Howl from Below');
       if (a) return { hit: 0, more: [dot(`Miasma${more ? ` (${1 + more} Corpse)` : ''}`, dealing(a) * (1 + more), 6)] };
-      if (c) return { hit: 0, more: [direct(`8 mảnh xương${more ? ` × ${1 + more} Corpse` : ''}`, dealing(c), { count: 8 * (1 + more), main: true })] };
+      if (c) return { hit: 0, more: [one(`Mảnh xương${more ? ` × ${1 + more} Corpse` : ''}`, 8, dealing(c), { count: 1 + more })] };
       const pct = N(d, DMG);
       if (howl) return { hit: 0, more: [volatile(pct, { count: 1 + more, main: true })] };
       return { hit: pct, more: [more && direct(`${more} Corpse thêm`, pct, { count: more })] };

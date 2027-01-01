@@ -3,7 +3,7 @@
  */
 (function (P) {
   'use strict';
-  const { N, DMG, direct, AS, CS, CRIT, CC, DR, LIFE, COST } = P.kit;
+  const { N, DMG, direct, one, AS, CS, CRIT, CC, DR, LIFE, COST } = P.kit;
   const ID = 'Paladin_', OATH = ID + 'Oath_';
   const ADVANCE = ID + 'Advance_lunge', HAMMER = ID + 'BlessedHammer', BSHIELD = ID + 'BlessedShield', BRANDISH = ID + 'Brandish', CONDEMN = ID + 'Condemn', CONSEC = ID + 'Consecration',
     DEFIANCE = ID + 'Defensive_Aura', FANATIC = ID + 'Offensive_Aura', HOLYLIGHT = ID + 'HolyShock_Aura', AOJ = ID + 'Disciple_of_Justice', FORTRESS = ID + 'Fortress', FURY = ID + 'HeavensFury',
@@ -239,7 +239,7 @@
     [ADVANCE]: (d, t) => ({ hit: dealing(t('UpgradeB')) || dealing(t('UpgradeC')) || N(d, DMG) }),
     [HAMMER]: (d, t) => {
       const a = t('UpgradeA'), b = t('UpgradeB'), c = t('UpgradeC');
-      if (c) return { hit: 0, more: [direct('Búa rơi', dealing(c), { count: N(c, /mortars (\d+) hammers/), main: true })] };
+      if (c) return { hit: 0, more: [one('Búa rơi', N(c, /mortars (\d+) hammers/), dealing(c))] };
       return { hit: a ? deals(a) : b ? dealing(b) : N(d, DMG), more: [a && direct('Mảnh nổ', dealing(a), { count: N(a, /into (\d+) small explosions/) })] };
     },
     // Shield of Retribution: xung % Thorns trên đường bay. 6 xung trong 3 giây (datamine: 0.5 giây × 6)
@@ -256,12 +256,12 @@
     [FURY]: (d, t, e) => {
       const a = t('UpgradeA'), b = t('UpgradeB'), c = t('UpgradeC'), ray = e.wears('Sunbrand') ? 3 : 0;
       if (c) return { hit: N(c, /erupting for ([\d.]+)% damage/), more: [direct('Tụ ánh sáng, mỗi giây', dealing(c))] };
-      const txt = a || b, n = (txt ? N(txt, /into (\d+)/) : 1) + ray;
-      return { hit: 0, more: [direct('Tia sáng', txt ? dealing(txt) : N(d, /([\d.]+)% damage per hit/), { count: n, main: true }), direct('Quanh người, mỗi giây', dealing(d))] };
+      const txt = a || b, n = txt ? N(txt, /into (\d+)/) : 1;
+      return { hit: 0, more: [one(`Tia sáng${ray ? ` + ${ray} tia Sunbrand` : ''}`, n, txt ? dealing(txt) : N(d, /([\d.]+)% damage per hit/), { count: 1 + ray }), direct('Quanh người, mỗi giây', dealing(d))] };
     },
     [HOLYLIGHT]: (d, t, e) => {
       const pot = potency(e, HOLYLIGHT), pulse = dealing(d), df = e.unique('Dawnfire'), k = pulse / (N(P.plain(e.data.skills[HOLYLIGHT].desc), /dealing ([\d.]+)% damage/) || 1);
-      return { hit: 0, more: [direct('Active', N(d, /dealing ([\d.]+)% Holy damage/) * pot, { count: N(d, /Unleash (\d+)/), main: true }),
+      return { hit: 0, more: [one('Active', N(d, /Unleash (\d+)/), N(d, /dealing ([\d.]+)% Holy damage/) * pot),
         df ? direct('Dawnfire, mỗi giây', N(plain(df.desc), /deals ([\d.]+)% Fire/) * (k + pot - 1), { part: 'Dawnfire', type: 'Fire' }) : direct('Passive, mỗi nhịp', pulse * pot, { part: 'Passive' })] };
     },
     [LANCE]: (d, t) => {
@@ -291,8 +291,8 @@
       const a = t('UpgradeA'), c = t('UpgradeC');
       if (c) return { hit: deals(c), more: [direct('Tia bắn ra', N(c, /dealing ([\d.]+)% additional damage/))] };
       const n = N(t('UpgradeB'), /drops (\d+) spears/) || N(d, /down (\d+)/);
-      return { hit: 0, more: [direct('Giáo rơi', dealing(d), { count: n, main: true }), direct('Giáo nổ', N(d, /burst, dealing ([\d.]+)%/), { count: n }),
-        a && direct('Giáo ban đầu', N(a, /deal ([\d.]+)% damage per second/), { count: N(a, /gains (\d+) initial/) * N(a, /for ([\d.]+) seconds/) })] };
+      return { hit: 0, more: [one('Giáo rơi', n, dealing(d)), one('Giáo nổ', n, N(d, /burst, dealing ([\d.]+)%/), { main: false }),
+        a && one(`Giáo ban đầu, ${N(a, /for ([\d.]+) seconds/)} giây`, N(a, /gains (\d+) initial/), N(a, /deal ([\d.]+)% damage per second/), { count: N(a, /for ([\d.]+) seconds/), main: false })] };
     },
     [BOLT]: (d, t) => ({ hit: deals(t('UpgradeA')) || deals(t('UpgradeB')) || dealing(t('UpgradeC')) || dealing(d) }),
     [ZENITH]: (d, t) => {

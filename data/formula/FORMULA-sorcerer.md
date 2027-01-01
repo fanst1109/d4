@@ -41,7 +41,7 @@
 ## S4. Các đòn của skill
 
 ```text
-Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi thứ trúng 1 lần (như bảng của maxroll); số lần cố định thì nhân.
+Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi thứ trúng 1 lần (như bảng của maxroll); số lần cố định thì nhân. Không có đòn chính → tính 1 viên (FORMULA §7.1c).
   đòn_i = Weapon Damage × %_i × Main Stat × rổ_i          (% theo rank skill)
 - Ice Spike luôn Cold, Meteorite luôn Fire, là sát thương TRỰC TIẾP, có rổ riêng.
 - Aspect of Searing Impact: thêm Burning = x% của Meteorite trong 4 giây.
@@ -50,18 +50,18 @@ Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi thứ trúng
 | Skill | Cách đếm |
 |---|---|
 | Arc Lash | nhánh A: quét 2 lần |
-| Charged Bolts | số bolt = 3 + 1 mỗi nhánh phụ + nhánh A (1 + số Ferocity); nhánh C: mỗi bolt nổ thêm 1 lần |
+| Charged Bolts | tính 1 bolt; số bolt = 3 + 1 mỗi nhánh phụ + nhánh A (1 + số Ferocity); nhánh C: mỗi bolt nổ thêm 1 lần |
 | Chain Lightning | đòn đầu + 50% × số chain còn lại (5, +1 Upgrade1, ×2 nhánh A) khi chỉ có 1 mục tiêu; nhánh B thay bằng 180%[x] |
 | Spark | số lần giật = 3 + 4 (nhánh A) + 1 + 1 (nhánh phụ) + 5 (Levin Grasp, trung bình 1–9); nhánh B gộp thành 1 đòn |
-| Ice Shards | 5 mảnh (+1 với Upgrade3), 50%[x] với quái Frozen; nhánh B: 1 đòn, 10%[x] × số mảnh |
+| Ice Shards | tính 1 mảnh; có 5 mảnh (+1 với Upgrade3), 50%[x] với quái Frozen; nhánh B: 1 đòn, 10%[x] × số mảnh |
 | Ice Shards Upgrade4 | trung bình 10% × (số mảnh − 1) / 2 |
-| Hydra | số đầu = 3 + ⌊Overpower / 2⌋ (Upgrade2); nhánh B: 1 đầu, 20%[x] × số đầu thêm |
+| Hydra | tính 1 đầu; số đầu = 3 + ⌊Overpower / 2⌋ (Upgrade2); nhánh B: 1 đầu, 20%[x] × số đầu thêm |
 | Frozen Orb | vụ nổ + Frostbite; nhánh A nổ lần 2; nhánh C nổ 3 lần khi có Overpower |
 | Incinerate | tính ở Intensity tối đa: 100%[x], nhánh A 200%[x]; nhánh B 3 tia |
 | Inferno | Burning đủ 4 stacks; nhánh A 8 giây → ×2; Upgrade4: Burning thành Fire trực tiếp (Crit được) |
 | Meteor | nhánh B: 6 Meteorite thay cho Burning |
-| Flame Shield nhánh B | 4 Meteorite mỗi giây × thời gian (1 hoặc 1.5 giây) |
-| Ice Armor nhánh B | Ice Spike mỗi giây × thời gian (4 hoặc 5 giây) |
+| Flame Shield nhánh B | tính 1 Meteorite (game: 4 viên mỗi giây) |
+| Ice Armor nhánh B | tính 1 Ice Spike (game: 2 mỗi giây) |
 | Blizzard, Firewall | tổng DoT tăng theo thời gian (sát thương mỗi giây giữ nguyên); Ice Spike của Blizzard nổ 2 lần với quái Vulnerable |
 | Firewall nhánh C | Lucky Hit 25% × 100%: tính trung bình |
 | Deep Freeze | 1 nhịp + vụ nổ cuối; nhánh B cả hai thành Frostbite |

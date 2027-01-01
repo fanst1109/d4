@@ -54,11 +54,12 @@ Potency = 1 + 133.38% nếu có The Hemat Stone (chỉ Command Valloch, Ritualis
 
 ```text
 Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi đòn trúng 1 lần (đòn có số lần cố định thì nhân số lần).
+Molten Bomb C, Hell Fracture B, Bombardment, Dread Claws không có đòn chính → tính 1 viên / vuốt (FORMULA §7.1c).
 - Eviscerate = Bleeding (Physical Damage Over Time) 12 giây × tỉ lệ kích.
   Rampage "Elite Hit Chance": 100% với Elite · Hellion Sting "Eviscerate": tỉ lệ × 1.4.
   Aspect of Mutilation: + (1 − tỉ lệ) × 30% Bleeding đó, trong 3 giây.
 - Brimstone luôn là Fire. Aspect of Lava: + 340% Brimstone trong 5 giây (Damage Over Time).
-- Dread Claws A: 4 lượt × 2 vuốt, lượt sau hơn lượt trước 30%: % × 2 × (1 + 1.3 + 1.6 + 1.9).
+- Dread Claws A: 8 vuốt chia 4 lượt, lượt sau hơn lượt trước 30%. Tính 1 vuốt trung bình: % × (1 + 1.3 + 1.6 + 1.9) / 4.
 - Hellion Sting C: đòn thứ 4 là Cleave → 3/4 đòn thường + 1/4 Cleave.
 - Hell Fracture: 1 lần nổ + 2 lần nổ lại (Upgrade4: 3 lần).
 - Apocalypse nhánh A: 666%[x] cho vụ nổ cuối khi Channel đủ · nhánh B: Annihilation 200 stack × 15%[x].

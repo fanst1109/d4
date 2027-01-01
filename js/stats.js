@@ -491,7 +491,7 @@
     };
     const howMade = (q) => {
       const from = bk.dots.find((y) => y !== q && y.raw && q.label.startsWith(y.label + ' · ')), n = q.count > 1 && q.each ? q.count : 1, one = q.each || q.raw;
-      const parts = from && from.each ? [`${num(from.each, 1)}% mỗi ${from.label}`, num(one / from.each * 100, 1).replace(/\.0$/, '') + '%'] : [num(one, 1) + '%'];
+      const eachOf = from && (from.each || from.raw), parts = eachOf ? [`${num(eachOf, 1)}% mỗi ${from.label}`, num(one / eachOf * 100, 1).replace(/\.0$/, '') + '%'] : [num(one, 1) + '%'];
       if (n > 1) parts.push(from ? `${n} ${from.label}${countFrom(n, from.label)}` : `${n} lần`);
       return (parts.length > 1 ? parts.join(' × ') + ' = ' : '') + num(q.raw, 1) + '% vũ khí' + (q.sec ? `, trong ${num(q.sec, 1).replace(/\.0$/, '')}s` : '');
     };

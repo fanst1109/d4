@@ -3,7 +3,7 @@
  */
 (function (P) {
   'use strict';
-  const { N, DMG, direct, dot, AS, CS, CRIT, CC, DR, LIFE, COST } = P.kit;
+  const { N, DMG, direct, one, dot, AS, CS, CRIT, CC, DR, LIFE, COST } = P.kit;
   const S = 'Sorcerer_';
   const HYDRA = S + 'Hydra', BLADES = S + 'IceBlades', SPEAR = S + 'LightningSpear', FAMILIAR = 'X1_' + S + 'Familiar', SHARDS = S + 'IceShards';
   const BLIZZARD = S + 'Blizzard', FIREWALL = S + 'Firewall', BALL = S + 'BallLightning', METEOR = S + 'Meteor', INCINERATE = S + 'Incinerate', UNSTABLE = S + 'UnstableCurrents';
@@ -255,7 +255,7 @@
     },
     [S + 'ChargedBolt']: (d, t, e) => {
       const n = N(d, /Release (\d+)/) + MAIN_SIDES.filter((k) => t(k)).length + (t('UpgradeA') ? 1 + ferocity(e) : 0), c = t('UpgradeC');
-      return { hit: 0, more: [each(`${n} bolt`, N(d, DMG), n), c && direct('Nổ khi trúng', N(c, /additional ([\d.]+)%/), { count: n }), t('UpgradeB') && energy()] };
+      return { hit: 0, more: [one('Bolt', n, N(d, DMG)), c && direct('Nổ khi trúng', N(c, /additional ([\d.]+)%/)), t('UpgradeB') && energy()] };
     },
     [S + 'DeepFreeze']: (d, t) => {
       const b = t('UpgradeB'), c = t('UpgradeC'), a = t('UpgradeA'), last = { part: 'Vụ nổ cuối' };
@@ -280,7 +280,7 @@
     },
     [S + 'FlameShield']: (d, t, e) => {
       const b = t('UpgradeB'), sec = t('Upgrade3') ? N(t('Upgrade3'), /increased to ([\d.]+)/) : N(d, /in flames for ([\d.]+) second/) || 1;
-      return { hit: 0, more: [dot(t('UpgradeC') ? 'Sparking' : 'Burning', dealing(d), 4), t('UpgradeA') && direct('Scorch', dealing(t('UpgradeA'))), b && meteorite(e, N(b, /deal ([\d.]+)%/), N(b, /down (\d+)/) * sec)].flat() };
+      return { hit: 0, more: [dot(t('UpgradeC') ? 'Sparking' : 'Burning', dealing(d), 4), t('UpgradeA') && direct('Scorch', dealing(t('UpgradeA'))), b && meteorite(e, N(b, /deal ([\d.]+)%/))].flat() };
     },
     [S + 'FrostBolt']: (d, t) => {
       const a = t('UpgradeA'), pct = a ? deals(a) : N(d, DMG);
@@ -297,18 +297,18 @@
     },
     [HYDRA]: (d, t, e) => {
       const n = heads(e), a = t('UpgradeA'), c = t('UpgradeC');
-      if (a) return { hit: 0, more: [dot(`${n} đầu · Burning`, N(a, /deal ([\d.]+)% Burning damage over/), 4, null, { count: n }), dot('Lửa quanh Hydra (1 giây)', dealing(a), 1, null, { count: n })] };
-      return { hit: 0, more: [t('UpgradeB') ? each('1 đầu', N(d, DMG), 1) : each(`${n} đầu`, c ? deals(c) : N(d, DMG), n)] };
+      if (a) return { hit: 0, more: [dot(`Đầu Hydra (tính 1 / ${n}) · Burning`, N(a, /deal ([\d.]+)% Burning damage over/), 4), dot('Lửa quanh Hydra (1 giây)', dealing(a), 1)] };
+      return { hit: 0, more: [one('Đầu Hydra', t('UpgradeB') ? 1 : n, c ? deals(c) : N(d, DMG))] };
     },
     [S + 'IceArmor']: (d, t) => {
-      const b = t('UpgradeB'), sec = t('Upgrade1') ? N(t('Upgrade1'), /increased to ([\d.]+)/) : N(d, /for ([\d.]+) seconds/);
-      return { hit: 0, more: [b && spike(N(b, /deal ([\d.]+)%/), N(b, /forms (\d+)/) * sec)] };
+      const b = t('UpgradeB');
+      return { hit: 0, more: [b && spike(N(b, /deal ([\d.]+)%/))] }; // không có đòn chính → 1 Ice Spike
     },
     [BLADES]: (d, t) => {
       const c = t('UpgradeC'), a = t('UpgradeA'), b = t('UpgradeB'), hit = c ? deals(c) : N(d, DMG), n = b ? N(b, /with (\d+) Ice Blades/) - 1 : 0;
       return { hit, more: [n > 0 && direct(`${n} Ice Blades còn lại`, hit, { count: n }), a && direct('Ice Crack (nhát thứ 3)', dealing(a))] };
     },
-    [SHARDS]: (d, t, e) => (t('UpgradeB') ? { hit: N(d, /dealing ([\d.]+)%/) } : { hit: 0, more: [each(`${shards(e)} mảnh`, t('UpgradeC') ? dealing(t('UpgradeC')) : dealing(d), shards(e))] }),
+    [SHARDS]: (d, t, e) => (t('UpgradeB') ? { hit: N(d, /dealing ([\d.]+)%/) } : { hit: 0, more: [one('Mảnh băng', shards(e), dealing(t('UpgradeC') || d))] }),
     [INCINERATE]: (d, t) => {
       const b = t('UpgradeB'), c = t('UpgradeC');
       if (c) return { hit: deals(c), more: [direct('Phần chia cho quái xung quanh', N(c, /an additional ([\d.]+)%/))] };

@@ -3,7 +3,7 @@
  */
 (function (P) {
   'use strict';
-  const { N, DMG, direct, dot, define, AS, CS, CRIT, CC, DR, LIFE, COST } = P.kit;
+  const { N, DMG, direct, one: only, dot, define, AS, CS, CRIT, CC, DR, LIFE, COST } = P.kit;
   const W = 'Warlock_', INC = 'resource_cost_inc';
   const META = W + 'ArchDemon', BOMB = W + 'BrimstoneOrb', SCREAM = W + 'BurningSkull', CHAINS = W + 'ChainLash', PRISON = W + 'ChainTotem', AEGROM = W + 'Command_Legion_Demon', LAALISH = W + 'Command_Mastermind_Demon',
     VALLOCH = W + 'Command_Ritualist_Demon', ABODIAN = W + 'Command_Vanguard_Demon', WRETCH = W + 'DemonDefender', WALL = W + 'Demon_Wall', BOMBARD = W + 'DemonicBombard', GRASP = W + 'DemonicGrasp', RAMPAGE = W + 'DemonicSlash',
@@ -294,7 +294,7 @@
     [META]: (d, t) => ({ hit: t('UpgradeB') || t('UpgradeC') ? 0 : deals(d) }),
     [BOMB]: (d, t) => {
       const c = t('UpgradeC');
-      return c ? { hit: 0, more: [direct('Cluster (6 quả)', N(c, /each deal ([\d.]+)%/), { count: N(c, /cluster of (\d+)/) })] }
+      return c ? { hit: 0, more: [only('Cluster', N(c, /cluster of (\d+)/), N(c, /each deal ([\d.]+)%/), { main: false })] }
         : { hit: N(d, DMG), more: [t('UpgradeA') && brim(deals(t('UpgradeA')), 1), t('UpgradeB') && direct('Demon Turret', dealing(t('UpgradeB').replace('each dealing', 'dealing')))] };
     },
     [SCREAM]: (d, t, e) => {
@@ -325,7 +325,7 @@
     [WALL]: (d, t, e) => ({ hit: dealing(d) * wallCount(e) }),
     [BOMBARD]: (d, t, e) => {
       const n = N(d, /Smash down (\d+)/) + (t('UpgradeA') ? N(t('UpgradeA'), /up to (\d+) additional/) : 0) + (t('Upgrade2') ? 1 : 0), one = N(d, DMG), b = t('UpgradeB'), u = e.unique('The Blade of Sight Aflame');
-      return { hit: one * n, more: [b && direct('Mangled Demon (trung bình)', dealing(b) * n * N(b, /has a ([\d.]+)% chance/) / 100), u && direct('Lesser Demon nổ', one * N(plain(u.desc), /for ([\d.]+)%/) / 100)] };
+      return { hit: 0, more: [only('Quỷ ném xuống', n, one), b && direct('Mangled Demon (trung bình)', dealing(b) * N(b, /has a ([\d.]+)% chance/) / 100), u && direct('Lesser Demon nổ', one * N(plain(u.desc), /for ([\d.]+)%/) / 100)] };
     },
     [GRASP]: (d, t, e) => { const hit = t('Mod1') ? dealing(t('Mod1')) : N(d, DMG); return { hit, more: [e.wears('Hecaton Chasm') && direct('5 bàn tay thêm', hit, { count: 5 })] }; },
     [RAMPAGE]: (d, t, e) => {
@@ -345,7 +345,7 @@
     },
     [FRACTURE]: (d, t) => {
       const a = t('UpgradeA'), b = t('UpgradeB'), c = t('UpgradeC');
-      if (b) return { hit: 0, more: [brim(deals(b), N(b, /into (\d+) Brimstones/))] };
+      if (b) return { hit: 0, more: [only('Brimstone', N(b, /into (\d+) Brimstones/), deals(b), { main: false, part: 'Brimstone', type: 'Fire' })] };
       const hit = c ? dealing(c) : N(d, DMG), n = N(d, /up to (\d+) more times/) + (t('Upgrade4') ? 1 : 0);
       return { hit, more: [direct(`Nổ lại (${n} lần)`, hit, { count: n }), a && direct('Lava Fissures', N(a, /for ([\d.]+)% damage/))] };
     },
@@ -357,10 +357,10 @@
     [CLAWS]: (d, t, e) => {
       const n = N(d, /forth (\d+)/), one = N(d, DMG), a = t('UpgradeA'), b = t('UpgradeB'), c = t('UpgradeC');
       if (c) return { hit: dealing(c), more: evis(e, N(c, /up to \+?([\d.]+)%/) / 100, evisPct(c)) };
-      if (b) return { hit: dealing(b.replace('each dealing', 'dealing')) * n };
-      if (!a) return { hit: one * n };
+      if (b) return { hit: 0, more: [only('Vuốt', n, dealing(b.replace('each dealing', 'dealing')))] };
+      if (!a) return { hit: 0, more: [only('Vuốt', n, one)] };
       const step = N(a, /deals ([\d.]+)%/) / 100, all = n + N(a, /out (\d+) additional/); // 4 lượt, lượt sau hơn lượt trước 30%
-      return { hit: one * all / 4 * (4 + 6 * step) };
+      return { hit: 0, more: [only('Vuốt, trung bình 4 lượt', all, one * (4 + 6 * step) / 4)] };
     },
     [CHAOS]: (d, t) => {
       const a = t('UpgradeA'), b = t('UpgradeB'), c = t('UpgradeC');

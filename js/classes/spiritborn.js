@@ -3,7 +3,7 @@
  */
 (function (P) {
   'use strict';
-  const { DMG, direct, dot, AS, CS, CRIT, CC, DR, ADD, LIFE, COST } = P.kit;
+  const { DMG, direct, one, dot, AS, CS, CRIT, CC, DR, ADD, LIFE, COST } = P.kit;
   const { N } = P.kit;
   const CROZIER = 'Sunstained War-Crozier';
   const S = 'Spiritborn_', J = S + 'Jaguar_', E = S + 'Eagle_', G = S + 'Gorilla_', C = S + 'Centipede_';
@@ -271,9 +271,9 @@
     },
     [QUILL]: (d, t) => {
       const c = t('UpgradeC'), a = t('UpgradeA');
-      if (c) return { hit: N(c, /deal ([\d.]+)% damage twice/) * N(c, /out (\d+) piercing/) * 2 };
+      if (c) return { hit: 0, more: [one('Lông', N(c, /out (\d+) piercing/), N(c, /deal ([\d.]+)% damage twice/) * 2)] };
       const n = N(d, /Hurl (\d+) feathers/) + N(t('Side2'), /out (\d+) additional/) + N(t('Side2'), /shoot out (\d+) more/);
-      return { hit: N(d, /each dealing ([\d.]+)%/) * n * (t('Side3') ? 2 : 1), more: [a && direct(`Lông nổ (${n})`, N(a, /dealing ([\d.]+)%/), { count: n })] };
+      return { hit: 0, more: [one('Lông', n, N(d, /each dealing ([\d.]+)%/) * (t('Side3') ? 2 : 1)), a && direct('Lông nổ', N(a, /dealing ([\d.]+)%/))] };
     },
     [VORTEX]: (d, t) => {
       const a = t('UpgradeA'), c = t('UpgradeC');

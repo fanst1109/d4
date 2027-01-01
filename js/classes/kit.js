@@ -12,6 +12,8 @@
   kit.DMG = /([\d.]+)% damage/;
   // 1 đòn trực tiếp / 1 phần theo thời gian (Damage Over Time), pct = tổng % trong cả thời gian
   kit.direct = (label, pct, o) => ({ label, pct, burst: true, ...o });
+  // Skill không có đòn chính, chỉ bắn ra n viên / mảnh / tia giống nhau: tính 1 viên, người chơi tự nhân (user chốt, FORMULA §7.1c)
+  kit.one = (label, n, pct, o) => kit.direct(label + (n > 1 ? ` (tính 1 / ${n})` : ''), pct, { main: true, ...o });
   kit.dot = (label, pct, sec, type, o) => ({ label, pct, sec, ...(type ? { type } : null), ...o });
   kit.pcts = (html) => [...P.plain(P.calc.rawVals(String(html || '').replace(/<br\s*\/?>/gi, ' '))).replace(/,(?=\d)/g, '').matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
   // tên rổ viết tắt cho bảng FX

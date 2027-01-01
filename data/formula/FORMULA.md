@@ -28,6 +28,7 @@
 | Maximum resource (Melted Heart of Selig = +100%) | §6.4d |
 | Thứ tự các dòng Multiplicative | §7.1 |
 | Aspect / unique / set tạo ra đòn riêng → nhóm "Đòn thêm" | §7.1b |
+| Skill bắn nhiều viên: còn đòn chính → tính đủ số viên; không có đòn chính → tính 1 viên | §7.1c |
 | Icon skill đổi theo Upgrade | §7.2 |
 | Điều kiện (Fortified, Berserking, Bleeding…) tự tìm trong build, không hỏi | §6.5b |
 
@@ -460,6 +461,16 @@ Dùng chung cho bảng Multiplicative ở Damage Modifiers và ở Calculations,
 
 Aspect / unique / charm / bonus set tạo ra hoặc đổi một đòn riêng (Burning của Aspect of Searing Impact, echo của Deathless Visage…) không phải hệ số nhân nên không nằm trong 3 rổ. Bảng Damage Modifiers ghi ở nhóm "Đòn thêm", số là **% vũ khí** của phần đó, đặt đúng cột của đòn. Dòng ghi luôn cách ra số, vd "393.8% mỗi Meteorite × 120% × 6 = 2,835.4% vũ khí, trong 4s". Cách tìm: tháo thử từng món rồi so các đòn của skill.
 Ví dụ Searing Impact: Meteorite 87.5% × 6 viên × 120% = 630% thành Burning trong 4 giây.
+
+### 7.1c Skill bắn nhiều viên (mọi class, user chốt)
+
+```text
+- Còn đòn chính + N viên phụ → đòn chính + đủ N viên.   Vd Meteor Air Burst: 240% + 6 × 87.5%
+- KHÔNG có đòn chính, chỉ có N viên / mảnh / tia giống nhau → tính 1 viên, người chơi tự nhân. Vd Barrage, Ice Shards, Spear of the Heavens
+  Nhãn trong Calculations ghi "(tính 1 / N)". Bonus khác nhau theo từng viên → lấy trung bình, để × N vẫn ra đúng tổng.
+- Không áp dụng (vẫn nhân số lần): đòn đánh lặp chắc chắn trúng cùng mục tiêu (Spark, Crushing Hand, Hellion Sting, The Protector, sát thương mỗi giây),
+  nhiều con triệu hồi (Wolves, Ravens, Golem, Wall of Agony, Fallen Grunt).
+```
 
 ### 7.2 Icon skill đổi theo Upgrade
 
