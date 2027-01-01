@@ -263,7 +263,6 @@
     return h('div.card.side-card.stats-card',
       h('div.side-head', h('span.side-ic', '📊'), 'Stats'),
       h('div.st-list',
-        h('div.st-version', h('span', 'Game version'), h('span', d ? d.meta.gameVersion : '—')),
         sec('Core Stats', core), sec('Resistances', resist), sec('Offensive', offensive), sec('Defensive', defensive), sec('Utility', utility)));
   }
 

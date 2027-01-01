@@ -18,13 +18,14 @@
   const { h } = P;
 
   // Tổng điểm skill như maxroll Ru(): điểm theo level (1 điểm / level từ level 2, tối đa level 70) + điểm Renown
-  const RENOWN_SKILL_POINTS = 14;
-  const maxPoints = () => Math.max(Math.min(70, P.variant().level || 70) - 1, 0) + RENOWN_SKILL_POINTS;
+  const RENOWN_SKILL_POINTS = P.rules.renownSkillPoints;
+  const maxPoints = () => Math.max(Math.min(P.rules.maxLevel, P.variant().level || P.rules.maxLevel) - 1, 0) + RENOWN_SKILL_POINTS;
 
   const tree = () => (P.data() || {}).skillTree;
   const alloc = () => P.variant().skills.tree;
 
-  function spent(a) { return Object.values(a || alloc()).reduce((s, r) => s + r, 0); }
+  const costOf = (i) => ((tree().nodes[i] || {}).noCost ? 0 : 1); // dạng của skill Druid học miễn phí
+  function spent(a) { return Object.entries(a || alloc()).reduce((s, [i, r]) => s + r * costOf(i), 0); }
 
   // Root mở theo level nhân vật; cluster là node trung chuyển (không cộng điểm, đi xuyên qua được)
   function isRoot(n) { return n.kind === 'root' && (n.reqLevel || 0) <= P.variant().level; }
@@ -63,7 +64,7 @@
     if (n.kind === 'root' || isPass(n)) return 'Node này không cộng điểm';
     if (n.reqLevel && n.reqLevel > P.variant().level) return 'Cần level ' + n.reqLevel;
     if ((a[i] || 0) >= (n.maxRank || 1)) return 'Đã max rank';
-    if (spent() >= maxPoints()) return 'Hết điểm skill (' + maxPoints() + ')';
+    if (costOf(i) && spent() >= maxPoints()) return 'Hết điểm skill (' + maxPoints() + ')';
     if (!(a[i] > 0)) {
       const ok = reachable(a);
       if (![...neighbors(i)].some((j) => ok.has(j))) return 'Chưa nối với node đã học';
@@ -111,8 +112,8 @@
         for (let k = j; k !== null; k = from.get(k)) if (!isPass(t.nodes[k])) path.push(k);
         const groups = path.map((k) => t.nodes[k].exclusiveGroup).filter((x) => x >= 0);
         if (new Set(groups).size < groups.length) return { why };
-        const left = maxPoints() - spent();
-        return path.length > left ? { why: `Cần ${path.length} điểm, còn ${Math.max(0, left)}` } : { path };
+        const left = maxPoints() - spent(), cost = path.reduce((t2, k) => t2 + costOf(k), 0);
+        return cost > left ? { why: `Cần ${cost} điểm, còn ${Math.max(0, left)}` } : { path };
       }
       neighbors(j).forEach((k) => { if (!from.has(k) && free(k)) { from.set(k, j); q.push(k); } });
     }
@@ -495,7 +496,7 @@
     root.replaceChildren(
       h('div.sec-sub',
         h('span', 'Level: ', h('span.num-box', lvl)),
-        h('span', { title: `min(70, level) − 1 + ${RENOWN_SKILL_POINTS} điểm Renown` }, 'Points: ', h('span.num-box.orange.sk-total', max)),
+        h('span', { title: `min(${P.rules.maxLevel}, level) − 1 + ${RENOWN_SKILL_POINTS} điểm Renown` }, 'Points: ', h('span.num-box.orange.sk-total', max)),
         h('span', 'Remaining: ', h('span.num-box.sk-remain' + (spent() > max ? '.red' : ''), max - spent())),
         h('span.grow'),
         h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ điểm skill tree?')) { P.variant().skills.tree = {}; P.variant().skills.talents = {}; P.changed('skills'); } } }, 'Reset')),

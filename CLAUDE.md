@@ -35,7 +35,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
 ## Cấu trúc
 
 - `index.html`: tải `css/*.css`, `data/versions.js` + `js/loader.js` (nạp `data/<version>/<class>.js`), `js/*.js`. Có tham số `?v=` để phá cache: đổi số này mỗi khi sửa JS / CSS.
-- Data theo version: `go run tools/build-data.go` ghi `data/<gameVersion>/rogue.js` + `version.json` và sinh lại `data/versions.js` (bản mới nhất là mặc định). Season mới: thêm dòng `seasonOf` trong build-data (hoặc `-season N`). Build lưu `dataVersion`; mở build của version khác thì tự nạp đúng data. Code không kiểm tra số season: cơ chế theo mùa (Horadric, Talisman…) bật theo việc data có hay không.
+- Data theo version: `go run tools/build-data.go` ghi `data/<gameVersion>/rogue.js` + `version.json` và sinh lại `data/versions.js` (bản mới nhất là mặc định). Season mới: thêm dòng `seasonOf` trong build-data (hoặc `-season N`). Build lưu `dataVersion`; mở build của version khác thì tự nạp đúng data. Code không kiểm tra số season: cơ chế theo mùa (Horadric, Talisman…) bật theo việc data có hay không. Các bước lên version: `tools/UPGRADE.md`.
 - `data/formula/`: `FORMULA.md` (chung) + `FORMULA-<class>.md` (riêng từng class). User sửa, không sinh tự động.
 - `js/`:
   - `state.js`: build trong localStorage và link share.
@@ -51,11 +51,12 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
   - `storage.js`: lưu build trong trình duyệt, link share, Export / Import. `cloud.js`: danh sách build chung, không cần mã, qua API riêng `server/d4-api` (PHP + MySQL; mật khẩu DB chỉ nằm trên server). Test luôn dùng máy chủ giả `tests/cloud.js`, không ghi vào server thật.
   - `compare.js`: tab Compare Build, so 2 build từ file JSON; đọc số bằng chính các hàm của trang, chạy trên bản sao (`within`).
   - `util.js`: helper chung; phần cảm ứng (`P.isTouch`, `P.sheet` = bảng node dưới đáy, `P.pinch` = zoom 2 ngón). Bố cục điện thoại ở cuối `css/app.css`.
-  - `calc.js`: công thức chung theo FORMULA.md.
+  - `rules/<major.minor>.js`: mọi thứ đổi theo version game và dùng chung mọi class (hằng số, rune, aspect / unique viết tay, `NOTES` = món không tính vào damage kèm lý do). Bản mới ghi `base` và chỉ ghi chỗ khác. Không viết hằng số theo version vào `calc.js`.
+  - `calc.js`: bộ máy tính chung theo FORMULA.md.
   - `stats.js`: card Stats ở sidebar như maxroll (hover hiện nguồn); section Calculations dưới card Equipment (toàn bộ phần tính damage của từng skill, bật tắt nguồn); section Damage Modifiers ngay dưới Calculations (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn; chỉ hiện thông số, không hiện damage); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.
 - Font: tooltip kiểu game (`.gtip`) viết tiếng Việt bằng DiabloSerif; chữ Việt còn thiếu nằm ở `assets/fonts/DiabloSerif*-vi.woff2`, sinh bằng `python tools/build-vi-font.py`.
-- `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data.
+- `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data. `node tools/check-version.js [mới] [cũ]` soát công thức viết tay với data (chạy trong test).
 - `.cache/` (không commit): datamine, data và JS maxroll, ảnh chụp test.
 
 ## Khi user bảo "update"

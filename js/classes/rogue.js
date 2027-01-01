@@ -67,6 +67,7 @@
     },
 
     resourceExtra,
+    fxNames: Object.keys(FX),
     fx: (name, html, bucket) => { const f = FX[name && name.replace(/ \(Crucible\)$/, '')]; return f ? f(bucket, P.kit.pcts(html)) : null; },
     line: (t, pct) => (/% Damage per Combo Point Spent$/.test(t) ? [{ bucket: 'dmg_add_list', value: pct * 3, cond: 'combospend' }] : null), // tiêu đủ 3 điểm
     cond: (c, e) => (c === 'combospend' ? e.mech('Rogue_Talent_Mechanic_T1_N3') && !e.ctx.noImbued && combo(e) > 0 : c === 'nochannel' ? !!e.sk && !e.sk.tags.includes('Channeled') : c === 'combo' ? !e.ctx.noImbued && combo(e) > 0 : undefined), // Overtime của Imbuement không nhận Combo Points (R2)

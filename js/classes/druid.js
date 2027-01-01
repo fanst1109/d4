@@ -29,12 +29,15 @@
     if ((id === ROAR && (e.wears('Dark Howl') || e.wears('Aspect of the Dark Howl'))) || (id === WOLVES && e.mod(WOLVES, 'UpgradeB'))) out.push('Werewolf');
     return out;
   }
+  // build có tung skill Earth: skill trên bar, hoặc rune Que ("Invoke the Druid's Earthen Bulwark Skill")
+  const rune = (e, name) => Object.values(e.v.gear || {}).some((g) => g && (g.gems || []).some((id) => ((e.data.runes || {})[id] || {}).name === name));
+  const earthCast = (e) => rune(e, 'Que') || e.bar.some((id) => e.tags(id).includes('Earth'));
   const versatile = (e, id) => (e.data.skills[id].tags || []).includes('Versatile');
   const barForms = (e) => [...new Set(e.bar.filter((id) => !versatile(e, id)).flatMap((id) => formsOf(e, id)))];
   // dạng của nhân vật lúc gây damage: dạng của skill; Versatile giữ nguyên dạng đang có (mọi dạng trên bar)
   function inForms(e) {
     if (!e.sk) return barForms(e);
-    if (e.onBar(GRIZZLY) && e.mod(GRIZZLY, 'UpgradeC') && !shifted(e, e.id) && ['Earth', 'Storm'].some((t) => e.sk.tags.includes(t))) return ['Werebear'];
+    if (e.onBar(GRIZZLY) && e.mod(GRIZZLY, 'UpgradeC') && !shifted(e, e.id) && ['Earth', 'Storm'].some((t) => e.sk.tags.includes(t))) return [e.wears("Ifeh's Dire Totem") ? 'Werewolf' : 'Werebear'];
     if (versatile(e, e.id)) { const b = barForms(e); return b.length ? b : ['Human']; }
     return formsOf(e, e.id);
   }
@@ -182,36 +185,36 @@
     'node:Ancestral Guidance': (n) => [[n[0], 'tags:Core,Wrath']],
     'node:Untamed': (n) => [[n[1], 'tags:Companion']],
     // --- glyph: phần chính · "+" = Additional Bonus ---
-    'glyph:Guzzler': (n) => [[n[1], 'healthy']],
+    'glyph:Guzzler': (n) => [[n[0], 'healthy']],
     'glyph:Guzzler+': (n) => [[n[2]]],
     'glyph:Protector+': (n) => [[n[0], null, DR]],
     'glyph:Territorial+': (n) => [[n[0], 'close', DR]],
     'glyph:Undaunted+': (n) => [[n[0], null, DR]],
     'glyph:Dominate+': (n) => [[(e) => n[0] * op(e), 'op']],
-    'glyph:Fang and Claw': (n) => [[n[1], 'in:Werebear,Werewolf']],
+    'glyph:Fang and Claw': (n) => [[n[0], 'in:Werebear,Werewolf']],
     'glyph:Fang and Claw+': (n) => [[n[0], 'in:Werebear,Werewolf&close']],
-    'glyph:Earth and Sky': (n) => [[n[1], 'tags:Nature Magic']],
+    'glyph:Earth and Sky': (n) => [[n[0], 'tags:Nature Magic']],
     'glyph:Earth and Sky+': (n) => [[n[0], 'tags:Nature Magic&ccvuln']],
     'glyph:Wilds+': (n) => [[n[0], 'part:Companion Passive']],
-    'glyph:Werebear': (n) => [[n[1], 'in:Werebear']],
+    'glyph:Werebear': (n) => [[n[0], 'in:Werebear']],
     'glyph:Werebear+': (n) => [[n[0], 'in:Werebear', DR]],
-    'glyph:Werewolf': (n) => [[n[1], 'in:Werewolf']],
+    'glyph:Werewolf': (n) => [[n[0], 'in:Werewolf']],
     'glyph:Werewolf+': (n) => [[n[0], 'in:Werewolf', DR]],
-    'glyph:Human': (n) => [[n[1], 'tags:Nature Magic']],
+    'glyph:Human': (n) => [[n[0], 'tags:Nature Magic']],
     'glyph:Human+': (n) => [[n[0], 'in:Human'], [n[0], 'in:Human', DR]],
     'glyph:Keeper+': (n) => [[n[0], 'baseform']],
     'glyph:Fulminate+': (n) => [[n[0], 'type:Lightning&hi']],
     'glyph:Outmatch+': (n) => [[n[0], 'type:Physical']],
     'glyph:Spirit+': (n) => [[n[1]]],
     'glyph:Shapeshifter+': (n) => [[n[0] * 6, 'bar:Shapeshifting', CC], [n[0] * 6, 'crit&bar:Shapeshifting', CRIT]],
-    'glyph:Tectonic': (n) => [[n[1], 'tags:Earth']],
+    'glyph:Tectonic': (n) => [[n[0], 'tags:Earth']],
     'glyph:Electrocution+': (n) => [[n[0], 'has:Dancing Bolt']],
     // --- bonus set (đủ N món) ---
     "set:Storm Shepherd's Call:2": (n) => [[n[0], 'tags:Storm'], [n[1] + 2 * n[2], 'tags:Storm', null, 'Double / Triple Cast, trung bình']],
     "set:Storm Shepherd's Call:3": (n) => [[n[0], null, DR]],
     "set:Storm Shepherd's Call:5": (n) => [[(e) => Math.min(n[1], n[0] * maxSpirit(e)), 'tags:Storm']],
-    'set:Song of the Old Mountain:2': (n) => [[n[1] * 3, 'bar:Earth', null, 'Fossilize, 3 stack'], [n[2], 'crit&bar:Earth', CRIT, 'Petrify']],
-    'set:Song of the Old Mountain:3': (n) => [[n[0], 'bar:Earth', DR]],
+    'set:Song of the Old Mountain:2': (n) => [[n[1] * 3, 'earth', null, 'Fossilize, 3 stack'], [n[2], 'crit&earth', CRIT, 'Petrify']],
+    'set:Song of the Old Mountain:3': (n) => [[n[0], 'earth', DR]],
     'set:Song of the Old Mountain:5': (n) => [[n[0], 'other', null, 'nổ khi Petrify hết hạn']],
     'set:Might of the Den Mother:2': (n) => [[n[0] * 20, 'barform:Werebear', null, 'Stoicism, 20 stack']],
     'set:Might of the Den Mother:3': (n) => [[n[0], 'in:Werebear', DR], [n[1], 'in:Werebear&berserk', DR, 'Berserking']],
@@ -379,13 +382,14 @@
       baseform: (e) => !!e.sk && !turned(e, e.id).length,
       shift: (e) => barForms(e).length > 1,
       poisoned: (e) => poisons(e),
-      petrify: (e) => e.onBar(PETRIFY) || e.bar.some((id) => e.tags(id).includes('Earth')),
+      earth: (e) => earthCast(e),
+      petrify: (e) => e.onBar(PETRIFY) || rune(e, 'Yom') || earthCast(e),
       novuln: (e) => !e.ctx.vuln,
       ccvuln: (e) => !!(e.ctx.cc || e.ctx.vuln),
       stoic: (e) => e.setCount('Might of the Den Mother', 2),
     },
     COND_LABEL: { berserk: 'Berserking', kind: (a) => 'skill ' + a, in: (a) => 'đang ở dạng ' + a, barform: (a) => 'bar có skill ' + a, baseform: 'skill giữ dạng gốc', shift: 'bar có ≥ 2 dạng', poisoned: 'quái dính độc',
-      petrify: 'quái bị Petrify', novuln: 'quái không Vulnerable', ccvuln: 'CC hoặc Vulnerable', stoic: 'có Stoicism' },
+      petrify: 'quái bị Petrify', earth: 'bar có skill Earth / rune Que', novuln: 'quái không Vulnerable', ccvuln: 'CC hoặc Vulnerable', stoic: 'có Stoicism' },
 
     dtype(id, mods, e) {
       if (e && e.wears('Aspect of the Rabid Beast') && shifted(e, id)) return 'Poison'; // damage trực tiếp khi Shapeshift đổi thành Poison

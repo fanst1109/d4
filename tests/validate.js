@@ -655,8 +655,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const foot = (lab) => { const tr = [...last.querySelectorAll('tr.dm-foot')].find((r) => r.cells[0].textContent === lab); return tr ? tr.cells[1].textContent : null; };
     const f2 = (x) => '×' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return {
-      last: last.querySelector('.sec-title').textContent, order: order.join(','),
-      inStats: !!document.querySelector('.stats-card .dm-sec'), toc: !document.querySelector('nav.toc') && document.querySelector('.side-scroll').firstElementChild.matches('.stats-card'), // Contents tạm ẩn, Stats lên đầu cột
+      last: last.querySelector('.sec-title').textContent, order: order.filter(Boolean).join(','),
+      inStats: !!document.querySelector('.stats-card .dm-sec'), toc: !!document.querySelector('.side-scroll').firstElementChild.querySelector('nav.toc') && document.querySelector('.side-scroll').lastElementChild.matches('.stats-card'), // Contents trên, Stats dưới
       groups: [...last.querySelectorAll('.dm-title')].map((e) => e.textContent).join(','),
       mixed: offNames.filter((n) => /^(All Damage|Damage Over Time|Vulnerable Damage|Critical Strike Damage|Damage with|Damage vs)/.test(n)),
       add: foot('Additive') === f2(b.poolsHit.add), gear: foot('Multiplier') === f2(b.poolsHit.gear), ind: foot('Multiplicative') === f2(b.poolsHit.ind * 1.2 * 1.5),
@@ -672,6 +672,21 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await wait(200);
   const lifeTip = await page.evaluate(() => { const t = document.querySelector('.tooltip.show .hero-tip'); return t && t.textContent; });
   check('Hover dòng Stats → tooltip liệt kê nguồn (Sum / từng món)', !!lifeTip && /Sum/.test(lifeTip) && /Base/.test(lifeTip), (lifeTip || '').slice(0, 120));
+  // Khung trang: hero + thanh class ở cột trái, cột phải ngang đầu trang và đứng yên khi cuộn; level khoá; version hiện 1 chỗ, gọn
+  const shell = await page.evaluate(async () => {
+    const top = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top), q = ['.toc-card', '.stats-card', '.dock'], y0 = window.scrollY;
+    window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 120));
+    const o = { head: Math.abs(top('.hero') - top('.toc-card')) <= 1, left: !!document.querySelector('.main-col > .hero') && !!document.querySelector('.main-col > .classbar'), txt: document.querySelector('.hero').textContent + document.querySelector('.classbar').textContent };
+    window.scrollTo(0, 500); await new Promise((r) => setTimeout(r, 150)); const a = q.map(top);
+    window.scrollTo(0, 800); await new Promise((r) => setTimeout(r, 150)); const b = q.map(top);
+    o.fixed = a.join() === b.join() && a.every((x) => x >= 0 && x < innerHeight); o.pos = [a, b];
+    window.scrollTo(0, y0);
+    o.level = [...document.querySelectorAll('.cb-item')].find((x) => /Level/.test(x.textContent)).querySelector('input') === null;
+    o.ver = (document.body.innerText.match(/\b3\.3(\.0\.74415)?( · S16)?/g) || []).join('|');
+    return o;
+  });
+  check('Khung trang: hero + Class ở cột trái; Contents / Stats / Profile ngang đầu trang và đứng yên khi cuộn; Level khoá 70; version gọn, hiện 1 chỗ; không còn LIVE / Endgame',
+    shell.head && shell.left && shell.fixed && shell.level && /70/.test(shell.txt) && !/LIVE|Endgame/.test(shell.txt) && shell.ver === '3.3 · S16', JSON.stringify(shell));
   const ehpRow = await page.evaluate(() => { const li = [...document.querySelectorAll('.stats-card .st-sec')].find((x) => x.querySelector('h3').textContent === 'Defensive'); const r = [...li.querySelectorAll('li')].find((x) => /^Effective Health/.test(x.textContent)); return { txt: r && r.lastElementChild.textContent, want: Math.round(P.calc.run().out.effective_hp).toLocaleString('en-US') }; });
   check('Effective Health nằm ở Stats → Defensive', !!ehpRow.txt && ehpRow.txt === ehpRow.want, JSON.stringify(ehpRow));
   await page.locator('.stats-card').screenshot({ path: OUT + '/6-stats.png' });
@@ -2177,6 +2192,22 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.evaluate((k) => P.setBuild(k), bpt.keep);
   await wait(200);
 
+  // ---- Công thức viết tay khớp data của mọi class (không đọc sai số, không có tên đã mất) ----
+  const scan = (() => { try { return require('child_process').execFileSync(process.execPath, [require('path').join(__dirname, '../tools/check-version.js'), ...(process.env.D4_DATA ? [process.env.D4_DATA] : [])], { encoding: 'utf8' }); } catch (e) { return 'LỖI ' + (e.stdout || e.message); } })();
+  check('Công thức viết tay của 8 class khớp data: không NaN, không có tên đã mất', /OK: mọi công thức/.test(scan), scan.split('\n').filter((x) => /LỖI|^    - /.test(x)).slice(0, 8).join(' | '));
+  // ---- Druid: glyph đọc đủ 15.4%[x]; rune Que = có skill Earth; Grizzly Rage + Ifeh = Werewolf ----
+  const dru = await page.evaluate(async () => {
+    await D4READY('druid'); const keep = JSON.stringify(P.build), b = P.newBuild('druid'); P.setBuild(b); const v = P.variant(), D = P.data(), o = {};
+    const val = (k) => P.calc.classifyPower('Increase damage by <span>15.4%[x]</span>.', 'glyph_mult_list', 1, 'glyph:' + k)[0].value;
+    o.gl = ['Werewolf', 'Werebear', 'Fang and Claw', 'Earth and Sky', 'Human', 'Tectonic', 'Guzzler'].map(val).join();
+    const rune = (n) => Object.values(D.runes).find((r) => r.name === n).id, pet = (ids) => { v.gear = { Helm: Object.assign(P.newGear('legendary'), { base: Object.values(D.bases).find((x) => x.itemType === 'Helm').id, gems: ids }) }; return P.CLASS.druid.cond('petrify', P.calc.classEnv(v, D)) + ',' + P.CLASS.druid.cond('earth', P.calc.classEnv(v, D)); };
+    o.rune = [pet([]), pet([rune('Que')]), pet([rune('Yom')])].join(' ');
+    const T = D.skillTree.nodes, at = (k) => T.findIndex((n) => n.reward === k), wolf = at('Druid_Mod_Trample_Wolf'), tr = T.findIndex((n) => n.power === 'Druid_Trample' && n.kind === 'skill');
+    v.skills.tree = { [tr]: 1 }; const s0 = P.skilltree.spent(); v.skills.tree[wolf] = 1; o.free = [T.filter((n) => n.noCost).length, s0, P.skilltree.spent()].join();
+    P.setBuild(JSON.parse(keep)); return o;
+  });
+  check('Druid: chọn dạng của skill không tốn điểm (43 node noCost)', dru.free === '43,1,1', dru.free);
+  check('Druid: 7 glyph đọc đủ 15.4%[x]; rune Que tính là có skill Earth, rune Yom làm quái Petrify', dru.gl === Array(7).fill(0.154).join() && dru.rune === 'false,false true,true true,false', JSON.stringify(dru));
   // ---- Barbarian: 4 ô vũ khí, Weapon Expertise + Technique, chọn bộ vũ khí, Berserking, từng đòn của skill ----
   await page.evaluate(() => { window.__rogue = JSON.stringify(P.build); });
   page.once('dialog', (d) => d.accept()); // "đổi class sẽ tạo build trống"
@@ -2204,6 +2235,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.calc = { ...v.calc, on: { berserking: true } }; res.bz.push(bz()); res.bzK = +(br('Rend').total / t0).toFixed(4);
     v.calc = { ...v.calc, on: {} }; set(B + 'WrathoftheBerserker', ['Upgrade2']); v.skills.bar[5] = B + 'WrathoftheBerserker'; res.bz.push(bz());
     // Technique Two-Handed Sword: +20% sát thương trực tiếp thành Bleeding
+    { const r = run('DoubleSwing'), x = r.src.filter((q) => /^exp:off:/.test(q.key)), rows = []; v.calc = { ...v.calc, skill: B + 'DoubleSwing' }; P.changed('stats'); document.querySelectorAll('#sec-dmg .dm-src.off').forEach((tr) => /Expertise/.test(tr.textContent) && rows.push(tr.querySelector('.dm-note').textContent)); res.unused = [x.map((q) => q.label + ' ' + q.value + ' ' + q.on).join(), rows.sort().join()]; }
     v.technique = 'Axe'; res.axe = run('DoubleSwing').src.filter((x) => /^exp:(tech:)?Axe:1$/.test(x.key)).map((x) => [x.on, +x.value.toFixed(2)].join()).join(' ');
     v.technique = 'Sword2H'; const rd = br('Rend'), ex = rd.dots.find((x) => /Sword Expertise/.test(x.label)); res.sw = ex && +(ex.final / rd.hitFinal).toFixed(4);
     v.calc = { ...v.calc, skill: B + 'Whirlwind' }; P.setBuild(P.build);
@@ -2231,6 +2263,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     bar1.ww[0] === 'Fire' && JSON.stringify(bar1.ww[1]) === '[["Nổ","Fire",0.25],["Burning","Fire",0.699]]' && bar1.cost.value === 25 && bar1.cost.perSec && bar1.im.length === 4, JSON.stringify([bar1.ww, bar1.cost, bar1.im]));
   check('Barbarian: Berserking 25%[x] (tắt khi build không có nguồn, tick tay được), Wrath of the Berserker +25% → 50%[x]; Technique Two-Handed Sword = 20% sát thương trực tiếp thành Bleeding',
     JSON.stringify(bar1.bz) === '[[false,0.25],[true,0.25],[true,0.5]]' && bar1.bzK === 1.25 && bar1.sw === 0.2, JSON.stringify([bar1.bz, bar1.bzK, bar1.sw]));
+  check('Expertise của vũ khí skill không dùng: hiện dòng mờ kèm lý do, không tính', bar1.unused[0] === 'Two-Handed Mace Expertise 0.15 false,Polearm Expertise 0.15 false' && bar1.unused[1] === 'Double Swing không đánh bằng Polearm,Double Swing không đánh bằng Two-Handed Mace', JSON.stringify(bar1.unused));
   check('One-Handed Axe Expertise: Attack Speed +6% mỗi rìu luôn tính, Technique = 2 rìu', bar1.axe === 'true,0.06 true,0.12', bar1.axe);
   check('Barbarian: khối Weapon Expertise dưới Talisman như maxroll (4 loại đang mang + Technique, menu 7 loại)',
     barUi.exp === 4 && barUi.lab === 'Weapon Expertise' && barUi.icons === 5 && /class-barbarian/.test(barUi.art) && techN === 7 && techNow === 'Polearm', JSON.stringify([barUi, techN, techNow]));

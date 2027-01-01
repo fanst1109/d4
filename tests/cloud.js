@@ -18,7 +18,9 @@ function fake(browser) {
     srv.rows.set(id, { id, name: b.name, cls: b.cls, data: b.data, updated: ++clock });
     return out(200, { id, updated: clock });
   };
-  browser.newContext = async (o) => { const c = await make(o); await c.route(API + '**', handle); return c; }; // newPage cũng đi qua đây
+  browser.newContext = async (o) => { const c = await make(o); await c.route(API + '**', handle);
+    if (process.env.D4_DATA) await c.addInitScript((v) => localStorage.setItem('d4planner.dataVersion', v), process.env.D4_DATA); // ghim version data (tools/UPGRADE.md)
+    return c; }; // newPage cũng đi qua đây
   return srv;
 }
 

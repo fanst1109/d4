@@ -2171,6 +2171,7 @@ type TreeNode struct {
 	MaxRank        int     `json:"maxRank"`
 	ReqLevel       int     `json:"reqLevel"`
 	ExclusiveGroup int     `json:"exclusiveGroup"`
+	NoCost         bool    `json:"noCost,omitempty"` // học không tốn điểm (dạng Werewolf / Werebear… của Druid)
 	Links          []int   `json:"links"`
 }
 
@@ -2708,7 +2709,7 @@ func (b *Builder) buildSkills(out *Out) {
 		o := obj(n)
 		pos := obj(o["vPosition"])
 		tn := TreeNode{ID: int(num(o["dwID"])), X: num(pos["x"]), Y: num(pos["y"]), ReqLevel: int(num(o["dwNodeRequiredPlayerLevel"])),
-			ExclusiveGroup: int(num(o["nExclusiveGroupId"])), Links: []int{}}
+			ExclusiveGroup: int(num(o["nExclusiveGroupId"])), NoCost: num(o["unk_962f3e1"]) > 0, Links: []int{}} // cờ chưa có tên, khớp noCost của maxroll
 		for _, c := range arr(o["arConnections"]) {
 			tn.Links = append(tn.Links, int(num(obj(c)["nIndexNode"])))
 		}
@@ -4418,7 +4419,7 @@ func containsStr(xs []string, s string) bool {
 // ======================================================================
 
 // seasonOf: version game (major.minor) → số season. Thêm dòng khi lên season mới (hoặc chạy với -season N).
-var seasonOf = map[string]int{"3.3": 16}
+var seasonOf = map[string]int{"3.3": 16, "3.4": 17}
 
 func seasonFor(ver string, flagSeason int) int {
 	if flagSeason > 0 {

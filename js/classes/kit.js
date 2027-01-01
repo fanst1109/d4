@@ -17,6 +17,9 @@
   // tên rổ viết tắt cho bảng FX
   Object.assign(kit, { AS: 'as_bucket_1_list', CS: 'as_bucket_2_list', CRIT: 'crit_ind_list', CC: 'crit_chance', DR: 'dr_sources_list', ADD: 'dmg_add_list', LIFE: 'life_pct', COST: 'resource_cost_red', OP: 'overpower_add' });
 
+  // 1 dòng bảng FX → nguồn: [[giá trị | (env) => giá trị, điều kiện, rổ, tên phần, cộng vào bonus bậc thấp], …]
+  kit.rows = (f, html, bucket) => f(kit.pcts(html)).map(([v, cond, bk, part, addl]) => ({ bucket: bk || bucket, value: typeof v === 'function' ? 0 : Math.round(v * 1e6) / 1e6, cond: cond || null, ...(typeof v === 'function' ? { dyn: v } : null), ...(part ? { part } : null), ...(addl ? { addl: true, subject: '' } : null) }));
+
   kit.define = function define(o) {
     const { FX = {}, PARTS = {}, TYPES = {}, LINES = [], KIND = {}, GRANT = [], FREE = [], COND = {}, COND_LABEL = {}, GLYPH = [], ...def } = o;
     const isType = (w, list) => list.includes(w.type.replace('2H', '')) || list.includes(w.type);
@@ -121,10 +124,11 @@
       },
 
       // FX[tên] = (n) => [[giá trị | (env) => giá trị, điều kiện, rổ (trống = rổ [x] của nguồn), tên phần, cộng vào bonus bậc thấp], …]; n = mọi "N%" trong mô tả / 100
+      fxNames: Object.keys(FX),
       fx(name, html, bucket) {
         const f = FX[name];
         if (!f) return null;
-        return f(kit.pcts(html)).map(([v, cond, bk, part, addl]) => ({ bucket: bk || bucket, value: typeof v === 'function' ? 0 : Math.round(v * 1e6) / 1e6, cond: cond || null, ...(typeof v === 'function' ? { dyn: v } : null), ...(part ? { part } : null), ...(addl ? { addl: true, subject: '' } : null) }));
+        return kit.rows(f, html, bucket);
       },
       // "For every 5 <Stat> …": GLYPH = [[mẫu, điều kiện ('' = luôn tính)]]
       glyphCond(t) { const g = GLYPH.find(([re]) => re.test(t)); return g ? g[1] : null; },

@@ -386,6 +386,7 @@
     },
 
     // text → nguồn. name: tên aspect / unique, "node:…", "glyph:…", "set:<bộ>:<số món>", "<skill>:<nhánh>"
+    fxNames: Object.keys(FX),
     fx(name, html, bucket) {
       const f = FX[name];
       if (!f) return null;
@@ -447,6 +448,12 @@
         if (value) add(`exp:${tech ? 'tech:' : ''}${t}:${j}`, 'Expertise', x.name + (tech ? ' (Technique)' : n > 1 ? ' ×2' : '') + (note ? ` (${note})` : ''), P.plain(x.desc.replace(/<br\s*\/?>/gi, ' ')), bucket, value, cond);
       });
       e.expertise.forEach((t) => push(t, e.weapons.filter((w) => w.type === t).length, all(t)));
+      // vũ khí đang mang mà skill không đánh bằng nó: vẫn hiện dòng damage, mờ, ghi lý do
+      const used = new Set(e.weapons.map((w) => w.type));
+      if (e.sk) e.expertise.filter((t) => !used.has(t) && t !== e.v.technique).forEach((t) => EXPERTISE[t] && EXPERTISE[t](all(t), all(t)).forEach(([bucket, value], j) => {
+        const x = (e.data.expertise || []).find((q) => q.itemType === t);
+        if (x && /mult|crit_ind/.test(bucket)) out.push({ key: `exp:off:${t}:${j}`, src: 'Expertise', label: x.name, text: P.plain(x.desc.replace(/<br\s*\/?>/gi, ' ')), bucket, value, cond: null, unmet: `${e.sk.s.name} không đánh bằng ${x.name.replace(/ Expertise$/, '')}` });
+      }));
       if (e.v.technique) { const k = /2H|Polearm/.test(e.v.technique) ? 1 : 2; push(e.v.technique, k, k, true); }
       // buff của skill trên bar
       const buff = (id, label, text, bucket, value, cond) => { if (e.onBar(id) && value) add('buff:' + id + ':' + bucket, 'Buff', label, text, bucket, value, cond); };

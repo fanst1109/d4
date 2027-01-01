@@ -39,7 +39,9 @@ Dạng của skill = tag của skill; nhánh "… becomes a Werebear / Werewolf 
                                                mọi dạng của skill trên bar (không có skill dạng nào → Human).
 - "while in … form and for N seconds after":   bar có skill dạng đó → tính cho mọi skill.
 - "shapeshifting into a different form":       bar có từ 2 dạng trở lên.
-- Grizzly Rage nhánh C: skill Earth / Storm không phải Shapeshifting được tính là đang ở Werebear.
+- Grizzly Rage nhánh C: skill Earth / Storm không phải Shapeshifting được tính là đang ở Werebear (có Ifeh's Dire Totem: Werewolf).
+- Có skill Earth = bar có skill Earth, hoặc đeo rune Que (tung Earthen Bulwark): bật Fossilize / Petrify của Song of the Old Mountain, The Basilisk.
+  Rune Yom (tung Petrify) cũng làm quái bị Petrify.
 ```
 
 Bonus có sẵn của dạng (Shapeshifting), × (1 + 80%) khi có Shifter's Aspect; Aspect of the Shapeshifter giữ bonus của mọi dạng trên bar:

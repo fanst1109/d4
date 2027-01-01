@@ -14,7 +14,7 @@
   const bg = (hash) => ({ backgroundImage: img(hash) });
   const CHARM_AFFIXES = 2;
   const SEAL_AFFIXES = 3;
-  const GREATER = 0.25;
+  const GREATER = P.rules.greaterBonus;
   const RARITY_LABEL = { set: 'Set Charm', unique: 'Mythic Unique Charm', mythic: 'Mythic Unique Charm' };
   const rarCls = (r) => (r === 'set' ? 'set' : r === 'legendary' ? 'legendary' : 'mythic');
 

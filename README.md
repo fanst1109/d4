@@ -83,7 +83,8 @@ css/app.css         giao diện
 js/util.js          helper DOM, modal, tooltip, pan/zoom
 js/state.js         cấu trúc build + variant
 js/storage.js       link / localStorage / JSON
-js/calc.js          công thức (theo FORMULA.md)
+js/rules/           hằng số + hiệu ứng viết tay theo version game (3.3.js…)
+js/calc.js          bộ máy tính (theo FORMULA.md)
 js/gear.js          section Equipment (paperdoll, tooltip item, dialog sửa item)
 js/skilltree.js     section Skills
 js/paragon.js       section Paragon
@@ -96,6 +97,8 @@ js/loader.js        nạp data theo version (?data=… / bản đã chọn / m�
 tools/build-data.go script trích data
 tools/fetch-icons.go script tải icon
 tools/fetch-ui.go   script tải hình giao diện + font
+tools/check-version.js soát công thức với data, so 2 version
+tools/UPGRADE.md    các bước lên season / version mới
 tests/validate.js   test Playwright
 ```
 

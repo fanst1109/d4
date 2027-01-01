@@ -13,8 +13,10 @@
   'use strict';
 
   // FORMULA.md §2 — base stat Level 70
-  const BASE_LIFE = 400;
-  const BASE_CRIT = 0.05;          // base Critical Strike Chance 5% (user xác nhận; FORMULA.md chưa ghi)
+  // Mọi con số / bảng đổi theo version game: js/rules/<major.minor>.js
+  const R = P.rules, { RUNE_FX, COMMON_FX, NOTES } = R;
+  const BASE_LIFE = R.baseLife;
+  const BASE_CRIT = R.baseCrit;          // base Critical Strike Chance
   // số liệu + cơ chế riêng từng class: js/classes/<class>.js
   const byClass = (k) => Object.fromEntries(Object.entries(P.CLASS).map(([id, c]) => [id, c[k]]));
   const CLASS_RESOURCE = byClass('resource'), BASE_STATS = byClass('baseStats'), MAIN_STAT = byClass('mainStat');
@@ -23,31 +25,16 @@
   const BASE_SKILL = 'Base Skill'; // tên chung của skill đang tính (mọi class)
   const STAT_NAME = { str: 'Strength', dex: 'Dexterity', int: 'Intelligence', wil: 'Willpower' };
   // §5: DR = scalar × (1 − 1 / (1 + giá trị / damping)) — data meta.defense (GameBalance/LevelScaling, level 70)
-  const DEFENSE_DEFAULT = { level: 70, armorScalar: 0.9, armorDamping: 5100, resScalar: 0.9, resDamping: 1020 };
+  const DEFENSE_DEFAULT = R.defense;
   const defenseOf = (data) => Object.assign({}, DEFENSE_DEFAULT, (data && data.meta && data.meta.defense) || {});
   const drCurve = (x, scalar, damping) => (x > 0 ? scalar * (1 - 1 / (1 + x / damping)) : 0);
   const armorDR = (armor, def = DEFENSE_DEFAULT) => drCurve(armor, def.armorScalar, def.armorDamping);
   const resDR = (res, def = DEFENSE_DEFAULT) => drCurve(res, def.resScalar, def.resDamping);
-  const MONSTER_DR = 0.80;         // §0 / §1
-  const CRIT_FACTOR = 1.50;        // §4.1
-  const OVERPOWER_PER_STACK = 0.15; // §4.2: mỗi Overpower stack +15% [+]
-  const VULN_FACTOR = 1.20;        // §4.2
+  const MONSTER_DR = R.monsterDr;        // §0 / §1
+  const CRIT_FACTOR = R.critFactor;      // §4.1
+  const OVERPOWER_PER_STACK = R.overpowerPerStack; // §4.2
+  const VULN_FACTOR = R.vulnFactor;      // §4.2
 
-  // Hiệu ứng Invocation Rune (runeword = 1 Ritual + 1 Invocation trong cùng món), số như maxroll, lấy MAX (đủ stack).
-  // Bật mặc định, tắt được ở Calculations. Cùng 1 rune ở 2 món không cộng dồn (cùng 1 buff).
-  //   b: các dòng vào rổ calc · raw: dòng hiển thị ở bảng Stats · rank: +N rank mọi skill
-  const RUNE_FX = {
-    Rune_Effect_Barbarian_WarCry: { b: [['misc_mult_list', 0.075]], note: 'War Cry: +7.5%[x] damage' },
-    Rune_Effect_ResourceToDamage: { b: [['misc_mult_list', 1]], note: 'tiêu hết Primary Resource: tối đa +100%[x] damage trong 1s' },
-    Rune_Effect_BonusToAllSkills: { rank: 3, note: '+3 rank mọi skill (Overflow tối đa 3)' },
-    Rune_Effect_CritBuff: { b: [['crit_chance', 0.10]], raw: ['+10% Critical Strike Chance'], note: '+2% Crit Chance × 5 stack' },
-    Rune_Effect_MaxHPIncrease: { b: [['life_pct', 0.20]], raw: ['+20% Maximum Life'] },
-    Rune_Effect_Barbarian_ChallengingShout: { b: [['dr_sources_list', 0.40]], raw: ['+40% Damage Reduction'] },
-    Rune_Effect_Rogue_DarkShroud: { b: [['dr_sources_list', 0.20]], raw: ['+40% Resistance to All Elements', '+20% Damage Reduction'], note: '5 shadow: +8% kháng mỗi shadow, đủ 5 → +20% DR' },
-    Rune_Effect_Rogue_Concealment: { raw: ['+60% Movement Speed'] },
-    Rune_Effect_MobilityBuff: { raw: ['+50% Movement Speed'], note: '+10% × 5 stack' },
-    Rune_Effect_Paladin_Rally: { raw: ['+20% Movement Speed'] },
-  };
   const runesOf = (g, data) => (g.gems || []).map((id) => id && (data.runes || {})[id]).filter(Boolean);
   function runewordOf(g, data) {
     const rs = runesOf(g, data);
@@ -97,9 +84,9 @@
   // §6.4c: số stack tối đa của câu chứa vị trí i trong text t (luôn tính max stack)
   //   "…, stacking up to 6 times." → 6 · "For each stack of Momentum…" + "…stack of Momentum, up to 10" → 10
   // stack tối đa của cơ chế mà mô tả không ghi số (maxroll: Ferocity = power Spiritborn_Plains_Passive, max 4 + MaxStacks)
-  const KNOWN_MAX_STACKS = { Ferocity: 4 };
+  const KNOWN_MAX_STACKS = R.maxStacks;
   const FERO_STACK = /(?:for each|for every|per) stack of Ferocity/i;
-  const FEROCITY_AS = 0.05; // mỗi stack +5% Attack Speed (datamine Spiritborn_Plains_Passive SF_4)
+  const FEROCITY_AS = R.ferocityAs; // mỗi stack
   function maxStacks(t, i) {
     const a = t.lastIndexOf('. ', i) + 1;
     const e = t.indexOf('. ', i);
@@ -126,8 +113,8 @@
   // value = gốc × slotMult × (1 + 0.25·greater + quality/100 + 0.5·upgrade); attribute số nguyên → làm tròn xuống.
   // Affix có nomod (vd +3 Skill Rank) chỉ nhân slotMult. Kiểm chứng với tooltip maxroll:
   // Dex 121 → 151 (Q25) · 182 (Greater) · 242 (Greater + upgrade); Bow ×2: Dex 180 → 540 (Greater).
-  const MAX_QUALITY = 25;
-  const GREATER_BONUS = 0.25, UPGRADE_BONUS = 0.5;
+  const MAX_QUALITY = R.maxQuality;
+  const GREATER_BONUS = R.greaterBonus, UPGRADE_BONUS = R.upgradeBonus;
   const TWO_HAND = /^(Bow|Crossbow|Staff|Polearm|Glaive|Quarterstaff|Two-Handed|2H)|2H$/; // data: Bow, Polearm, Staff, Sword2H, Axe2H, Mace2H, Scythe2H…
 
   // định nghĩa 1 dòng: affix trong data, hoặc dòng cố định của unique
@@ -317,37 +304,17 @@
     return r.map((c) => ({ ...c }));
   }
   const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(text, mainStat));
-  // đồ dùng chung mọi class mà câu mô tả đọc máy sẽ sai điều kiện: n = mọi số "N%" theo thứ tự (đã chia 100)
+  // mọi số "N%" trong mô tả theo thứ tự (đã chia 100)
   const pctsOf = (html) => [...P.plain(rawVals(String(html || ''))).matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
-  // Boss chỉ bị Frozen lúc Stagger: tính 2 lần Stagger, mỗi lần 5 giây (FORMULA §4.2)
-  const STAGGER_SECONDS = 5, STAGGER_TIMES = 2;
-  const COMMON_FX = {
-    Razorplate: () => [], // chỉ Thorns
-    "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }, { bucket: 'crit_chance', value: -n[1], cond: null }],
-    "Banished Lord's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
-    'Ring of Starless Skies': (b, n) => [{ bucket: b, value: n[1], cond: null }], // đủ stack
-    'Fists of Fate': (b, n) => [{ bucket: b, value: (n[0] + n[1]) / 2 - 1, cond: null, part: 'trung bình' }], // 1% → 390%
-    // "permanently take N%[x] increased Cold damage for each second they are Frozen": 1 stack mỗi giây, tối đa 100 (§6.4c)
-    'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * Math.min(100, STAGGER_SECONDS * STAGGER_TIMES), cond: 'types:Cold&cc', part: `Stagger ${STAGGER_TIMES} lần = ${STAGGER_SECONDS * STAGGER_TIMES} giây` }],
-    // luôn Berserking (25%[x]) + đang Burning. Class có cơ chế Berserking riêng thì phần 25% nằm ở dòng Berserking
-    'Blood-Mad Idol': (b, n) => [...(clsDef().berserkFrom ? [] : [{ bucket: b, value: 0.25, cond: null, part: 'Berserking' }]), { bucket: b, value: n[1], cond: null, part: 'Burning' }],
-    'Melted Heart of Selig': (b, n) => [{ bucket: 'life_pct', value: -n[0], cond: null }],
-    "Prepared Assailant's Aspect": (b, n) => [{ bucket: 'armor_pct', value: n[0], cond: 'resolve' }],
-    "Aspect of Glynn's Anvil": (b, n) => [{ bucket: 'dr_sources_list', value: 0, dyn: (e) => Math.min(n[1], n[0] * e.resolveMax), cond: 'resolve' }],
-    'Aspect of Frozen Memories': (b, n) => [{ bucket: b, value: n[0] * 3, cond: 'types:Cold&cc', part: 'Frozen' }],
-    'Aspect of Biting Cold': (b, n) => [{ bucket: b, value: n[0], cond: 'types:Cold' }],
-    'Aspect of Piercing Cold': (b, n) => [{ bucket: b, value: n[1], cond: 'cc' }],
-    'Writhing Aspect': (b, n) => [{ bucket: b, value: n[0] * 10, cond: 'dot', part: '10 giây' }],
-    'Aspect of Crippling Darkness': (b, n) => [{ bucket: b, value: n[0] * n[1], cond: 'type:Shadow', part: 'trung bình' }],
-    'Hellbent Commander Aspect': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Summon' }],
-    'Aspect of Reanimation': (b, n) => [{ bucket: b, value: n[0], cond: 'tags:Summon' }],
-    'Aspect of Frenzied Onslaught': () => [], // Attack Speed của Summon
-    'Aspect of Accursed Touch': () => [], // damage của linh hồn Vampiric Curse
-    'Wendigo Brand': (b, n) => [{ bucket: b, value: n[0], cond: 'other' }], // khi giết quái
-    'Aspect of Creeping Death': (b, n) => n.map((value) => ({ bucket: b, value, cond: 'dot' })),
-  };
   // name: tên hiệu ứng, để class khai báo riêng (fx trong js/classes/<class>.js); không có thì đọc mô tả
-  const classifyPower = (html, multBucket, k, name) => memoText('P|' + multBucket + '|' + (k || 1) + '|' + (name || '') + '|' + html, () => (name && clsDef().fx && clsDef().fx(name, html, multBucket)) || (COMMON_FX[name] && COMMON_FX[name](multBucket, pctsOf(html))) || readPower(html, multBucket, k));
+  // Thứ tự: ghi đè theo version (rules CLASS_FX) → bảng của class → đồ dùng chung (rules COMMON_FX) → đọc mô tả
+  const classifyPower = (html, multBucket, k, name) => memoText('P|' + multBucket + '|' + (k || 1) + '|' + (name || '') + '|' + html, () => {
+    const own = name && ((R.CLASS_FX || {})[P.build.cls] || {})[name];
+    const r = (own && P.kit.rows(own, html, multBucket)) || (name && clsDef().fx && clsDef().fx(name, html, multBucket))
+      || (COMMON_FX[name] && COMMON_FX[name](multBucket, pctsOf(html))) || readPower(html, multBucket, k);
+    const note = NOTES[name]; // có %[x] damage nhưng không nhân vào skill: 1 dòng mờ ghi lý do
+    return !r.length && note ? [{ bucket: multBucket, value: pctsOf(html)[note[0]] || 0, cond: null, unmet: note[1] }] : r;
+  });
   // Nhớ kết quả tính theo NỘI DUNG build: 1 lần đổi build, các bảng hỏi cùng 1 phép tính nhiều lần. Giữ vài build gần nhất.
   // Kết quả dùng chung → nơi gọi không được sửa src / out
   const buildMemo = new Map();
@@ -678,7 +645,7 @@
   }
 
   // Amulet có thêm 1 ô aspect từ season 13 (như maxroll, hàm mP): Legendary Amulet 2 aspect, Unique Amulet 1 aspect
-  const extraAspectSlot = (slot, data) => slot === 'Amulet' && !(data && data.meta && data.meta.season && data.meta.season < 13);
+  const extraAspectSlot = (slot) => slot === 'Amulet' && R.extraAmuletAspect;
   // [field, id] các aspect đang gắn trên món: 'aspect' (ô Legendary) + 'aspect2' (ô thêm của Amulet)
   function aspectIds(slot, g, data) {
     if (!g || !data) return [];
@@ -802,7 +769,7 @@
   }
   // tổng Strength / Dexterity / Intelligence / Willpower: (gốc + các dòng "+N <Stat>" / "+N All Stats") × (1 + Σ "+N% <Stat>" / "+N% All Stats")
   // Chỉ số phụ (maxroll Core_Stat_Minor_Benefit_Scalar_*): mỗi điểm Strength +2 Armor, mỗi điểm Intelligence +0.4 kháng mọi hệ
-  const CORE_MINOR = { armorPerStr: 2, resPerInt: 0.3999023, critPerPoint: 0.000025 };
+  const CORE_MINOR = R.coreMinor;
   // Chỉ số cho Critical Strike Chance của từng class (datamine critAttribute): +0.0025% mỗi điểm (FORMULA §3)
   const CRIT_STAT = { rogue: 'Intelligence', paladin: 'Intelligence', spiritborn: 'Strength', warlock: 'Strength',
     sorcerer: 'Dexterity', druid: 'Dexterity', barbarian: 'Dexterity', necromancer: 'Dexterity' };
@@ -845,7 +812,7 @@
   // collect(v): gom mọi nguồn → sources [{ key, src, label, text, bucket, value, cond, on }]
   // ======================================================================
   // §5 Torment (mặc định 12): hệ số Ideal Armor / Resistance của bậc → mức trừ = tổng × m / (1 + m)
-  const TORMENT_DEFAULT = 12;
+  const TORMENT_DEFAULT = R.tormentLevel;
   function tormentOf(ctx, data) {
     const lv = ctx.tormentLevel == null ? TORMENT_DEFAULT : +ctx.tormentLevel;
     const t = ((data && data.torment) || [])[lv - 1];
@@ -1633,7 +1600,7 @@
   }
   // Resolve (FORMULA §6.5c): có từ 1 stack → +25% Armor (không nhân theo stack); tối đa 8 stack + 2 Glynn's Anvil + dòng "Resolve Maximum Stacks", trần 30.
   // Seal Protection (đủ 4 Protection Charm): 50% Armor, tối đa 3 stack. Paladin / Spiritborn có cơ chế riêng trong js/classes (ownResolve)
-  const RESOLVE_ARMOR = 0.25, GIVES_RESOLVE = /\b(?:grants?|gain(?:s|ing)?|generates?)\b[^.]*?\b(?:(?:\d+|a) (?:stacks? of )?|grants? )Resolve\b(?! stack)/i;
+  const RESOLVE_ARMOR = R.resolveArmor, GIVES_RESOLVE = /\b(?:grants?|gain(?:s|ing)?|generates?)\b[^.]*?\b(?:(?:\d+|a) (?:stacks? of )?|grants? )Resolve\b(?! stack)/i;
   const guarded = (env) => env.raw.some((r) => /cannot have more than 3 Resolve/i.test(r.text)) && ((env.v.talisman || {}).charms || []).filter((c) => c && /Protection/.test(c.id)).length >= 4;
   function resolveOf(env, texts) {
     const only3 = guarded(env), add = env.raw.reduce((a, r) => { const m = P.plain(r.text).trim().match(/^\+?(\d+) Resolve Maximum Stacks$/i); return a + (m ? +m[1] : 0); }, 0);
@@ -1704,7 +1671,7 @@
     // base §2
     const bs = BASE_STATS[cls] || {};
     add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
-    add({ key: 'base:life', src: 'Base', label: 'Base Life (Level 70)', bucket: 'max_life', value: BASE_LIFE });
+    add({ key: 'base:life', src: 'Base', label: `Base Life (Level ${R.maxLevel})`, bucket: 'max_life', value: BASE_LIFE });
     add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT, manual: true });
     const opStacks = +ctx.overpower || 0;
     if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });

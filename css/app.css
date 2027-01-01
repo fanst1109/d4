@@ -149,7 +149,6 @@ select.input { cursor: pointer; }
 .cb-class.c-warlock { background-image: url(../assets/ui/class-warlock.webp); }
 .classbar select.input, .classbar input.input { background: transparent; border-color: transparent; font-weight: 700; color: #fff; font-size: 15px; }
 .classbar select.input:hover, .classbar input.input:hover { border-color: var(--line-2); }
-.badge-live { background: var(--blue); color: #fff; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 10px; letter-spacing: .04em; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
 .main-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -178,8 +177,9 @@ select.input { cursor: pointer; }
 
 /* sidebar */
 .side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--grey-1); }
-.toc { display: flex; flex-direction: column; padding: 8px; }
-.toc a { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-weight: 600; }
+.toc { display: flex; flex-direction: column; padding: 6px; }
+.toc a { display: flex; gap: 12px; align-items: center; padding: 4px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; }
+.toc-card { flex: none; }
 .toc a span { color: var(--grey-3); font-size: 12px; font-weight: 700; width: 16px; }
 .toc a:hover { background: #1b1f27; }
 .toc a.on { background: #0d1c2e; }
@@ -850,9 +850,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 /* trong cột phải: card Stats co lại vừa chỗ trống phía trên Profile dock, chỉ .st-list cuộn (1 thanh cuộn) */
 .side-scroll > .stats-card { flex: 0 1 auto; min-height: 0; }
 .st-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 12px; font-size: 14px; }
-.st-version { display: flex; align-items: center; gap: 2px; height: 25px; padding: 1px 6px; color: var(--grey-1); }
-.st-version span:first-child { flex-grow: 1; }
-.st-version span:last-child { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-sec { margin: 6px 0; }
 .st-sec h3 { color: var(--grey-1); font-size: 12px; font-weight: 700; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; margin: 0 0 4px; padding: 6px; border-bottom: 1px solid var(--line); }
 .st-sec ul { margin: 0; padding: 0; list-style: none; }
@@ -1258,7 +1255,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
   .hero-avatar { width: 52px; height: 52px; }
   .hero-foot { padding: 8px 12px; gap: 6px 8px; }
   .classbar { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 12px; }
-  .classbar .cb-sep, .classbar > .grow, .classbar .cb-item:has(.cb-val) { display: none; } /* version data đã có ở trên */
+  .classbar .cb-sep, .classbar > .grow { display: none; }
   .classbar .btn.link { justify-self: start; }
   .classbar .btn.link:last-child { justify-self: end; }
   .input, select.input { font-size: 16px; } /* iOS tự phóng to khi ô nhập < 16px */

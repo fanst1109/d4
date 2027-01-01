@@ -53,6 +53,7 @@ Quy ước chung:
         maxRank: 15,
         reqLevel: 2,
         exclusiveGroup: -1,            // nExclusiveGroupId (chỉ chọn 1 trong nhóm)
+        noCost: true,                  // chỉ có khi học không tốn điểm (dạng của skill Druid)
         links: [70, 172]               // index node liên kết (arConnections cá nhân)
       }
     ],

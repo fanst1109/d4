@@ -24,7 +24,7 @@
   const barSpirits = (e) => SPIRITS.filter((x) => e.bar.some((id) => e.tags(id).includes(x))).length;
 
   // SB2. Ferocity: calc.js đã tính 4 stack (+ Ferocious Aspect) khi thấy nguồn; `common` = phần đó, phần còn lại tính ở đây
-  const FEROCITY_AS = 0.05, FEROCITY_BASE = 4;
+  const FEROCITY_AS = P.rules.ferocityAs, FEROCITY_BASE = P.rules.maxStacks.Ferocity;
   const MORE_FEROCITY = /(?:\b(?:grants?|granting|gains?|gaining)(?: you)? (?:a stack of|\d+)|Minimum) Ferocity/i;
   const rawSum = (e, re) => e.raw.reduce((a, r) => { const m = String(r.text).match(re); return a + (m ? +m[1] : 0); }, 0);
   const modTexts = (e) => e.bar.flatMap((id) => e.modKeys(id).map((k) => e.mod(id, k)));

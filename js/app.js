@@ -35,7 +35,6 @@
   // ---------- hero + thanh class ----------
   function hero() {
     const b = P.build;
-    const data = P.data();
     const updated = P.store.currentId ? (P.store.list().find((x) => x.id === P.store.currentId) || {}).updated || P.store.currentBase : null;
     return h('section.card.hero',
       h('div.hero-main',
@@ -46,8 +45,6 @@
           h('div.hero-by', 'by ', h('b', 'Bạn'), ' · công thức tính theo ', h('b', 'FORMULA.md')))),
       h('div.hero-foot',
         h('span.dot-live'), 'Lưu lần cuối', h('b', updated ? new Date(updated).toLocaleString('vi-VN') : 'chưa lưu'),
-        '·', 'Data', h('b', data ? data.meta.gameVersion : '—'),
-        h('span.tag', 'Endgame'),
         h('span.grow'),
         h('button.btn.primary.sm', { onclick: share }, '🔗 Share')));
   }
@@ -56,15 +53,16 @@
   function dataPicker(data) {
     const list = P.dataVersions();
     const cur = data ? data.meta.gameVersion : window.D4DATA_VERSION;
-    const label = (x) => x.id + (x.season ? ' · Season ' + x.season : '');
-    if (list.length < 2) return h('span.cb-val', { title: list[0] ? label(list[0]) : '' }, cur || '—');
+    // hiện gọn "3.3 · S16", số bản đầy đủ nằm ở tooltip
+    const label = (x) => x.id.split('.').slice(0, 2).join('.') + (x.season ? ' · S' + x.season : '');
+    if (list.length < 2) return h('span.cb-val', { title: 'Data game ' + (cur || '—') }, list[0] ? label(list[0]) : cur || '—');
     return h('select.input.sm.cb-data', {
       title: 'Version data game',
       onchange: (e) => {
         if (!confirm('Đổi sang data ' + e.target.value + '? Build hiện tại được lưu rồi mở lại với data mới (dòng / aspect không còn trong bản mới sẽ bị bỏ).')) { e.target.value = cur; return; }
         P.setDataVersion(e.target.value);
       },
-    }, list.map((x) => h('option', { value: x.id, selected: x.id === cur }, label(x))));
+    }, list.map((x) => h('option', { value: x.id, selected: x.id === cur, title: x.id }, label(x))));
   }
 
   function classBar() {
@@ -84,12 +82,9 @@
         }, P.CLASSES.map((c) => h('option', { value: c.id, selected: c.id === b.cls, disabled: !(window.D4CLASSES || []).includes(c.id) }, c.name)))),
       h('span.cb-sep'),
       h('div.cb-item', h('span.cb-label', 'Level'),
-        h('input.input.sm.num', {
-          type: 'number', min: 1, max: P.MAX_LEVEL, value: P.variant().level, style: { width: '60px' },
-          onchange: (e) => { P.variant().level = Math.max(1, Math.min(P.MAX_LEVEL, parseInt(e.target.value, 10) || P.MAX_LEVEL)); P.changed('all'); },
-        })),
+        h('span.cb-val', { title: 'Level khoá ở mức tối đa' }, P.MAX_LEVEL)),
       h('span.cb-sep'),
-      h('div.cb-item', h('span.cb-label', 'Data'), dataPicker(data), h('span.badge-live', 'LIVE')),
+      h('div.cb-item', h('span.cb-label', 'Data'), dataPicker(data)),
       h('span.grow'),
       h('button.btn.link', { onclick: myBuilds }, '◎ Danh sách build'),
       h('button.btn.link', { onclick: () => { if (confirm('Tạo build trống mới? (build hiện tại vẫn còn nếu đã lưu)')) { P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } } }, '＋ Build mới'));
@@ -139,9 +134,8 @@
   }
 
   // ---------- sidebar ----------
-  const SHOW_CONTENTS = false; // tạm ẩn mục lục, nhường chỗ cho Stats (user chốt) — đổi true để hiện lại
   function sidebar() {
-    const toc = SHOW_CONTENTS && h('div.card',
+    const toc = h('div.card.toc-card',
       h('div.side-head', '☰ Contents'),
       h('nav.toc', SECTIONS.map((s, i) => h('a', {
         href: '#sec-' + s.id,
@@ -157,7 +151,7 @@
         h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); afterSave(); } }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
         h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
-    return [h('div.side-scroll', toc || null, P.sideStats()), profile];
+    return [h('div.side-scroll', toc, P.sideStats()), profile];
   }
 
   // Lưu build không đổi nội dung nào ngoài giờ "Lưu lần cuối" → chỉ vẽ lại hero, phần còn lại (Stats…) đứng yên
@@ -261,10 +255,9 @@
       }
       sideEl = h('aside.side-col', sidebar());
       app.replaceChildren(h('div.page',
-        hero(),
-        classBar(),
+        // hero + thanh class nằm trong cột trái → cột phải (Contents, Stats, Profile) bắt đầu từ đầu trang và luôn đứng yên khi cuộn
         h('div.layout',
-          h('main.main-col', tabCard(), SECTIONS.filter((s) => !TABS.includes(s.id)).map(section)),
+          h('main.main-col', hero(), classBar(), tabCard(), SECTIONS.filter((s) => !TABS.includes(s.id)).map(section)),
           sideEl)));
       window.scrollTo(0, y);
       fitNow(); // đo chiều cao cột phải trước, không thì vị trí cuộn gần cuối bị cắt

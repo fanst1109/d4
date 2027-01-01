@@ -55,7 +55,7 @@
   P.SLOT_AFFIXES = 4;   // Modifiers
   P.SLOT_TEMPERS = 1;   // Tempering (1 dòng, luôn Greater — user chốt)
   P.SLOT_TRANSFIG = 2;  // Transfiguration: mỗi món transfigure được 2 lần
-  P.MAX_LEVEL = 70;
+  P.MAX_LEVEL = P.rules.maxLevel; // khoá ở level tối đa
 
   P.newGear = (kind) => ({ kind: kind || 'legendary', base: null, aspect: null, aspect2: null, unique: null,
     affixes: [], tempers: [], transfig: [], gems: [], quality: 25 });
@@ -102,6 +102,7 @@
     out.active = 0;
     out.variants = out.variants.map((v, i) => {
       const nv = Object.assign(P.newVariant('Variant ' + (i + 1)), v);
+      nv.level = P.MAX_LEVEL; // level khoá (user chốt)
       nv.skills = Object.assign({ bar: [], tree: {}, talents: {}, max: 0 }, nv.skills);
       while (nv.skills.bar.length < 6) nv.skills.bar.push(null);
       nv.paragon = Object.assign({ boards: [] }, nv.paragon);
@@ -116,7 +117,7 @@
         if (ng.setcount) { ng.horadric = ng.horadric || ng.setcount; delete ng.setcount; } // bản cũ: Horadric chỉ trên trang sức
         if (ng.kind !== 'legendary') delete ng.horadric; // như maxroll: Unique / Mythic không có Horadric Aspect
         if (P.calc && P.calc.fixAffixTypes) P.calc.fixAffixTypes(slot, ng); // dòng của loại vũ khí khác → đúng loại
-        if (ng.gems) ng.gems = ng.gems.map((id) => (/^S15_Rune_/.test(id || '') ? null : id)); // rune Season 15 đã bỏ
+        if (ng.gems) ng.gems = ng.gems.map((id) => (P.rules.removedIds.test(id || '') ? null : id)); // rune của season cũ
         nv.gear[slot] = ng;
       }
       if (P.merc) nv.mercenary = P.merc.normalize(nv.mercenary);
