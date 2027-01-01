@@ -204,6 +204,7 @@ overpower_mult_factor = prod(1 + (overpower_stacks * y_i))
 # Boss Stagger:
 # Boss miễn nhiễm khống chế (Knockdown, Stun, Freeze, Daze...) khi chưa đầy thanh Stagger.
 # Khi Boss bị Stagger (thanh vàng đầy): mặc định thỏa mãn TẤT CẢ điều kiện khống chế cùng lúc.
+# 1 lần Stagger tính 12 giây (chưa có nguồn chính thức; hằng số STAGGER_SECONDS trong calc.js).
 ```
 
 ### 4.3 Attack Speed & Expected DPS
@@ -351,7 +352,7 @@ Chung cho MỌI aspect, MỌI class:
 ```text
 - Item / aspect / charm có hiệu ứng cộng dồn ("stacking up to N times", "for each stack … up to N"): luôn tính ở số stack tối đa.
   Mô tả không ghi số tối đa thì lấy theo cơ chế game (maxroll): Ferocity tối đa 4 stack (Scoundrel's Kiss 19.5% × 4 = 78%[x]).
-  Signet of Pelghain tối đa 100 stack (quái Frozen 100 giây): 19.5% × 100 = 1950%[x].
+  Ngoại lệ Signet of Pelghain: 1 stack mỗi giây quái bị Frozen (tối đa 100), tính theo boss bị Stagger 2 lần = 24 giây: 19.5% × 24 = 468%[x].
   giá trị = giá trị mỗi stack × N (cộng trong cùng nguồn), vd Crown of Lucion: 9.75%[x] × 6 = 58.5%[x].
 - "This bonus increases to N%[x] against Healthy / Injured / Crowd Controlled enemies", "is doubled against Bosses": vẫn 1 dòng,
   đủ điều kiện thì lấy mức cao.

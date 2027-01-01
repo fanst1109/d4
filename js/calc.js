@@ -319,14 +319,16 @@
   const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(text, mainStat));
   // đồ dùng chung mọi class mà câu mô tả đọc máy sẽ sai điều kiện: n = mọi số "N%" theo thứ tự (đã chia 100)
   const pctsOf = (html) => [...P.plain(rawVals(String(html || ''))).matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
+  // Boss chỉ bị Frozen lúc Stagger: tính 2 lần Stagger, mỗi lần 12 giây (FORMULA §4.2)
+  const STAGGER_SECONDS = 12, STAGGER_TIMES = 2;
   const COMMON_FX = {
     Razorplate: () => [], // chỉ Thorns
     "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
     "Banished Lord's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],
     'Ring of Starless Skies': (b, n) => [{ bucket: b, value: n[1], cond: null }], // đủ stack
     'Fists of Fate': (b, n) => [{ bucket: b, value: (n[0] + n[1]) / 2 - 1, cond: null, part: 'trung bình' }], // 1% → 390%
-    // "permanently take N%[x] increased Cold damage for each second they are Frozen": mô tả không ghi số tối đa, game + maxroll là 100 (§6.4c)
-    'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * 100, cond: 'types:Cold&cc', stacks: 100 }],
+    // "permanently take N%[x] increased Cold damage for each second they are Frozen": 1 stack mỗi giây, tối đa 100 (§6.4c)
+    'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * Math.min(100, STAGGER_SECONDS * STAGGER_TIMES), cond: 'types:Cold&cc', part: `Stagger ${STAGGER_TIMES} lần = ${STAGGER_SECONDS * STAGGER_TIMES} giây` }],
     // luôn Berserking (25%[x]) + đang Burning. Class có cơ chế Berserking riêng thì phần 25% nằm ở dòng Berserking
     'Blood-Mad Idol': (b, n) => [...(clsDef().berserkFrom ? [] : [{ bucket: b, value: 0.25, cond: null, part: 'Berserking' }]), { bucket: b, value: n[1], cond: null, part: 'Burning' }],
     'Aspect of Frozen Memories': (b, n) => [{ bucket: b, value: n[0] * 3, cond: 'types:Cold&cc', part: 'Frozen' }],

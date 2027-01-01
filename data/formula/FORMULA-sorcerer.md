@@ -105,6 +105,6 @@ Maximum Mana = (100 + Σ Maximum Mana) × (1 + Σ %), Melted Heart of Selig = +1
 - Fists of Fate: trung bình của khoảng · Thundergod's Blessing: tỉ lệ × damage · Storm Splitter's: 45%[x] và 15%[x] tự tung lại
 - Splintering Energy, Lightning Spear Upgrade3: tính ở lần trúng đầu (bonus cao nhất)
 - Overwhelming Currents: mô tả không ghi số stack tối đa → tính 1 stack
-- Signet of Pelghain: đủ 100 stack (FORMULA §6.4c)
+- Signet of Pelghain: boss bị Stagger 2 lần = 24 stack (FORMULA §6.4c)
 - Hydra, Ice Blades, Lightning Spear, Familiar là Conjuration, không phải Summon: không nhận dòng "Summon Damage"
 ```

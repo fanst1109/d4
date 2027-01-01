@@ -298,7 +298,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return { o, v: [C('Ring_Unique_Generic_105_x2'), C('Gloves_Unique_Generic_002'), C('Amulet_Unique_Generic_102')] };
   });
   check('Damage Modifiers: aspect tạo đòn riêng (Searing Impact…) có dòng ở nhóm "Đòn thêm"', Object.values(ext.o).every((x) => x), JSON.stringify(ext.o));
-  check('Signet of Pelghain 100 stack, Fists of Fate trung bình, Blood-Mad Idol kèm Berserking 25%', ext.v[1] === '0.955' && ext.v[2] === '0.25,1.3' && Math.abs(+ext.v[0] - 15) < 5, JSON.stringify(ext.v));
+  check('Signet of Pelghain 24 stack (Stagger 2 lần × 12 giây), Fists of Fate trung bình, Blood-Mad Idol kèm Berserking 25%', ext.v[1] === '0.955' && ext.v[2] === '0.25,1.3' && ext.v[0] === '4.68', JSON.stringify(ext.v));
   // bộ đọc mô tả chung: điều kiện và giá trị đúng cho cả aspect chưa build nào dùng (FORMULA §6.4c)
   const rd = await page.evaluate(async () => {
     const keep = P.clone(P.build); await D4READY('rogue'); P.setBuild(P.newBuild('rogue'));
