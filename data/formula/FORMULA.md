@@ -110,7 +110,9 @@ base_stats_by_class = {
 
 ```text
 # Hệ số quy đổi Main Stat -> Skill Damage theo từng Class:
-# (theo planner maxroll 3.3.0: damageScalar × 0.1%)
+# (maxroll 3.3.0: damageScalar × 0.1%; khớp file game PlayerClass → arCoreStatBenefit.flContributionScalar, đã đối chiếu cả 8 class ở bản 3.3.1)
+# Là Skill Damage (sát thương kỹ năng), chữ trong game: "Increases Skill Damage by …"; nhân riêng, không cộng vào Additive.
+# Mức cũ hay gặp trong hướng dẫn cũ: 9 điểm = +1% (1.1% mỗi 10 điểm), không còn đúng.
 # - Barbarian (Strength): +0.08% / điểm (12.5 điểm = +1%) -> rate = 0.0008
 # - Rogue (Dexterity): +0.125% / điểm (8 điểm = +1%) -> rate = 0.00125
 # - Spiritborn (Dexterity), Sorcerer (Intelligence), Necromancer (Intelligence), Druid (Willpower), Warlock (Willpower), Paladin (Strength): +0.1625% / điểm (6.15 điểm = +1%) -> rate = 0.001625

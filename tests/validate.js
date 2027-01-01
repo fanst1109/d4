@@ -2324,13 +2324,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       v.skills.bar = [id, null, null, null, null, null]; v.calc = { skill: id }; P.changed('all');
       const q = (x) => document.querySelector(`#sec-calc .sk-line[data-id="${x}"]`), open = (x) => { const e = q(x); if (e && !e.matches('.expanded')) e.querySelector('.sk-toggle').click(); };
       open('dmg'); open('main');
-      const m = /^×([\d,.]+) \(([\d,]+) điểm → \+([\d,.]+)% sát thương\)$/.exec(q('main') ? q('main').querySelector('.sk-value').textContent : ''), n = (x) => +x.replace(/,/g, '');
+      const m = /^×([\d,.]+) \(cứ [\d.]+ điểm = \+1% Skill Damage, ([\d,]+) điểm = \+([\d,.]+)%\)$/.exec(q('main') ? q('main').querySelector('.sk-value').textContent : ''), n = (x) => +x.replace(/,/g, '');
       out.push([c, !!m && Math.abs(n(m[1]) - (1 + n(m[3]) / 100)) < 0.01, !!m && Math.abs(n(m[3]) - n(m[2]) * (rate[c] || 0.1625)) < 0.2, q('mainr') ? q('mainr').textContent : '', q('maint') ? q('maint').textContent : '']);
     }
     const b = JSON.parse(saved); await D4READY(b.cls); P.setBuild(b); P.changed('all');
     return out;
   });
-  check('Calculations: main stat ghi rõ số điểm → % sát thương tăng theo class (Barbarian 0.08%, Rogue 0.125%, còn lại 0.1625%), đủ 8 class', mainUi.length === 8 && mainUi.every((x) => x[1] && x[2] && /^Mỗi điểm tăng/.test(x[3]) && x[3].includes((x[0] === 'barbarian' ? '0.08' : x[0] === 'rogue' ? '0.125' : '0.1625') + '%') && /^Tổng/.test(x[4])), JSON.stringify(mainUi));
+  check('Calculations: main stat ghi rõ số điểm → % sát thương tăng theo class (1% cần: Barbarian 12.5 điểm, Rogue 8, còn lại 6.15), đủ 8 class', mainUi.length === 8 && mainUi.every((x) => x[1] && x[2] && x[3].startsWith('Cứ ' + (x[0] === 'barbarian' ? '12.5' : x[0] === 'rogue' ? '8' : '6.15') + ' điểm+1% Skill Damage') && /^Tổng/.test(x[4])), JSON.stringify(mainUi));
   // Calculations và Damage Modifiers: cùng dòng, cùng số, cùng ô tick, cùng thứ tự (cột Hit), cả khi bỏ tick Vulnerable / Critical Strike
   const pairUi = await page.evaluate(() => {
     const out = [], c = P.variant().calc, nm = (s) => s.replace(/\s+/g, ' ').trim(), one = (q) => document.querySelector(q);
