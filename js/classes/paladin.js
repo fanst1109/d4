@@ -322,7 +322,7 @@
     resource: { name: 'Faith', base: 100, regen: 1.5 },
     tags: ['Zealot', 'Juggernaut', 'Judicator', 'Disciple', 'Justice', 'Valor', 'Aura', 'Mobility', 'Channeled'],
     COSTS: { [SPEAR]: { UpgradeC: 35 } },
-    FX, PARTS, TYPES, LINES, GLYPH, FREE, COND, COND_LABEL,
+    FX, PARTS, TYPES, LINES, GLYPH, FREE, COND, COND_LABEL, ownResolve: true,
     // thiếu Shield thì không tung được
     state(e) { if (NEED_SHIELD.includes(e.id) && !K.cond('shield', e)) e.weapons = []; },
     dropTags: DROP,

@@ -45,7 +45,7 @@
   function resolve(e) {
     const on = e.wears('Band of First Breath') || [...e.bar.map(e.text), ...modTexts(e), ...e.powers.filter((p) => p.name !== "Peacemonger's Signet" || fero(e)).map((p) => P.plain(p.desc))].some((t) => GIVES_RESOLVE.test(t));
     if (!on) return 0;
-    if (e.raw.some((r) => /cannot have more than 3 Resolve/.test(r.text))) return 3;
+    if (P.calc.guarded(e)) return 3;
     return Math.min(30, 8 + (e.mech(HALL[2][2]) ? 2 * potency(e) : 0) + (e.wears("Aspect of Glynn's Anvil") ? 2 : 0) + (e.wears('Aspect of Tenacity') ? 5 : 0)
       + (e.onBar(HUNTER) ? N(e.mod(HUNTER, 'UpgradeC'), /Resolve by (\d+)/) : 0) + rawSum(e, /^\+?(\d+) (?:maximum Resolve|Resolve Maximum Stacks)$/i));
   }
@@ -341,7 +341,7 @@
     slotLabel: { Weapon1: 'Weapon' },
     weaponSlots: ['Weapon1'],
     weaponRows: [['Base Weapon Damage', ['Weapon1']]],
-    FX, PARTS, TYPES, KIND,
+    FX, PARTS, TYPES, KIND, ownResolve: true,
     FREE: [TOXIC, VORTEX, SOAR, RAVAGER].map((id) => [CROZIER, id, ['Side1', 'Side2', 'Side3', 'Side4']]),
     COND: {
       fero: (e) => fero(e) > 0,
@@ -383,7 +383,7 @@
       const out = [], add = (key, label, text, bucket, value, cond, dyn) => out.push({ key, src: 'Buff', label, text, bucket, value, cond: cond || null, ...(dyn ? { dyn } : null) });
       const more = (x) => { const f = ferocity(x); return FEROCITY_AS * (f.max - f.counted); }, f = ferocity(e), r = resolve(e);
       if (f.on && f.max > f.counted) add('ferocity:more', `Ferocity (tổng ${f.max} stack)`, `Phần Ferocity của Spiritborn: mỗi stack +5% Attack Speed, tối đa ${f.max} stack`, AS, more(e), 'fero', more);
-      if (r) add('resolve', `Resolve (${r} stack)`, 'Có Resolve: +25% Armor', ARMOR, 0.25);
+      if (r) add('resolve', `Resolve (${r} stack)`, `Có Resolve: +${P.calc.guarded(e) ? 50 : 25}% Armor`, ARMOR, P.calc.guarded(e) ? 0.5 : 0.25);
       const soul = e.onBar(TOXIC) && e.mod(TOXIC, 'UpgradeC');
       if (soul) add('buff:fierysoul', 'Toxic Skin — Fiery Soul', soul, ADD, N(soul, /up to \+?([\d.]+)%/) / 100, 'crit');
       return out;

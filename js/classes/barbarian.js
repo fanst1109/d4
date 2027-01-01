@@ -328,7 +328,8 @@
       if (s.id === IM && has('UpgradeC')) out.push('Weapon Mastery');
       if (s.id === B + 'Kick' && has('UpgradeC')) out.push('Mobility');
       if (e.makes(s, 'Ancient')) out.push('Ancient');
-      if ((s.category === 'Weapon Mastery' || out.includes('Weapon Mastery')) && e.wears('The Third Blade')) out.push('Core');
+      const left = has('UpgradeC') && /WeaponThrow|SteelGrasp/.test(s.id); // Mightiest → Ultimate, Solo Chain → Basic: không còn Weapon Mastery
+      if (((s.category === 'Weapon Mastery' && !left) || out.includes('Weapon Mastery')) && e.wears('The Third Blade')) out.push('Core');
       return out;
     },
     makes(e, s, kind) {

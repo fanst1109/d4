@@ -125,7 +125,7 @@
     'Aspect of Coagulation': (n) => [[n[1], null, DR]],
     'Aspect of Reanimation': (n) => [[n[0], 'tags:Companion']],
     'Hellbent Commander Aspect': (n) => [[n[0], 'tags:Companion']],
-    "Aspect of Glynn's Anvil": (n) => [[(e) => Math.min(n[1], n[0] * maxResolve(e)), null, DR]],
+    "Aspect of Glynn's Anvil": (n) => [[(e) => Math.min(n[1], n[0] * maxResolve(e)), 'resolve', DR]],
     'Aspect of Heavenly Strength': (n) => [[n[0], 'twohand', DR]],
     'Aspect of Debilitating Toxins': (n) => [[n[0], null, DR], [n[1], 'poisoned', DR, 'quái dính độc']],
     'Snowveiled Aspect': (n) => [[n[0], null, DR]],
@@ -403,9 +403,11 @@
       if (e.setCount("Nafain's Bestiary", 5)) COMPANIONS.forEach((id) => out.push(["Nafain's Bestiary 5 món", id, ['Upgrade1', 'Upgrade2', 'Upgrade3', 'Upgrade4']]));
       return out;
     },
-    dropTags: (s, m) => (FORMS.includes(m.name) && /becomes an?/.test(P.plain(m.desc)) ? FORMS.filter((f) => f !== m.name) : []),
+    // Dolmen's Will: Wrath → Core, Hero of the Storm: bật tắt, hết Channeled (datamine, mô tả không ghi)
+    dropTags: (s, m) => (s.id === BOULDER && m.key === 'UpgradeB' ? ['Wrath'] : s.id === D + 'LightningStorm' && m.key === 'UpgradeC' ? ['Channeled'] : FORMS.includes(m.name) && /becomes an?/.test(P.plain(m.desc)) ? FORMS.filter((f) => f !== m.name) : []),
     extraTags(e, s) {
       const out = [], id = s.id, to = turned(e, id);
+      if (id === CLAW && e.mod(id, 'UpgradeC')) out.push('Mobility');
       if (to.some((f) => f !== 'Human')) out.push(...to, 'Shapeshifting');
       e.modKeys(id).forEach((k) => { const m = e.mod(id, k).split(s.name + ' ').slice(1).join(' ').match(/(?:^|\s)(?:is|becomes)(?: now)?(?: also)? an? (Storm|Earth|Core|Trap|Werewolf) Skill/); if (m) out.push(m[1]); });
       if (id === BOULDER && (e.mod(id, 'UpgradeB') || e.wears('Dolmen Stone') || e.wears('(REDESIGN) of Metamorphic Stone Aspect'))) out.push('Core');

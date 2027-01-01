@@ -402,6 +402,24 @@ Nguồn có điều kiện thì app tự xét, người dùng không phải tick
 - **"Chance for X to Deal Double Damage" p%**: trung bình × (1 + p) cho skill X. **"Damage Over Time Duration" p%**: × (1 + p) cho Overtime (như maxroll).
 - **Không tự bật**: hiệu ứng khi giết quái, Lucky Hit, dòng "While … Charm equipped" (charm không có dòng nhóm đó để chọn). Ghi rõ lý do, tick để tính.
 
+### 6.5c Resolve (mọi class)
+
+```text
+Có từ 1 stack Resolve: +25% Armor (cộng vào % Total Armor, KHÔNG nhân theo stack — datamine Spiritborn_Gorilla_Passive)
+Stack tối đa = min(30, 8 + 2 (Aspect of Glynn's Anvil) + Σ dòng "Resolve Maximum Stacks")
+Seal Protection (đủ 4 Protection Charm): 50% Armor thay 25%, tối đa 3 stack
+Glynn's Anvil: Damage Reduction = min(40%, 4% × stack) khi có Resolve
+```
+
+Tự bật khi build có nguồn cho Resolve (nhánh của skill trên bar, aspect, unique, bonus set); chưa có thì dòng "Resolve" vẫn hiện để tick tay. Paladin, Spiritborn: xem file riêng.
+
+### 6.5d Nhánh đổi tag của skill (mọi class)
+
+- "<skill> **becomes** a X Skill" / "is now a X Skill": ĐỔI tag, mất tag gốc cùng loại, lấy tag X. Cùng loại nghĩa là: nhóm skill (Basic, Core, Wrath, Macabre…; Rabies: Wrath → Core), trường phái (Cutthroat ↔ Marksman, Shock ↔ Frost ↔ Pyromancy, Abyss ↔ Hellfire…), dạng (Human / Werebear / Werewolf).
+- "<skill> **is also** / is now also a X Skill": THÊM tag X, giữ tag gốc (Flurry nhánh Transporter: thêm Mobility).
+- Mô tả không ghi nhưng datamine có: Boulder Dolmen's Will (Wrath → Core), Lightning Storm Hero of the Storm và Deep Freeze Glacier (hết Channeled), Claw Dash (thêm Mobility).
+- Chỉ nhánh skill mới làm mất tag; aspect / unique chỉ thêm tag (như maxroll).
+
 ## 7. Chỉ số hiển thị trên bảng stats
 
 Những con số nào cần hiện ở bảng stats, theo thứ tự:

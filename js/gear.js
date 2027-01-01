@@ -105,6 +105,8 @@
   // ---------- Tooltip item kiểu game ----------
   const lineLi = (l) => `<li class="${l.cls}${l.ucls ? ' ' + l.ucls : ''}">${l.text}</li>`;
 
+  // Blood-Mad Idol: ghi rõ Berserking cho bao nhiêu damage (game chỉ gạch chân từ khoá)
+  P.berserkNote = (desc) => (/always Berserking/.test(P.plain(desc || '')) ? `<li class="l-star l-power berserk-note"><span class="c-important">Berserking</span>: <span class="c-number">25%[x]</span> increased damage, <span class="c-number">+15%</span> Movement Speed</li>` : '');
   P.itemInfo = info; // tab Compare
   P.itemTooltip = function itemTooltip(slot, g) {
     const it = info(g, slot);
@@ -127,7 +129,7 @@
     const lis = [];
     const il = P.calc.itemLines(slot, g, D());
     [...il.affixes, ...il.tempers, ...il.transfig].forEach((l) => lis.push(lineLi(l)));
-    if (g.kind === 'unique' && it.u.desc) lis.push(`<li class="l-mythic l-power mythic">${it.u.desc}</li>`);
+    if (g.kind === 'unique' && it.u.desc) lis.push(`<li class="l-mythic l-power mythic">${it.u.desc}</li>${P.berserkNote(it.u.desc)}`);
     // aspect trên vũ khí 2 tay ×2, Amulet ×1.5 (FORMULA.md §6.2a)
     if (g.kind === 'legendary' && it.a) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);
     if (it.a2) lis.push(`<li class="l-star l-power">${P.calc.scaleAspectDesc(it.a2.desc, P.calc.aspectFactor(slot, g, D()))}</li>`);

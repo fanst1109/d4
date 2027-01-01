@@ -331,6 +331,8 @@
     'Signet of Pelghain': (b, n) => [{ bucket: b, value: n[0] * Math.min(100, STAGGER_SECONDS * STAGGER_TIMES), cond: 'types:Cold&cc', part: `Stagger ${STAGGER_TIMES} lần = ${STAGGER_SECONDS * STAGGER_TIMES} giây` }],
     // luôn Berserking (25%[x]) + đang Burning. Class có cơ chế Berserking riêng thì phần 25% nằm ở dòng Berserking
     'Blood-Mad Idol': (b, n) => [...(clsDef().berserkFrom ? [] : [{ bucket: b, value: 0.25, cond: null, part: 'Berserking' }]), { bucket: b, value: n[1], cond: null, part: 'Burning' }],
+    "Prepared Assailant's Aspect": (b, n) => [{ bucket: 'armor_pct', value: n[0], cond: 'resolve' }],
+    "Aspect of Glynn's Anvil": (b, n) => [{ bucket: 'dr_sources_list', value: 0, dyn: (e) => Math.min(n[1], n[0] * e.resolveMax), cond: 'resolve' }],
     'Aspect of Frozen Memories': (b, n) => [{ bucket: b, value: n[0] * 3, cond: 'types:Cold&cc', part: 'Frozen' }],
     'Aspect of Biting Cold': (b, n) => [{ bucket: b, value: n[0], cond: 'types:Cold' }],
     'Aspect of Piercing Cold': (b, n) => [{ bucket: b, value: n[1], cond: 'cc' }],
@@ -865,14 +867,26 @@
         const at = t.indexOf(s.name);
         const m = at >= 0 && t.slice(at).match(/\b(?:is|becomes)(?: now)?(?: also)? an? ([A-Z]\w+)(?: and an? ([A-Z]\w+))? [Ss]kill\b/);
         if (m) out.push(...m.slice(1).filter(Boolean));
+        const many = at >= 0 && t.slice(at).match(/\b(?:is|becomes)(?: now)?(?: also)? an? ((?:[A-Z]\w+, )+(?:and )?[A-Z]\w+) [Ss]kill\b/); // "a Pyromancy, Shock, and Frost Skill"
+        if (many) out.push(...many[1].split(/, (?:and )?/));
       });
     });
     return out;
   }
   // Tag của skill sau các nhánh đã học. dropTags[skill][nhánh] (hoặc hàm (skill, mod)) = tag bị thay ("becomes a Core Skill" bỏ tag cũ)
+  // Luật chung mọi class: nhánh ghi "<skill> becomes a / is now a <nhóm> Skill" = ĐỔI nhóm → mất nhóm gốc (Rabies: Wrath → Core);
+  // "is also / is now also a …" = chỉ thêm. Đổi trường phái (Cutthroat ↔ Marksman, Shock ↔ Frost…) khai báo ở dropTags của class
+  const GROUPS = ['Basic', 'Core', 'Defensive', 'Wrath', 'Brawling', 'Weapon Mastery', 'Macabre', 'Justice', 'Valor', 'Mastery', 'Conjuration', 'Companion', 'Focus', 'Potency', 'Agility', 'Subterfuge', 'Ultimate'];
+  function swapsGroup(s, mod) {
+    return GROUPS.includes(s.category) && sentences(mod.desc).some((t) => {
+      const at = t.indexOf(s.name), m = at >= 0 && t.slice(at + s.name.length).match(/^ (?:becomes|is now) an? ([A-Z]\w+(?: Mastery)?) [Ss]kill\b/);
+      return !!m && m[1] !== s.category && GROUPS.includes(m[1]);
+    });
+  }
   function ownTags(v, data, s) {
     const def = clsDef().dropTags, drop = typeof def === 'function' ? def : def && def[s.id] && ((q, m) => def[q.id][m.key]), alloc = (v.skills && v.skills.tree) || {};
     const off = drop ? data.skillTree.nodes.filter((n, i) => n.kind === 'mod' && n.power === s.id && alloc[i] > 0).flatMap((n) => { const m = (s.mods || []).find((x) => x.key === n.mod); return (m && drop(s, m)) || []; }) : [];
+    if (data.skillTree && data.skillTree.nodes.some((n, i) => n.kind === 'mod' && n.power === s.id && alloc[i] > 0 && (s.mods || []).some((x) => x.key === n.mod && swapsGroup(s, x)))) off.push(s.category);
     return [s.category, ...(s.tags || []), ...grantedTags(v, data, s)].filter((t) => t && !off.includes(t));
   }
   const skillTags = (v, data, s) => [...new Set([...ownTags(v, data, s), ...(clsDef().extraTags ? clsDef().extraTags(classEnv(v, data), s) : [])].filter(Boolean))];
@@ -1607,14 +1621,23 @@
     }));
     return out;
   }
+  // Resolve (FORMULA §6.5c): có từ 1 stack → +25% Armor (không nhân theo stack); tối đa 8 stack + 2 Glynn's Anvil + dòng "Resolve Maximum Stacks", trần 30.
+  // Seal Protection (đủ 4 Protection Charm): 50% Armor, tối đa 3 stack. Paladin / Spiritborn có cơ chế riêng trong js/classes (ownResolve)
+  const RESOLVE_ARMOR = 0.25, GIVES_RESOLVE = /\b(?:grants?|gain(?:s|ing)?|generates?)\b[^.]*?\b(?:(?:\d+|a) (?:stacks? of )?|grants? )Resolve\b(?! stack)/i;
+  const guarded = (env) => env.raw.some((r) => /cannot have more than 3 Resolve/i.test(r.text)) && ((env.v.talisman || {}).charms || []).filter((c) => c && /Protection/.test(c.id)).length >= 4;
+  function resolveOf(env, texts) {
+    const only3 = guarded(env), add = env.raw.reduce((a, r) => { const m = P.plain(r.text).trim().match(/^\+?(\d+) Resolve Maximum Stacks$/i); return a + (m ? +m[1] : 0); }, 0);
+    return { from: [...new Set(texts.filter(([, t]) => GIVES_RESOLVE.test(t)).map(([l]) => l))], max: only3 ? 3 : Math.min(30, 8 + (env.wears("Aspect of Glynn's Anvil") ? 2 : 0) + add), armor: only3 ? 0.5 : RESOLVE_ARMOR };
+  }
   // Nguồn cho Ferocity trong build: nhánh của skill trên bar, aspect, unique, dòng seal Grace → { from: [tên], max }
   const GIVES_FEROCITY = /(?:\b(?:grants?|gains?)\b[^.]*?(?:\d+|a) (?:stacks? of )?|Minimum |^Moving grants )Ferocity/i;
   // powers: aspect (đã nhân ×2 / ×1.5) + unique, kể cả unique gắn dạng charm
   function ferocity(v, data, imbOpt, free, powers) {
-    const from = [];
+    const from = [], texts = [];
     let max = KNOWN_MAX_STACKS.Ferocity;
     const read = (label, html) => {
       const t = plainBr(html || '');
+      texts.push([label, t]);
       if (GIVES_FEROCITY.test(t) && !from.includes(label)) from.push(label);
       const m = t.match(/Maximum Ferocity (?:stacks are|is) increased by ([\d.]+)/i);
       if (m) max += Math.floor(+m[1]);
@@ -1633,7 +1656,7 @@
     (P.mechanic ? P.mechanic.powers(v, data) : []).forEach((x) => read(x.name, x.desc));
     const tl = v.talisman || {};
     if ((tl.charms || []).some((c) => c && /Grace/.test(c.id))) ((tl.seal || {}).affixes || []).forEach((a) => { const x = a && data.affixes[a.id]; if (x) read('Seal', x.text); });
-    return { from, max };
+    return { from, max, texts };
   }
   // Vũ khí skill dùng (FORMULA §4 bước 1). Class có nhiều bộ vũ khí (arsenals): over.arsenal → bộ user chọn → bộ cho nhiều sát thương nhất
   function pickArsenal(v, data, sk, ctx, over) {
@@ -1739,6 +1762,17 @@
     add({ key: 'ferocity', src: 'Buff', label: `Ferocity (${fero.max} stack${fero.from.length ? ' · ' + fero.from.join(', ') : ' · build chưa có nguồn'})`, text: `Mỗi stack Ferocity +5% Attack Speed, tối đa ${fero.max} stack`,
       bucket: 'as_bucket_1_list', value: FEROCITY_AS * fero.max, cond: fero.from.length ? null : 'other' });
 
+    // Resolve: +25% Armor khi build có nguồn cho Resolve; chưa có → vẫn hiện dòng để tick tay
+    let resolveOn = false;
+    if (!cdef.ownResolve) {
+      const setTexts = P.talisman ? P.talisman.sources(v).filter((t) => t.kind === 'power' && /^tal:set:/.test(t.key)).map((t) => [t.label, plainBr(t.html)]) : [];
+      const rs = resolveOf(env, [...fero.texts, ...setTexts]);
+      env.resolveMax = rs.max;
+      resolveOn = !ctx.off.resolve && (!!ctx.on.resolve || rs.from.length > 0);
+      add({ key: 'resolve', src: 'Buff', label: `Resolve (${rs.max} stack${rs.from.length ? ' · ' + rs.from.join(', ') : ' · build chưa có nguồn'})`, text: `Có Resolve: +${rs.armor * 100}% Armor`,
+        bucket: 'armor_pct', value: rs.armor, cond: rs.from.length ? null : 'other' });
+    }
+
     const feroOn = !ctx.off.ferocity && (!!ctx.on.ferocity || fero.from.length > 0);
 
     const imbue = clsDef().imbue ? clsDef().imbue.info(imbOpt, imbActive, sk, src) : null;
@@ -1780,21 +1814,23 @@
       if (c.startsWith('bar:')) return c.slice(4).split(',').some(barHas);
       // Overtime do Imbuement gây ra là damage của Imbuement (không phải Basic / Core) → nhận "Non-Basic and Non-Core Skills" (Versatility)
       if (c.startsWith('not:') && ctx.noImbued) return !c.slice(4).split(',').includes('Imbuement');
-      if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => sk.s.category === g || sk.tags.includes(g));
+      if (c.startsWith('not:')) return !!sk && !c.slice(4).split(',').some((g) => sk.tags.includes(g));
       if (c.startsWith('tags:')) return !!sk && c.slice(5).split(',').some((g) => (g === 'Imbued' ? imbued && !ctx.noImbued : sk.tags.includes(g)));
       if (c.startsWith('types:')) return c.slice(6).split(',').includes(dtype);
       if (c === 'crit') return true; // tách ở công thức (chỉ đòn Crit)
       if (c.startsWith('type:')) { const t = c.slice(5); return t === dtype || (t === 'Non-Physical' && dtype !== 'Physical'); }
-      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && sk.s.category !== 'Basic'));
+      if (c.startsWith('tag:')) return !!sk && (sk.tags.includes(c.slice(4)) || (c === 'tag:Imbued' && imbued && !ctx.noImbued) || (c === 'tag:Non-Basic' && !sk.tags.includes('Basic')));
       if (c === 'hit') return !ctx.dot && !ctx.burst; // chỉ đòn đánh, không áp lên Overtime / vụ nổ infection
       if (c === 'other') return false;
       if (c === 'ferocity') return feroOn;
+      if (c === 'resolve' && !cdef.ownResolve) return resolveOn;
       const own = cdef.cond && cdef.cond(c, env);
       if (own !== undefined) return own;
       if (c === 'op') return +ctx.overpower > 0;
       if (c.startsWith('onbar:')) return env.bar.some((id) => data.skills[id].name === c.slice(6));
       if (c.startsWith('st:')) {
         const st = c.slice(3), by = { Poisoned: 'poisoned', Weakened: 'weak' }[st], k = by && cdef.cond && cdef.cond(by, env);
+        if (st === 'Resolve' && !cdef.ownResolve) return resolveOn;
         return !!k || (st === 'Berserking' && env.berserkFrom.length > 0) || env.gives(st).length > 0;
       }
       return !!ctx[c];
@@ -1892,6 +1928,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    GIVES_FEROCITY, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    GIVES_FEROCITY, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

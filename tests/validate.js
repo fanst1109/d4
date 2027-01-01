@@ -1428,6 +1428,48 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return r;
   });
   // ---- Tag của skill nhận đúng bonus "+X% <Tag> Skill Damage" ở MỌI class; Crit Chance từ chỉ số phụ; 2 nhóm Attack Speed; upgrade Crit Chance trên bar ----
+  // ---- Nhánh "becomes" đổi tag / "also" thêm tag cho MỌI class; Resolve +25% Armor; tooltip Blood-Mad Idol ----
+  const swapAll = await page.evaluate(async () => {
+    const keep = JSON.parse(JSON.stringify(P.build)), o = { n: 0, bad: [], res: {} };
+    // skill gốc không có tag cùng loại nên "becomes" không có gì để mất (maxroll cũng không bỏ tag)
+    const NONE = ['Druid_Shred_NEW:UpgradeA', 'Warlock_DemonicBombard:UpgradeC', 'Warlock_SigilOfSummons:UpgradeB', 'Warlock_Summon_Lunatic:UpgradeB', 'Warlock_UltimateDemon:Mod4'];
+    for (const cls of ['rogue', 'barbarian', 'druid', 'necromancer', 'paladin', 'sorcerer', 'spiritborn', 'warlock']) {
+      await D4READY(cls); P.setBuild(P.newBuild(cls));
+      const v = P.variant(), d = P.data(), t = d.skillTree.nodes;
+      const tags = (id, k) => { v.skills.tree = {}; v.skills.bar = [id, null, null, null, null, null];
+        t.forEach((n, i) => { if (n.power === id && (n.kind === 'skill' || (k && n.mod === k))) v.skills.tree[i] = 1; }); return P.calc.run(v, { skill: id }).sk.tags; };
+      for (const s of Object.values(d.skills).filter((x) => !x.isPassive && t.some((n) => n.kind === 'skill' && n.power === x.id))) {
+        for (const m of (s.mods || []).filter((x) => t.some((n) => n.power === s.id && n.mod === x.key))) {
+          const txt = P.plain(m.desc), at = txt.indexOf(s.name + ' becomes '), al = txt.search(new RegExp(s.name + ' is (?:now )?also an? '));
+          const x = (at >= 0 ? txt.slice(at) : al >= 0 ? txt.slice(al) : '').match(/^.*? (?:becomes|is also|is now also) an? (?:single )?([A-Z]\w+(?: Mastery)?) [Ss]kill/);
+          if (!x) continue;
+          o.n++;
+          const a = tags(s.id), b = tags(s.id, m.key), lost = a.filter((g) => !b.includes(g));
+          if (!b.includes(x[1]) || (at < 0 && lost.length) || (at >= 0 && !a.includes(x[1]) && !lost.length && !NONE.includes(s.id + ':' + m.key))) o.bad.push([s.id, m.key, x[0].slice(-40), lost.join('+')].join(':'));
+        }
+      }
+      // Resolve: aspect "Crowd Controlling an enemy grants 2 Resolve" → +25% Armor; không nguồn → không cộng
+      v.skills = { tree: {}, bar: [null, null, null, null, null, null] };
+      const arm = () => P.calc.run(v, {}).inp, a0 = arm();
+      v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'Ring').id, aspect: Object.values(d.aspects).find((x) => x.name === 'Aspect of Dominance').id });
+      const a1 = arm();
+      v.calc = { ...v.calc, off: { resolve: true } }; const a2 = P.calc.run(v, { off: { resolve: true } }).inp;
+      o.res[cls] = [a1.armor_pct - a0.armor_pct, a1.total_armor / a0.total_armor - 1, a2.armor_pct - a0.armor_pct].map((x) => Math.round(x * 1000) / 1000).join();
+    }
+    await D4READY('rogue'); P.setBuild(P.newBuild('rogue'));
+    const at = (p, m) => P.data().skillTree.nodes.findIndex((n) => n.power === p && (m ? n.mod === m : n.kind === 'skill')), v = P.variant();
+    v.skills = { tree: { [at('Rogue_Flurry')]: 1, [at('Rogue_Flurry', 'UpgradeB')]: 1 }, bar: ['Rogue_Flurry', null, null, null, null, null] };
+    o.flurry = P.calc.run(v, { skill: 'Rogue_Flurry' }).sk.tags.filter((x) => /^(Mobility|Cutthroat|Core)$/.test(x)).sort().join();
+    const idol = Object.values(P.data().uniques).find((u) => u.name === 'Blood-Mad Idol');
+    o.idol = P.plain(P.itemTooltip('Amulet', { kind: 'unique', unique: idol.id, affixes: [], tempers: [], transfig: [], gems: [], quality: 25 }));
+    o.charm = P.berserkNote(Object.values(P.data().charms).find((c) => c.name === 'Blood-Mad Idol')?.desc || idol.desc).length > 0;
+    P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
+    return o;
+  });
+  check('Mọi class: nhánh "becomes a X Skill" mất tag gốc + có tag X, "is also a X Skill" chỉ thêm tag; Flurry Transporter thêm Mobility',
+    swapAll.n > 80 && !swapAll.bad.length && swapAll.flurry === 'Core,Cutthroat,Mobility', JSON.stringify([swapAll.n, swapAll.flurry, swapAll.bad]));
+  check('Resolve: +25% Armor cho mọi class khi build có nguồn (bỏ tick → không cộng)', Object.values(swapAll.res).length === 8 && Object.values(swapAll.res).every((x) => x === '0.25,0.25,0' || x === '0.25,NaN,0'), JSON.stringify(swapAll.res));
+  check('Blood-Mad Idol: tooltip ghi rõ Berserking 25%[x]', /Berserking: 25%\[x\] increased damage/.test(swapAll.idol) && swapAll.charm, swapAll.idol.slice(-220));
   const tagAll = await page.evaluate(async () => {
     const keep = P.clone(P.build), o = { bad: [], n: 0, crit: {} };
     for (const cls of ['rogue', 'barbarian', 'druid', 'necromancer', 'paladin', 'sorcerer', 'spiritborn', 'warlock']) {

@@ -90,7 +90,7 @@
     const lis = itemLines(cd, c).map((l) => `<li class="${l.cls}">${l.text}</li>`);
     const torch = c.torch && D().affixes[c.torch];
     if (torch) lis.push(`<li class="l-star l-power">${torch.text}</li>`);
-    if (cd.desc) lis.push(`<li class="l-mythic l-power mythic">${cd.desc}</li>`);
+    if (cd.desc) lis.push(`<li class="l-mythic l-power mythic">${cd.desc}</li>${P.berserkNote(cd.desc)}`);
     return `<div class="gtip tip-${r === 'set' ? 'set' : 'unique'}"><div class="gtip-head"><div>` +
       `<div class="gtip-title r-${r}-c">${P.esc(cd.name)}</div>` +
       `<div class="gtip-sub r-${r}-c">Ancestral ${RARITY_LABEL[cd.rarity] || 'Charm'}</div>` +

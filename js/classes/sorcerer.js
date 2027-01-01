@@ -372,7 +372,7 @@
       [/ Burning Damage$/, BURN], [/ Crackling Energy Damage$/, ENERGY], [/ Damage to Frozen Enemies$/, 'cc'], [/ Damage while Healthy$/, 'healthy'], [/ (?:Enchantment|Summon) Damage$/, 'other'],
     ],
     // nhánh đổi nguyên tố: bỏ tag nguyên tố cũ
-    dropTags: (s, m) => { const q = P.plain(m.desc).match(/becomes a (Pyromancy|Shock|Frost) Skill/); return q ? ['Pyromancy', 'Shock', 'Frost'].filter((x) => x !== q[1]) : []; },
+    dropTags: (s, m) => { if (s.id === 'Sorcerer_DeepFreeze' && m.key === 'UpgradeC') return ['Channeled']; const q = P.plain(m.desc).match(/becomes a (Pyromancy|Shock|Frost) Skill/); return q ? ['Pyromancy', 'Shock', 'Frost'].filter((x) => x !== q[1]) : []; },
     extraTags: (e, s) => (s.id === HYDRA && e.wears('Ophidian Iris') ? ['Core'] : []),
     // Breath of the Frozen Sea 2 món: Frostbite tính từ sát thương trực tiếp đã gây ra (không nhân lại các rổ)
     fromHit(e) {
