@@ -51,7 +51,7 @@
 
   // ---------- bộ set ----------
   // Đếm số charm mỗi bộ (charm trùng tên vẫn tính, như maxroll). Seal "Reduces the number of Charms
-  // needed for Set bonuses by 1" → mốc giảm 1 (tối thiểu 2).
+  // needed for Set bonuses by 1" → mốc giảm 1 (tối thiểu 2); chỉ xét ngầm, UI luôn ghi mốc gốc 2-3-5 (user chốt).
   // Cộng thêm "+1 Set count to <bộ>": Horadric Aspect trên Amulet / Ring (g.horadric kind setcount) và dòng của Hellfire Torch (c.torch).
   function setState(t = T(), gear = P.variant().gear) {
     const n = openSlots(t);
@@ -82,7 +82,7 @@
     }).join('');
     const bon = s.bonuses.map((b) => {
       const on = c >= st.need(b);
-      return `<div class="set-b${on ? ' set-on' : ''}"><div class="set-n">(${st.need(b)}) Set:</div>${b.text.split(/\s*•\s*/).filter(Boolean).map((p) => `<div class="set-l">${p}</div>`).join('')}</div>`;
+      return `<div class="set-b${on ? ' set-on' : ''}"><div class="set-n">(${b.n}) Set:</div>${b.text.split(/\s*•\s*/).filter(Boolean).map((p) => `<div class="set-l">${p}</div>`).join('')}</div>`;
     }).join('');
     return `<div class="set-name">${P.esc(s.name)}</div><ul class="set-mem">${mem}</ul><div class="set-name${c ? ' set-on' : ''}">${P.esc(s.name)} (${c}/${s.members.length})</div>${bon}`;
   }
@@ -358,7 +358,7 @@
     Object.entries(st.count).forEach(([sid, c]) => {
       const s = d.charmSets[sid];
       if (!s) return;
-      s.bonuses.forEach((b) => { if (c >= st.need(b)) out.push({ key: `tal:set:${sid}:${b.n}`, label: `${s.name} (${st.need(b)})`, kind: 'power', html: b.text }); });
+      s.bonuses.forEach((b) => { if (c >= st.need(b)) out.push({ key: `tal:set:${sid}:${b.n}`, label: `${s.name} (${b.n})`, kind: 'power', html: b.text }); });
     });
     return out;
   }

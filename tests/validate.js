@@ -2544,6 +2544,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Dòng "… Damage Multiplier" hiện số nguyên như game (12.5 → 13%), tính bằng số gốc; Resource Generation giữ 1 số lẻ',
     whole.join(' | ') === 'x13% All Damage Multiplier = 0.125 | x38% Damage Over Time Multiplier = 0.375 | x25% Vulnerable Damage Multiplier = 0.245 | x12% All Damage Multiplier = 0.12 | 18.8% Resource Generation', whole.join(' | '));
 
+  // ---- Seal of the Diamond Mind giảm mốc 1: chỉ xét ngầm, tooltip và Damage Modifiers vẫn ghi mốc gốc 2-3-5 ----
+  const setLab = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), keep = JSON.stringify(P.build), mem = d.charmSets.Talisman_Rogue_05.members;
+    const dm = Object.values(d.seals).find((x) => x.name === 'Seal of the Diamond Mind').id, o = []; v.gear = {};
+    for (const n of [1, 2, 3, 4]) {
+      v.talisman = { seal: { id: dm, affixes: [] }, charms: [0, 1, 2, 3, 4, 5].map((i) => (i < n ? { id: mem[i], affixes: [] } : null)) };
+      const tip = P.talisman.charmTooltip(v.talisman.charms[0]);
+      o.push([...tip.matchAll(/set-b( set-on)?"><div class="set-n">\((\d)\) Set/g)].map((m) => m[2] + (m[1] ? '*' : '')).join('-') + ' ' + [...new Set(P.talisman.sources(v).filter((x) => /^tal:set/.test(x.key)).map((x) => (x.label.match(/\((\d)\)/) || [])[1]))].join(','));
+    }
+    P.setBuild(JSON.parse(keep)); return o;
+  });
+  check('Set có seal giảm mốc 1: luôn ghi 2-3-5, kích hoạt ở 2-2-4 món', setLab.join(' | ') === '2-3-5  | 2*-3*-5 2,3 | 2*-3*-5 2,3 | 2*-3*-5* 2,3,5', setLab.join(' | '));
+
   // ---- js/fresh.js: trang cũ tự nạp lại 1 lần khi server có bản mới; server vẫn trả bản cũ thì không lặp ----
   const html = require('fs').readFileSync(__dirname + '/../index.html', 'utf8'), old = html.replace(/\?v=\w+/g, '?v=old1');
   const freshRun = async (stuck) => {

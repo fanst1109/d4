@@ -1627,7 +1627,7 @@
     if (setSt) Object.entries(data.charmSets || {}).forEach(([sid, cs]) => cs.bonuses.forEach((b) => {
       if ((setSt.count[sid] || 0) < setSt.need(b)) return;
       const m = P.plain(b.text).match(/(?:Your )?([A-Z][\w ]*?) gains? all Upgrades for free/);
-      if (m) Object.values(data.skills).filter((s) => !s.isPassive && (s.name === m[1] || s.category + 's' === m[1])).forEach((s) => out.set(s.id, `${cs.name} ${setSt.need(b)} món`));
+      if (m) Object.values(data.skills).filter((s) => !s.isPassive && (s.name === m[1] || s.category + 's' === m[1])).forEach((s) => out.set(s.id, `${cs.name} ${b.n} món`));
     }));
     return out;
   }

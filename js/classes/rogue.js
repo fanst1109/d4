@@ -156,7 +156,7 @@
       from(data, setSt) {
         for (const [sid, cs] of Object.entries(data.charmSets || {})) {
           const b = cs.bonuses.find((x) => /permanent Shadow Clone/i.test(P.plain(x.text)));
-          if (b && setSt && (setSt.count[sid] || 0) >= setSt.need(b)) return `${cs.name} (${setSt.need(b)})`;
+          if (b && setSt && (setSt.count[sid] || 0) >= setSt.need(b)) return `${cs.name} (${b.n})`;
         }
         return null;
       },
