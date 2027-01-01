@@ -2318,8 +2318,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // dòng main stat của Calculations ghi số điểm → % sát thương tăng, tính lại ra đúng hệ số — mọi class
   const mainUi = await page.evaluate(async () => {
     const out = [], saved = JSON.stringify(P.build), rate = { barbarian: 0.08, rogue: 0.125 };
+    window.__typeTop = [];
     for (const c of Object.keys(P.CLASS)) {
       await D4READY(c); P.setBuild(P.newBuild(c));
+      // Type luôn là dòng đầu của Hit và mọi đòn phụ / Overtime
+      { const d = P.data(), v = P.variant(), ids = Object.keys(d.skills).filter((x) => !d.skills[x].isPassive && P.calc.dealsDamage(v, x));
+        const imb = ids.length && c === 'rogue' ? 'Rogue_PoisonImbue' : null;
+        for (const id of ids.filter((x) => ((P.calc.skillBreakdown(v, x) || {}).dots || []).length || imb).slice(0, 4)) {
+          v.skills.bar = [id, imb, null, null, null, null]; v.calc = { skill: id }; P.changed('all');
+          const ks = [...document.querySelectorAll('#sec-calc .sk-tree > .sk-line')].map((x) => x.dataset.id).filter((x) => x === 'dmg' || /^ot\d/.test(x));
+          ks.forEach((k) => { let e = document.querySelector(`#sec-calc .sk-line[data-id="${k}"]`); if (!e.matches('.expanded')) { e.querySelector('.sk-toggle').click(); e = document.querySelector(`#sec-calc .sk-line[data-id="${k}"]`); } const f = e.querySelector('.sk-children > .sk-line'); window.__typeTop.push([c, id, k, f.querySelector('.sk-label').textContent, f.querySelector('.sk-value').textContent]); });
+        } }
       const d = P.data(), v = P.variant(), id = Object.keys(d.skills).find((x) => !d.skills[x].isPassive && P.calc.dealsDamage(v, x) && (P.calc.skillBreakdown(v, x) || {}).hitPct);
       v.skills.bar = [id, null, null, null, null, null]; v.calc = { skill: id }; P.changed('all');
       const q = (x) => document.querySelector(`#sec-calc .sk-line[data-id="${x}"]`), open = (x) => { const e = q(x); if (e && !e.matches('.expanded')) e.querySelector('.sk-toggle').click(); };
@@ -2330,6 +2339,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const b = JSON.parse(saved); await D4READY(b.cls); P.setBuild(b); P.changed('all');
     return out;
   });
+  const typeTop = await page.evaluate(() => window.__typeTop);
+  check('Calculations: Type là dòng đầu của Hit và mọi đòn phụ / Overtime, mọi class', typeTop.some((x) => /^ot/.test(x[2])) && new Set(typeTop.map((x) => x[0])).size >= 6 && typeTop.every((x) => x[3] === 'Type' && x[4]), JSON.stringify(typeTop.filter((x) => x[3] !== 'Type')) + ' ' + typeTop.length + ' đòn');
   check('Calculations: main stat ghi rõ số điểm → % sát thương tăng theo class (1% cần: Barbarian 12.5 điểm, Rogue 8, còn lại 6.15), đủ 8 class', mainUi.length === 8 && mainUi.every((x) => x[1] && x[2] && x[3].startsWith('Cứ ' + (x[0] === 'barbarian' ? '12.5' : x[0] === 'rogue' ? '8' : '6.15') + ' điểm+1% Skill Damage') && /^Tổng/.test(x[4])), JSON.stringify(mainUi));
   // Calculations và Damage Modifiers: cùng dòng, cùng số, cùng ô tick, cùng thứ tự (cột Hit), cả khi bỏ tick Vulnerable / Critical Strike
   const pairUi = await page.evaluate(() => {
