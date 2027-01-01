@@ -109,13 +109,15 @@ base_stats_by_class = {
 
 ```text
 # Hệ số quy đổi Main Stat -> Skill Damage theo từng Class:
-# - Rogue (Dexterity) & Barbarian (Strength): +0.110% / điểm (~9.09 điểm = +1%) -> rate = 0.0011
-# - Spiritborn (Dexterity), Sorcerer (Intelligence), Necromancer (Intelligence), Druid (Willpower), Paladin (Strength): +0.125% / điểm (8 điểm = +1%) -> rate = 0.00125
+# (theo planner maxroll 3.3.0: damageScalar × 0.1%)
+# - Barbarian (Strength): +0.08% / điểm (12.5 điểm = +1%) -> rate = 0.0008
+# - Rogue (Dexterity): +0.125% / điểm (8 điểm = +1%) -> rate = 0.00125
+# - Spiritborn (Dexterity), Sorcerer (Intelligence), Necromancer (Intelligence), Druid (Willpower), Warlock (Willpower), Paladin (Strength): +0.1625% / điểm (6.15 điểm = +1%) -> rate = 0.001625
 
 # Tổng Main Stat (như game: attribute Dexterity_Total…; Strength / Intelligence / Willpower cũng tính như vậy):
 main_stat = (Base + Σ "+N <Main Stat>" + Σ "+N All Stats") × (1 + Σ "+N% <Main Stat>" + Σ "+N% All Stats")
 
-main_stat_rate = 0.0011 if class in ["rogue", "barbarian"] else 0.00125
+main_stat_rate = {"barbarian": 0.0008, "rogue": 0.00125}.get(class, 0.001625)
 main_stat_multiplier = 1 + (main_stat * main_stat_rate)
 
 # Bonus phụ trợ từ chỉ số phụ (theo Class):
@@ -503,14 +505,14 @@ Output mong đợi:
   weapon_avg_damage      = 1570
   actual_aps             = 1.10 * (1 + 0.50 + 0.20) = 1.87
   skill_multiplier       = 1.30
-  main_stat_multiplier   = 1 + (4000 * 0.0011) = 5.40
+  main_stat_multiplier   = 1 + (4000 * 0.00125) = 6.00   (Rogue)
   additive_bucket_mult   = 1 + 5.00 = 6.00
   gear_affix_multiplier  = 1.0 * 3.0 * 7.0 * 1.55 = 32.55
   independent_multiplier = 2.80 * 2.05 * 1.55 = 8.897
-  non_crit_damage        = 1570 * 1.30 * 5.40 * 1.00 * 1.20 * 6.00 * 32.55 * 8.897 * 0.20 = 4,595,739.30
-  crit_damage            = 4,595,739.30 * 1.50 = 6,893,608.95
-  expected_hit_damage    = 4,595,739.30 * 0.20 + 6,893,608.95 * 0.80 = 6,434,035.02
-  expected_dps           = 6,434,035.02 * 1.87 = 12,031,645.49
+  non_crit_damage        = 1570 * 1.30 * 6.00 * 1.00 * 1.20 * 6.00 * 32.55 * 8.897 * 0.20 = 5,106,377.00
+  crit_damage            = 5,106,377.00 * 1.50 = 7,659,565.50
+  expected_hit_damage    = 5,106,377.00 * 0.20 + 7,659,565.50 * 0.80 = 7,148,927.80
+  expected_dps           = 7,148,927.80 * 1.87 = 13,368,494.99
   dr_armor               = 0.9 * (1 - 1 / (1 + 1000 / 5100)) = 0.1475   (effective_armor = 1500 - 500)
   total_dr               = 1 - (0.8525 * 0.80 * 0.85) = 0.4203
   effective_hp           = 20000 / 0.5797 = 34,502.26

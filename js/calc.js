@@ -262,7 +262,7 @@
   function formula(inp) {
     const o = {};
     // §3 main stat
-    o.main_stat_rate = (P.CLASS[inp.class] || {}).mainStatRate || 0.00125;
+    o.main_stat_rate = (P.CLASS[inp.class] || {}).mainStatRate || 0.001625;
     o.main_stat_multiplier = 1 + (inp.main_stat || 0) * o.main_stat_rate;
     // §4 bước 1–2
     o.weapon_avg_damage = ((inp.weapon_min || 0) + (inp.weapon_max || 0)) / 2;

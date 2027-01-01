@@ -332,7 +332,7 @@
   const def = P.CLASS.spiritborn = P.kit.define({
     name: 'Spiritborn',
     mainStat: 'dex',
-    mainStatRate: 0.00125,
+    mainStatRate: 0.001625,
     baseStats: { str: 80, dex: 110, int: 80, wil: 90 },
     resource: { name: 'Vigor', base: 100, regen: 0 }, resourceExtra,
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

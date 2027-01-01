@@ -11,7 +11,7 @@
 ```text
 - 1 vũ khí 2 tay, hoặc 1 vũ khí 1 tay + Shield. Weapon Damage chỉ lấy từ Mainhand; Shield chỉ có Armor và 20% Block Chance gốc.
 - Blessed Shield, Clash, Shield Bash, Shield Charge bắt buộc có Shield: không cầm Shield thì sát thương = 0.
-- 1 Strength = 0.125% sát thương skill.
+- 1 Strength = 0.1625% sát thương skill.
 ```
 
 ## P2. Oath (chọn 1)
@@ -119,7 +119,7 @@ Số % ở rank 1. Nhánh ghi "thay" thì bỏ đòn gốc. Nhiều đòn giốn
   Thorns = Σ "+N Thorns" (đồ, Paragon) + Spiked Armor + Lapa's Scripture × 20 stack (có Juggernaut Oath)
            + Clash A + Defiance C (skill trên bar), × 1.4 nếu có Aegis C
   Hệ số riêng: Defiance C 75%[x] × Aura Potency · Clash A 20%[x] (× 1.25 với Upgrade4) · Razorplate 30% × 325%
-  Chỉ tính 1 xung: datamine không ghi rõ nhịp (có dấu hiệu 0.5 giây × 6).
+  Tính đủ 6 xung trong 3 giây (datamine: 0.5 giây × 6), quái đứng trong vùng suốt đường bay.
 - Death or Glory (Zeal nhánh B, miễn phí với Red Sermon): coi như luôn mất Life → 70%[x] và +20% Critical Strike Chance cho Zeal.
 ```
 

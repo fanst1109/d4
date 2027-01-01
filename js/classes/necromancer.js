@@ -408,7 +408,7 @@
   P.CLASS.necromancer = kit.define({
     name: 'Necromancer',
     mainStat: 'int',
-    mainStatRate: 0.00125,
+    mainStatRate: 0.001625,
     baseStats: { str: 80, dex: 80, int: 110, wil: 90 },
     resource: { name: 'Essence', base: 100, regen: 3 }, resourceExtra,
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

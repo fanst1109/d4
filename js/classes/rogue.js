@@ -54,7 +54,7 @@
     name: 'Rogue',
     ready: true, // đã có data/<version>/rogue.js
     mainStat: 'dex',
-    mainStatRate: 0.0011, // FORMULA §3
+    mainStatRate: 0.00125, // FORMULA §3
     baseStats: { str: 80, dex: 110, int: 90, wil: 80 },
     resource: { name: 'Energy', base: 100, regen: 8 },
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

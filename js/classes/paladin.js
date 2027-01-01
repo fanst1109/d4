@@ -242,9 +242,9 @@
       if (c) return { hit: 0, more: [direct('Búa rơi', dealing(c), { count: N(c, /mortars (\d+) hammers/), main: true })] };
       return { hit: a ? deals(a) : b ? dealing(b) : N(d, DMG), more: [a && direct('Mảnh nổ', dealing(a), { count: N(a, /into (\d+) small explosions/) })] };
     },
-    // Shield of Retribution: xung % Thorns trên đường bay. Chỉ tính 1 xung (datamine không ghi rõ nhịp)
+    // Shield of Retribution: xung % Thorns trên đường bay. 6 xung trong 3 giây (datamine: 0.5 giây × 6)
     [BSHIELD]: (d, t, e) => { const th = t('UpgradeC') && K.cond('shield', e) ? thorns(e) : { total: 0, from: [] }; return { hit: dealing(t('UpgradeB')) || N(t('UpgradeC'), /bursting for ([\d.]+)%/) || dealing(d),
-      more: [direct('Thorns (1 xung)', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { part: 'Thorns', flat: th.total, flatFrom: th.from })].filter((x) => x.flat) }; },
+      more: [direct('Thorns', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { part: 'Thorns', count: 6, flat: th.total, flatFrom: th.from })].filter((x) => x.flat) }; },
     [BRANDISH]: (d, t) => ({ hit: dealing(t('UpgradeA')) || deals(t('UpgradeB')) || N(d, DMG), more: [direct('Đòn quay lại', dealing(t('UpgradeC')))] }),
     [CONDEMN]: (d, t) => ({ hit: dealing(t('UpgradeB')) || dealing(d) }),
     [CONSEC]: (d, t) => {
@@ -335,7 +335,7 @@
   const K = P.CLASS.paladin = P.kit.define({
     name: 'Paladin',
     mainStat: 'str',
-    mainStatRate: 0.00125,
+    mainStatRate: 0.001625,
     baseStats: { str: 110, dex: 80, int: 80, wil: 90 },
     resource: { name: 'Faith', base: 100, regen: 1.5 },
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

@@ -278,7 +278,7 @@
     name: 'Barbarian',
     ready: true, // đã có data/<version>/barbarian.js
     mainStat: 'str',
-    mainStatRate: 0.0011, // FORMULA §3
+    mainStatRate: 0.0008, // FORMULA §3
     baseStats: { str: 110, dex: 90, int: 80, wil: 80 },
     resource: { name: 'Fury', base: 100, regen: 0 },
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

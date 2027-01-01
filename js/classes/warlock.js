@@ -448,7 +448,7 @@
   const K = P.CLASS.warlock = define({
     name: 'Warlock',
     mainStat: 'wil',
-    mainStatRate: 0.00125,
+    mainStatRate: 0.001625,
     baseStats: { str: 80, dex: 80, int: 90, wil: 110 },
     resource: { name: 'Wrath', base: 100, regen: 10 }, resourceExtra,
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

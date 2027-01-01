@@ -363,7 +363,7 @@
   const cls = kit.define({
     name: 'Druid',
     mainStat: 'wil',
-    mainStatRate: 0.00125, // FORMULA §3
+    mainStatRate: 0.001625, // FORMULA §3
     baseStats: { str: 80, dex: 80, int: 90, wil: 110 },
     resource: { name: 'Spirit', base: 100, regen: 0 }, resourceExtra,
     // Hồi / giảm cost resource ngoài các dòng trên đồ (rules RESOURCE_FX ghi ý nghĩa rổ), số và điều kiện theo maxroll

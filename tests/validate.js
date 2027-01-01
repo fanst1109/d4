@@ -584,8 +584,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     base_skill_pct: 1.30, skill_rank: 1, main_stat: 4000, dmg_add_list: [3.00, 2.00], gear_crit_mult_list: [0.0], gear_vuln_mult_list: [1.20, 0.80], gear_dot_mult_list: [3.50, 2.50],
     gear_elem_mult_list: [0.30, 0.25], aspect_mult_list: [1.80, 1.05, 0.55], crit_chance: 0.80, is_vuln: true, is_dot: true, monster_dr: 0.80,
     max_life: 20000, total_armor: 1500, torment_armor_penalty: 500, dr_sources_list: [0.20, 0.15] }));
-  const want = { weapon_avg_damage: 1570, actual_aps: 1.87, skill_multiplier: 1.30, main_stat_multiplier: 5.40, additive_bucket_multiplier: 6.00, gear_affix_multiplier: 32.55,
-    independent_multiplier: 8.897, non_crit_damage: 4595739.30, crit_damage: 6893608.95, expected_hit_damage: 6434035.02, expected_dps: 12031645.49, dr_armor: 0.14754, total_dr: 0.42033, effective_hp: 34502.26 };
+  const want = { weapon_avg_damage: 1570, actual_aps: 1.87, skill_multiplier: 1.30, main_stat_multiplier: 6.00, additive_bucket_multiplier: 6.00, gear_affix_multiplier: 32.55,
+    independent_multiplier: 8.897, non_crit_damage: 5106377.00, crit_damage: 7659565.50, expected_hit_damage: 7148927.80, expected_dps: 13368494.99, dr_armor: 0.14754, total_dr: 0.42033, effective_hp: 34502.26 };
   // file làm tròn trung gian → cho lệch ≤ 0.05%
   const bad8 = Object.entries(want).filter(([k, x]) => Math.abs(f8[k] - x) / x > 5e-4).map(([k, x]) => `${k}: ${f8[k]} ≠ ${x}`);
   check('FORMULA.md §8 — ví dụ kiểm tra khớp (sai số ≤ 0.05%)', bad8.length === 0, bad8.join(' | ') || `non_crit ${f8.non_crit_damage.toFixed(2)}, dps ${f8.expected_dps.toFixed(2)}`);
@@ -1371,8 +1371,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     await D4READY(was.cls); P.setBuild(was); P.changed('all');
     return out;
   });
-  check('Shield of Retribution: có đòn Thorns (1 xung) tính theo Thorns của build, Physical; 20%[x] Thorns của Clash chỉ vào đòn này; không cầm Shield thì không có đòn',
-    thorn.r && thorn.r.flat > 1000 && Math.abs(thorn.r.pct - 70) < 1 && thorn.r.type === 'Physical' && /Clash — Punishment/.test(thorn.r.from) && thorn.r.buff === 0.2 && !thorn.r.hit && thorn.less && thorn.noShield, JSON.stringify(thorn));
+  check('Shield of Retribution: có đòn Thorns (6 xung) tính theo Thorns của build, Physical; 20%[x] Thorns của Clash chỉ vào đòn này; không cầm Shield thì không có đòn',
+    thorn.r && thorn.r.flat > 1000 && Math.abs(thorn.r.pct - 420) < 6 && thorn.r.type === 'Physical' && /Clash — Punishment/.test(thorn.r.from) && thorn.r.buff === 0.2 && !thorn.r.hit && thorn.less && thorn.noShield, JSON.stringify(thorn));
   check('Paladin: Shield of Retribution / Zealous Joust / Fanatic Descent là Physical, Flash of the Blade là Holy · gem Ruby ăn cả Fire và Holy',
     ptype.t === 'Holy,Physical,Physical,Physical,Holy,Physical' && ptype.ruby === 'types:Fire,Holy', JSON.stringify(ptype));
 
@@ -2007,7 +2007,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Cộng 1 điểm Flurry: chip "+x% Base Skill a → b / Skill rank r → r+1" + "Lần đổi gần nhất (Skill)" ở Calculations' + (preSk ? ' · hover node báo trước "Adding 1 point" cùng số' : ''),
     !!chipTot && /Skill rank \d+ → \d+ \(điểm đầu tiên: nhận luôn \+rank từ đồ\)/.test(chip.chip) && /Lần đổi gần nhất \(Skill\):\+[\d.]+% Base Skill .*Skill rank/.test(chip.last) &&
     (!preSk || (preSk.match(/Nếu cộng 1 điểm:(\+[\d.]+%) Base Skill [\d,]+ → [\d,]+/) || [])[1] === chipTot), JSON.stringify({ skAdd, preSk, chip }));
-  // rổ Dex: +5 Dex báo "Dexterity ×a → ×b", % giảm dần khi Dex cao (1 + Dex × 0.11%)
+  // rổ Dex: +5 Dex báo "Dexterity ×a → ×b", % giảm dần khi Dex cao (1 + Dex × 0.125%)
   const dex = await page.evaluate(() => {
     const v = P.variant(), keep = JSON.stringify(v.extras || []);
     const at = (base) => {
@@ -2204,7 +2204,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 2927.4304e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 3259.3024e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',
