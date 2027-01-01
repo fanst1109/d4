@@ -129,7 +129,7 @@
 
   function damage(A, B) {
     const ids = [...new Set([...Object.keys(A.now.all), ...Object.keys(B.now.all)])];
-    return group('Sát thương từng skill trên thanh skill (Overtime không Crit)', ids.map((id) => {
+    return group('Sát thương từng skill trên thanh skill (đòn trực tiếp tính Crit, trừ build DoT)', ids.map((id) => {
       const a = A.now.all[id], b = B.now.all[id];
       if (onlyDiff && a && b && Math.abs(a.total - b.total) < 1e-6) return null;
       return row((a || b).name, a && P.fmtDmg(a.total), b && P.fmtDmg(b.total), a && b ? pctEl(b.total, a.total) : '', '.big');

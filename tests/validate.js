@@ -1466,9 +1466,20 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.calc = { skill: 'Rogue_ShadowClone' }; P.changed('all');
     o.rows = [...document.querySelectorAll('.stats-card li')].map((e) => [...e.children].map((c) => c.textContent).join('=')).filter((x) => /^(Nhóm|Weapon Damage|Base Ranged)/.test(x));
     o.dm = [...document.querySelectorAll('#sec-dmg .dm-src')].filter((e) => /không áp cho Shadow Clone/.test(e.textContent)).length;
+    // Crit theo loại build: đánh trực tiếp → luôn Crit; build DoT → không đòn nào Crit; tick dòng Critical Strike để tự chọn
+    v.gear = {}; v.talisman.charms = [null, null, null, null, null, null]; v.calc = { skill: 'Rogue_Barrage' };
+    v.gear.Ranged = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'Bow').id });
+    v.skills = { tree: { [at('Rogue_PoisonImbue')]: 1, [at('Rogue_Barrage')]: 5 }, bar: ['Rogue_Barrage', 'Rogue_PoisonImbue', null, null, null, null] };
+    const look = () => { P.changed('all'); const b = P.calc.skillBreakdown(v), q = document.querySelector('#sec-calc .sk-line[data-id=dmg] > .sk-head').textContent;
+      return [P.calc.dotBuild(v), Math.abs(b.hitFinal / (b.hitBase * b.poolsHit.total) - (b.poolsHit.crit.on ? 1.5 : 1)) < 1e-9 && b.poolsHit.crit.on, (q.match(/(luôn|không) Crit.*/) || [])[0], document.querySelector('#sec-dmg .dm-base .dm-chk').checked].join(); };
+    const tick = () => { document.querySelector('#sec-dmg .dm-base .dm-chk').click(); return look(); };
+    o.mode = [look()]; v.extras = [{ id: 'dot', label: 'DoT', bucket: 'gear_dot_mult_list', value: 500 }];
+    o.mode.push(look(), tick(), tick()); v.extras = []; o.mode.push(look(), tick(), tick());
     P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
     return o;
   });
+  check('Crit theo loại build: đánh trực tiếp luôn Crit, build DoT không Crit; tick Critical Strike đổi được cả Calculations, tick lại về tự động',
+    JSON.stringify(tagAll.mode) === JSON.stringify(['false,true,luôn Crit,true', 'true,false,không Crit · build DoT,false', 'true,true,luôn Crit,true', 'true,false,không Crit · build DoT,false', 'false,true,luôn Crit,true', 'false,false,không Crit,false', 'false,true,luôn Crit,true']), JSON.stringify(tagAll.mode));
   check('Tag: mọi skill gây damage của 8 class nhận "+X% <Tag> Skill Damage" đúng tag của nó; Shadow Clone thường trực nhận bonus Cutthroat',
     tagAll.n > 100 && !tagAll.bad.length && Math.abs(tagAll.clone[0] - 1) < 1e-9 && tagAll.clone[1] > 1.05 && tagAll.dm === 0, JSON.stringify([tagAll.n, tagAll.bad.slice(0, 12), tagAll.clone, tagAll.dm]));
   check('Critical Strike Chance: +0.0025% mỗi điểm chỉ số theo class; upgrade Dark Shroud / Concealment / Smoke Grenade / Caltrops / Puncture / Heartseeker cộng cho mọi skill khi có trên bar, không có thì không',
@@ -2035,7 +2046,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 2927.96328e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 2927.4304e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',

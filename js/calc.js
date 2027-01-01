@@ -1231,9 +1231,23 @@
   //   base = Weapon × Skill % × Main Stat (Dex)  → số hiện trong tooltip skill
   //   hit  = base × Additive × Gear × Multiplicative × Vulnerable × (1 − Enemy DR)
   //   overtime = base_dot × các rổ với điều kiện DoT bật (rổ Gear DoT [x], nguồn "damage over time")
-  //   final = hit × Crit + đòn phụ × Crit + overtime: sát thương trực tiếp LUÔN tính Crit, Damage Over Time không Crit (§4.1)
+  //   final = hit × Crit + đòn phụ × Crit + overtime: build đánh trực tiếp LUÔN tính Crit, build DoT không tính Crit (§4.1)
   // tích các rổ của 1 lần tính
-  const poolsOf = (x) => {
+  // Build DoT: skill mạnh nhất trên bar có Overtime lớn hơn sát thương trực tiếp (kể cả khi đòn trực tiếp đã Crit)
+  const CRIT_KEY = 'base:crit';
+  const dotBuild = (v) => memoBuild('dotBuild', v, null, () => {
+    const data = P.data(), bs = (v.skills.bar || []).filter((x, i, a) => x && a.indexOf(x) === i && dealsDamage(v, data, x)).map((x) => skillBreakdown(v, x, { critAs: true })).filter(Boolean);
+    if (!bs.length) return false;
+    const m = bs.reduce((a, b) => (b.total > a.total ? b : a)), over = m.dots.filter((x) => !x.burst).reduce((a, x) => a + x.final, 0);
+    return over > m.total - over;
+  });
+  // Có tính Crit cho build này không: user tự tick (dòng Critical Strike), không thì theo loại build. critAs: ép giá trị khi đang xác định loại build
+  const critOn = (v, ctx) => {
+    if (ctx && ctx.critAs != null) return ctx.critAs;
+    const c = v.calc || {};
+    return (c.on || {})[CRIT_KEY] ? true : (c.off || {})[CRIT_KEY] ? false : !dotBuild(v);
+  };
+  const poolsOf = (x, useCrit) => {
     const out = x.out, vuln = x.inp.is_vuln ? VULN_FACTOR : 1, dr = 1 - x.inp.monster_dr;
     const gear = out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket;
     const IND = ['aspect_mult_list', 'unique_mult_list', 'paragon_mult_list', 'glyph_mult_list', 'passive_mult_list', 'charm_mult_list', 'misc_mult_list'];
@@ -1241,7 +1255,8 @@
     // rổ của đòn Crit: k = tổng hệ số Crit = gear [x] × [+] vào Additive × 1.5 × các dòng [x] khác
     const k = out.non_crit_damage ? out.crit_damage / out.non_crit_damage : CRIT_FACTOR, gearK = out.gear_crit_bucket || 1;
     const addK = out.additive_bucket_multiplier_crit ? out.additive_bucket_multiplier_crit / out.additive_bucket_multiplier : 1;
-    const crit = { k, gear: gear * gearK, add: out.additive_bucket_multiplier * addK, ind: out.independent_multiplier * k / gearK / addK };
+    const crit = useCrit ? { on: true, k, gear: gear * gearK, add: out.additive_bucket_multiplier * addK, ind: out.independent_multiplier * k / gearK / addK }
+      : { on: false, k: 1, gear, add: out.additive_bucket_multiplier, ind: out.independent_multiplier };
     return { crit, add: out.additive_bucket_multiplier, gear, ind: out.independent_multiplier, nInd, vuln, dr, total: out.additive_bucket_multiplier * gear * out.independent_multiplier * vuln * dr, src: x.src, out };
   };
   const skillBreakdown = (v, id, over) => { v = v || P.variant(); return memoBuild('b|' + (id || '') + '|', v, over, () => breakdown(v, id, over)); };
@@ -1329,14 +1344,14 @@
     const dotPct = dots.reduce((a, x) => a + x.pct, 0);
     const dotSecs = [...new Set(dots.map((x) => x.sec).filter(Boolean))];
     const base1 = o.weapon_avg_damage * o.main_stat_multiplier / 100; // 1% damage của skill
-    const ph = poolsOf(r);
+    const cr = critOn(v, r.ctx), ph = poolsOf(r, cr);
     // rổ cho overtime: DoT của chính skill dùng rổ của skill (rổ DoT bật);
     // DoT do Imbuement gây ra là damage của Imbuement (hệ Poison / Shadow…), KHÔNG nhận dòng "Imbued Skills deal …" (FORMULA-rogue R2)
-    const pd = dotPct ? poolsOf(run(v, { skill: s.id, dot: true, ...imb })) : null;
+    const pd = dotPct ? poolsOf(run(v, { skill: s.id, dot: true, ...imb }), cr) : null;
     const pdImb = {};
     dots.forEach((x) => {
       const key = x.imbue + (x.burst ? '|burst' : '');
-      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || poolsOf(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb })));
+      x.pools = !x.imbue ? pd : (pdImb[key] = pdImb[key] || poolsOf(run(v, { skill: s.id, ...(x.burst ? { burst: true } : { dot: true }), noImbued: true, dtype: x.imbue, ...imb }), cr));
       x.final = base1 * x.pct * x.pools.total * (x.burst ? x.pools.crit.k : 1);
     });
     const hitBase = base1 * hitPct, dotBase = base1 * dotPct;
@@ -1349,10 +1364,10 @@
   // mỗi phần có hệ, vũ khí và bộ nguồn riêng; fromHit = Bleeding tính từ sát thương trực tiếp đã gây ra (không nhân lại các rổ)
   function partsBreakdown(v, r) {
     const cdef = clsDef(), e = r.env, id = r.sk.id, o = r.out, p = cdef.parts(e) || { hit: 0, more: [] };
-    const base1 = (x) => x.weapon_avg_damage * x.main_stat_multiplier / 100, ph = poolsOf(r), seen = {};
+    const base1 = (x) => x.weapon_avg_damage * x.main_stat_multiplier / 100, cr = critOn(v, r.ctx), ph = poolsOf(r, cr), seen = {};
     const dots = p.more.map((x) => {
       const ov = { skill: id, arsenal: x.ars || r.arsenal, dtype: cdef.partType(x, e, r.dtype), ...(x.burst ? (x.main ? null : { extra: true }) : { dot: true }), ...(x.part ? { part: x.part } : null) };
-      const key = JSON.stringify(ov), rr = seen[key] || (seen[key] = poolsOf(run(v, ov)));
+      const key = JSON.stringify(ov), rr = seen[key] || (seen[key] = poolsOf(run(v, ov), cr));
       const b1 = base1(rr.out);
       return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total * (x.burst ? rr.crit.k : 1) };
     });
@@ -1636,7 +1651,7 @@
       env.arsenalOpts = opts.map((x) => x.id);
       env.arsenal = env.arsenalOpts.includes(ctx.arsenal) ? ctx.arsenal : env.arsenalOpts[0] || null;
       if (sk && opts.length > 1 && env.arsenal !== ctx.arsenal) {
-        env.arsenal = memoBuild('ars|' + sk.id, v, null, () => env.arsenalOpts.map((id) => [id, skillBreakdown(v, sk.id, { arsenal: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
+        env.arsenal = memoBuild('ars|' + sk.id, v, null, () => env.arsenalOpts.map((id) => [id, skillBreakdown(v, sk.id, { arsenal: id, critAs: true }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
       }
     }
     env.weapons = env.arsenal ? cdef.arsenalWeapons(env.arsenal, ws) : [];
@@ -1657,7 +1672,7 @@
     const bs = BASE_STATS[cls] || {};
     add({ key: 'base:main', src: 'Base', label: 'Base ' + STAT_NAME[main] + ' (Level 70)', bucket: 'main_stat', value: bs[main] || 0 });
     add({ key: 'base:life', src: 'Base', label: 'Base Life (Level 70)', bucket: 'max_life', value: BASE_LIFE });
-    add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT });
+    add({ key: 'base:crit', src: 'Base', label: 'Base Critical Strike Chance', bucket: 'crit_chance', value: BASE_CRIT, manual: true });
     const opStacks = +ctx.overpower || 0;
     if (opStacks) add({ key: 'base:overpower', src: 'Base', label: `Overpower (${opStacks} stack)`, bucket: 'overpower_base', value: OVERPOWER_PER_STACK * opStacks, manual: true });
 
@@ -1668,7 +1683,7 @@
     // nhiều Imbuement dùng được → lấy cái cho skill đang tính nhiều sát thương nhất (vào ctx.imbue)
     const imbOpt = clsDef().imbue ? clsDef().imbue.options(v, data, setSt) : { ids: [], all: false };
     if (imbOpt.ids.length > 1 && !ctx.imbue && sk) {
-      ctx.imbue = memoBuild('imbue|' + sk.id, v, null, () => imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
+      ctx.imbue = memoBuild('imbue|' + sk.id, v, null, () => imbOpt.ids.map((id) => [id, skillBreakdown(v, sk.id, { imbue: id, critAs: true }).total]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
     }
     const imbActive = imbOpt.ids.includes(ctx.imbue) ? ctx.imbue : imbOpt.ids[0] || null;
 
@@ -1872,7 +1887,7 @@
   }
 
   P.calc = {
-    BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
+    CRIT_KEY, critOn: (v) => critOn(v), dotBuild, BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
