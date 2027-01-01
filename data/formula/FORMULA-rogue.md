@@ -49,12 +49,16 @@
   dù không Imbueable, cách tính như R2.
 - Clone thường trực (Legacy of the Sightless 5 món "Gain a permanent Shadow Clone"): là clone bản chuẩn, KHÔNG phải nhánh Sentry,
   bắt chước skill mạnh nhất của nhân vật trên bar:
-  tag của đòn    = tag skill được bắt chước + tag của Shadow Clone (Ultimate, Cutthroat; thêm Shade khi học Awakening; không lấy tag Sentry)
+  tag của đòn    = tag skill được bắt chước + tag của Shadow Clone theo nhánh đã học:
+                     mặc định Ultimate + Cutthroat · Awakening thêm Shade · Sentry bỏ Cutthroat, thêm Marksman + Trap (user chốt, datamine)
                    → bonus "Cutthroat Skill Damage", "Shade Skills deal …", "Shadow Clone deals …" áp cho clone (user chốt)
   clone_hit      = N% × hit của nhân vật, tính với các tag trên   (N theo rank Shadow Clone: "deals N% of your damage")
   clone_dot      = N% × DoT của chính skill đó
   clone_imbue_ot = Overtime của Imbuement, bằng đúng của nhân vật (không × N%); không có Imitated Imbuement thì = 0
 ```
+
+Nhánh "becomes a Marksman / Cutthroat Skill" ĐỔI tag (bỏ tag cũ): Shadow Clone Sentry, Dance of Knives Star Shards (Cutthroat → Marksman),
+Puncture Three of a Kind (Marksman → Cutthroat). "is also a … Skill" chỉ thêm tag. Datamine: removeTags.
 
 ## R4. Paragon riêng của Rogue
 

@@ -1453,6 +1453,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.skills = { tree: {}, bar: ['Rogue_Flurry', null, null, null, null, null] }; const base0 = P.calc.run(v, { skill: 'Rogue_Flurry' }).inp.crit_chance;
     const ups = [['Rogue_DarkShroud', 'Side2'], ['Rogue_Stealth', 'UpgradeA'], ['Rogue_SmokeBomb', 'UpgradeA'], ['Rogue_Caltrops', 'Side3'], ['Rogue_Puncture', 'UpgradeC'], ['Rogue_Heartseeker', 'Side1']];
     o.on = ups.map((u) => cc(...u, true)).join(); o.off = ups.map((u) => cc(...u, false)).join();
+    const tg = (p, m) => { v.skills = { tree: { [at(p)]: 1, [at(p, m)]: 1 }, bar: [p, null, null, null, null, null] }; return P.calc.run(v, { skill: p }).sk.tags.filter((x) => /^(Marksman|Cutthroat|Trap|Shade)$/.test(x)).sort().join('+'); };
+    o.swap = [['Rogue_ShadowClone', 'UpgradeC'], ['Rogue_ShadowClone', 'UpgradeB'], ['Rogue_DanceOfKnives', 'UpgradeA'], ['Rogue_DanceOfKnives', 'UpgradeC'], ['Rogue_Puncture', 'UpgradeB'], ['Rogue_Puncture', 'UpgradeC']].map((x) => tg(...x)).join();
     // Shadow Clone thường trực: tag Cutthroat của nó nhận "+X% Cutthroat Skill Damage" dù bắt chước skill Marksman
     const cut = Object.values(d.affixes).find((a) => P.calc.classifyLine(P.plain(a.text), 'dex').some((c) => c.bucket === 'dmg_add_list' && /^tags?:Cutthroat$/.test(c.cond || ''))).id;
     v.skills = { tree: { [at('Rogue_ShadowClone')]: 5, [at('Rogue_Barrage')]: 5 }, bar: ['Rogue_Barrage', 'Rogue_ShadowClone', null, null, null, null] };
@@ -1478,6 +1480,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     P.setBuild(keep); await D4READY(keep.cls); P.changed('all');
     return o;
   });
+  check('Rogue: nhánh "becomes a … Skill" đổi tag (Sentry, Star Shards: Cutthroat → Marksman; Three of a Kind: Marksman → Cutthroat), nhánh khác giữ tag',
+    tagAll.swap === 'Marksman+Trap,Cutthroat+Shade,Marksman,Cutthroat,Cutthroat,Marksman', tagAll.swap);
   check('Crit theo loại build: đánh trực tiếp luôn Crit, build DoT không Crit; tick Critical Strike đổi được cả Calculations, tick lại về tự động',
     JSON.stringify(tagAll.mode) === JSON.stringify(['false,true,luôn Crit,true', 'true,false,không Crit · build DoT,false', 'true,true,luôn Crit,true', 'true,false,không Crit · build DoT,false', 'false,true,luôn Crit,true', 'false,false,không Crit,false', 'false,true,luôn Crit,true']), JSON.stringify(tagAll.mode));
   check('Tag: mọi skill gây damage của 8 class nhận "+X% <Tag> Skill Damage" đúng tag của nó; Shadow Clone thường trực nhận bonus Cutthroat',
@@ -1489,7 +1493,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     tagAll.rows.length === 3 && /^Base Ranged/.test(tagAll.rows[0]) && /^Nhóm 1 · Attack Speed=.* \/ 100%$/.test(tagAll.rows[1]) && /^Nhóm 2 · Cast Speed=.* \/ 100%$/.test(tagAll.rows[2]), JSON.stringify(tagAll.rows));
   check('Shadow Clone thường trực (Sightless 5 món): rank 5 → đòn 46.4% của nhân vật, không theo Sentry; Poison Imbuement = nhân vật khi có Imitated Imbuement; không còn dòng "—" 0%',
     perm.yes.rank === 5 && perm.yes.pct === 46.4 && Math.abs(perm.yes.hit - 0.464) < 1e-9 && Math.abs(perm.yes.dot - 1) < 1e-9 && perm.yes.dots >= 1 && perm.no.dots === 0 && Math.abs(perm.no.hit - 0.464) < 1e-9 &&
-    perm.names === 0 && perm.tags === 'Ultimate,Cutthroat' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
+    perm.names === 0 && perm.tags === 'Ultimate,Marksman,Trap' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
 
   // ---- Bấm Lưu build: bảng Stats giữ vị trí cuộn ----
   const svVp = page.viewportSize(); // màn hình thấp: bảng Stats chắc chắn phải cuộn

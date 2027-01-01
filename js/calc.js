@@ -1010,8 +1010,8 @@
     const from = c.from(data, P.talisman.setState(v.talisman, v.gear));
     return from && mimicOf(v, data, id).length ? from : null;
   }
-  // tag của clone: của chính nó + nhánh đã học, trừ nhánh không thuộc bản chuẩn (Sentry)
-  const cloneTags = (v, data, id) => skillTags(v, data, data.skills[id]).filter((t) => !(clsDef().clone.notTags || []).includes(t));
+  // tag của clone: của chính nó theo nhánh đã học (Sentry: bỏ Cutthroat, thêm Marksman + Trap)
+  const cloneTags = (v, data, id) => skillTags(v, data, data.skills[id]);
   // damage của clone = skill mạnh nhất của nhân vật: đòn × N%, Overtime của Imbuement giữ nguyên
   function cloneBreakdown(v, data, s, from, over) {
     const c = clsDef().clone, m = mimicOf(v, data, s.id).map((x) => skillBreakdown(v, x, { ...over, as: s.id })).reduce((a, b) => (b.total > a.total ? b : a));

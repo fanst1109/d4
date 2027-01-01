@@ -135,6 +135,12 @@
     // FORMULA-rogue R3. Shadow Clone thường trực (Legacy of the Sightless 5 món: "Gain a permanent Shadow Clone"): là bản chuẩn, bắt chước skill của nhân vật,
     // KHÔNG phải nhánh Sentry. Đòn = N% đòn của nhân vật (N theo rank Shadow Clone); Overtime của Imbuement = đúng bằng của nhân vật
     // khi có Aspect of Imitated Imbuement, không có aspect thì không có phần đó.
+    // "<skill> becomes a Marksman / Cutthroat Skill": ĐỔI tag, bỏ tag cũ (datamine removeTags) — Shadow Clone Sentry, Dance of Knives Star Shards,
+    // Puncture Three of a Kind. "is also a …" chỉ thêm tag
+    dropTags: (s, m) => {
+      const t = P.plain(m.desc), q = t.slice(Math.max(0, t.indexOf(s.name))).match(/^[\w ]*? becomes an? (Marksman|Cutthroat)\b/);
+      return q ? ['Marksman', 'Cutthroat'].filter((x) => x !== q[1]) : [];
+    },
     clone: {
       id: 'Rogue_ShadowClone',
       from(data, setSt) {
@@ -144,7 +150,6 @@
         }
         return null;
       },
-      notTags: ['Marksman', 'Trap'], // nhánh Sentry
       pct: /deals ([\d.]+)% of your damage/i,
       mimicsImbue: (src) => src.some((x) => /Shadow Clones and Shades also mimic the Imbuements/i.test(x.text || '')),
     },
