@@ -148,7 +148,7 @@
     if (!P.dataVersions().some((x) => x.id === id) || id === window.D4DATA_VERSION) return;
     P.build.dataVersion = id;
     try { localStorage.setItem(window.D4DATA_KEY, id); } catch (e) { /* */ }
-    if (P.store) { P.store.autosave(); P.store.syncHash(); }
+    if (P.store) { P.store.autosave(); }
     const u = new URL(location.href);
     u.searchParams.delete('data');
     location.replace(u.toString());

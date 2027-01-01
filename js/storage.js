@@ -1,6 +1,6 @@
 /* storage.js — lưu build trong trình duyệt.
  *
- *  1. URL hash   : #b=<build nén deflate + base64url> → copy link là share được.
+ *  1. Link: #id=<id> = build trong danh sách chung (luôn là bản mới nhất); #b=<build nén deflate + base64url> = link cố định, chứa cả build.
  *  2. localStorage: danh sách build đã lưu trên máy này + build đang mở (autosave).
  *  3. Export/Import file .json.
  *
@@ -56,21 +56,29 @@
     localStorage.setItem(LS_LIST, JSON.stringify(list));
   }
 
+  const sum = (b) => { const s = JSON.stringify(b); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return s.length + '.' + h; };
+
   P.store = {
     currentId: null,   // id build trong danh sách đã lưu (null = chưa lưu)
     currentBase: 0,    // giờ bản trên server mà build đang mở dựa vào (0 = chưa có trên server)
 
+    savedSum: '',      // dấu của nội dung lúc mở / lưu: khác → đang có sửa chưa lưu
+
     encode, decode,
+
+    edited() { return !this.currentId || sum(P.build) !== this.savedSum; },
+    onServer() { const it = readList().find((x) => x.id === this.currentId); return !!this.currentId && this.currentBase > 0 && !(it && it.dirty); },
+    shortUrl() { return location.href.split('#')[0] + '#id=' + this.currentId; },
+    idFromHash() { const m = location.hash.match(/^#id=([\w-]{1,64})$/); return m ? m[1] : null; },
 
     async shareUrl() {
       const code = await encode(P.build);
       return location.href.split('#')[0] + '#b=' + code;
     },
 
-    // Cập nhật hash URL (không tạo history entry mới)
-    async syncHash() {
-      const code = await encode(P.build);
-      history.replaceState(null, '', '#b=' + code);
+    // Thanh địa chỉ: link ngắn của build đã lưu, build chưa lưu thì để trống (không tạo history entry mới)
+    syncHash() {
+      history.replaceState(null, '', location.pathname + location.search + (this.currentId ? '#id=' + this.currentId : ''));
     },
 
     async loadFromHash() {
@@ -80,12 +88,13 @@
     },
 
     autosave() {
-      try { localStorage.setItem(LS_CURRENT, JSON.stringify({ id: this.currentId, base: this.currentBase, data: P.build })); } catch (e) { /* đầy quota */ }
+      try { localStorage.setItem(LS_CURRENT, JSON.stringify({ id: this.currentId, base: this.currentBase, sum: this.savedSum, data: P.build })); } catch (e) { /* đầy quota */ }
+      this.syncHash();
     },
     loadAutosave() {
       try {
         const o = JSON.parse(localStorage.getItem(LS_CURRENT));
-        if (o && o.data) { this.currentId = o.id || null; this.currentBase = o.base || 0; return o.data; }
+        if (o && o.data) { this.currentId = o.id || null; this.currentBase = o.base || 0; this.savedSum = o.sum || ''; return o.data; }
       } catch (e) { /* bỏ qua */ }
       return null;
     },
@@ -103,6 +112,7 @@
       if (!item) list.unshift(item = { id });
       Object.assign(item, { name: P.build.name, cls: P.build.cls, updated: now, data: P.clone(P.build), base: this.currentBase, dirty: true });
       writeList(list);
+      this.savedSum = sum(P.build);
       this.autosave();
       if (P.cloud) P.cloud.push([id]);
       return item;
@@ -139,28 +149,49 @@
       return out.concat([...local.values()].filter((x) => known(x.cls))).sort((a, b) => b.updated - a.updated);
     },
 
-    // Mở bản trên server nếu mới hơn bản trên máy; lỗi thì ném Error
-    async open(id) {
+    // Mở bản trên server nếu mới hơn bản trên máy; lỗi thì ném Error. fromLink: mở từ link #id= (chưa tải danh sách)
+    async open(id, fromLink) {
       const r = ((P.cloud && P.cloud.rows()) || []).find((x) => x.id === id), list = readList();
       let it = list.find((x) => x.id === id);
-      if (r && !(it && (it.dirty || it.base === r.updated))) {
-        const o = await P.cloud.get(id);
-        const row = { id, name: o.name, cls: o.cls, updated: o.updated, data: o.data, base: o.updated };
-        if (it) { Object.assign(it, row); writeList(list); } // chỉ cập nhật bản đã có trên máy, không chép build người khác về
-        it = row;
+      if (fromLink ? !(it && it.dirty) : r && !(it && (it.dirty || it.base === r.updated))) {
+        const o = await P.cloud.get(id).catch((e) => { if (fromLink && it) return null; throw e; }); // link: không tải được thì dùng bản trên máy
+        if (o) {
+          const row = { id, name: o.name, cls: o.cls, updated: o.updated, data: o.data, base: o.updated };
+          if (it) { Object.assign(it, row); writeList(list); } // chỉ cập nhật bản đã có trên máy, không chép build người khác về
+          it = row;
+        }
       }
       const b = it && it.data;
       if (!b || !Array.isArray(b.variants) || !b.variants.length || !P.CLASSES.some((c) => c.id === b.cls)) throw new Error('build này bị hỏng');
+      if (fromLink && P.ensureDataVersion(b)) return;
       if (window.D4READY) await window.D4READY(b.cls);
-      const old = [P.build, this.currentId, this.currentBase];
+      this.show(id, it.base || 0, b);
+    },
+
+    show(id, base, b) {
+      const old = [P.build, this.currentId, this.currentBase, this.savedSum];
       this.currentId = id;
-      this.currentBase = it.base || 0;
+      this.currentBase = base;
       try { P.setBuild(b); } catch (e) {
         console.warn(e);
-        [, this.currentId, this.currentBase] = old;
+        [, this.currentId, this.currentBase, this.savedSum] = old;
         P.setBuild(old[0]);
         throw new Error('build này bị hỏng');
       }
+      this.savedSum = sum(P.build);
+      this.autosave();
+    },
+
+    // Mở lại trang: build đang mở có bản mới hơn trên server và mình chưa sửa gì → lên bản mới
+    async refresh() {
+      const id = this.currentId, base = this.currentBase;
+      if (!id || !base || this.edited()) return;
+      const o = await P.cloud.get(id).catch(() => null);
+      if (!o || o.updated === base || this.currentId !== id || this.currentBase !== base || this.edited()) return;
+      const list = readList(), it = list.find((x) => x.id === id);
+      if (it) { Object.assign(it, { name: o.name, cls: o.cls, updated: o.updated, data: o.data, base: o.updated }); writeList(list); }
+      if (window.D4READY) await window.D4READY(o.cls);
+      if (this.currentId === id && !this.edited()) this.show(id, o.updated, o.data);
     },
 
     async remove(id) {

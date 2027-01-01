@@ -53,7 +53,8 @@
       });
       return queue;
     },
-    flush() { const ids = P.store.list().filter((x) => x.dirty).map((x) => x.id); return ids.length ? this.push(ids) : Promise.resolve(true); },
+    // Chờ các lần đẩy đang chạy xong, rồi đẩy nốt build còn dirty
+    async flush() { await queue; const ids = P.store.list().filter((x) => x.dirty).map((x) => x.id); return ids.length ? this.push(ids) : true; },
     async remove(id) { await call('DELETE', { id }); if (rows) rows = rows.filter((x) => x.id !== id); },
   };
 })(window.P);

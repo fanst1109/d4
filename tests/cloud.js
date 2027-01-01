@@ -57,6 +57,40 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await save(a, 'Cloud test 3b');
     check('Danh sách chung: 2 máy cùng sửa 1 build thì không đè nhau, bản lưu sau thành build riêng; lưu tiếp vẫn vào bản đó', id2 !== id && n1 === 'Cloud test 2,Cloud test 3' && stay === 'Cloud test 3' && (await names(a)) === 'Cloud test 2,Cloud test 3b', JSON.stringify([n1, stay, await names(a)]));
 
+    // link ngắn: mở ra đúng build, sửa + lưu thì người mở lại link thấy bản mới, đang sửa dở không bị mất
+    const hash = await a.evaluate(() => location.hash), want = await data(a);
+    await a.locator('.hero button', { hasText: 'Share' }).click();
+    const short = await a.locator('.share-row input').first().inputValue(), rows = await a.locator('.share-row').count();
+    await a.locator('.modal').screenshot({ path: OUT + '/16-share.png' });
+    await a.keyboard.press('Escape');
+    const c = await machine();
+    const go = async (u) => { await c.goto('about:blank'); await c.goto(u, { waitUntil: 'load' }); await c.waitForFunction(() => window.P && P.$('.dock')); };
+    await go(short);
+    const first = (await data(c)) === want && await c.evaluate(() => !P.store.edited());
+    await save(a, 'Cloud test 3c');
+    await go(short); // đã mở từ trước, chưa sửa → lên bản mới
+    await c.waitForFunction(() => P.build.name === 'Cloud test 3c', null, { timeout: 8000 }).catch(() => {});
+    const fresh = await c.evaluate(() => P.build.name);
+    await c.evaluate(() => { P.build.name = 'Cloud test đang sửa'; P.changed('meta'); P.store.autosave(); });
+    await save(a, 'Cloud test 3b');
+    await go(short);
+    await c.waitForTimeout(1500);
+    const mine = await c.evaluate(() => P.build.name);
+    await c.evaluate(() => { P.store.currentId = null; P.setBuild(P.newBuild('rogue')); P.store.autosave(); });
+    const empty = await c.evaluate(() => location.hash);
+    await c.locator('.hero button', { hasText: 'Share' }).click();
+    const only = await c.locator('.share-row').count();
+    await c.evaluate(() => { P.build.name = 'Cloud test share'; });
+    await c.locator('.share-save button').click();
+    await c.waitForFunction(() => P.$$('.share-row').length === 2);
+    made.add(await c.evaluate(() => P.store.currentId));
+    await c.evaluate(async () => { await P.store.remove(P.store.currentId); });
+    await c.evaluate((u) => { location.href = u; }, short.replace(/#.*/, '#id=khongco'));
+    await c.locator('.toast', { hasText: 'Không mở được build trong link' }).waitFor();
+    await c.waitForFunction(() => P.$('.dock'));
+    check('Link ngắn #id=: thanh địa chỉ gọn, mở ra đúng build và bản mới nhất, sửa dở không mất; chưa lưu thì Share nhắc Lưu; link sai vẫn vào được trang',
+      hash === '#id=' + id2 && short.endsWith(hash) && rows === 2 && first && fresh === 'Cloud test 3c' && mine === 'Cloud test đang sửa' && empty === '' && only === 1, JSON.stringify([hash, short, rows, first, fresh, mine, empty, only]));
+
     // build lưu từ trước khi có danh sách chung: không tự đưa lên
     await b.evaluate(() => { const l = P.store.list(); l.push({ id: 'cloudtestold', name: 'Cloud test cũ', cls: 'rogue', updated: 1, data: P.clone(P.build) }); localStorage.setItem('d4planner.builds', JSON.stringify(l)); });
     made.add('cloudtestold');

@@ -150,33 +150,47 @@
     const profile = h('div.card.dock',
       h('div.side-head', '◎ Profile', h('span.dock-name', { title: 'Build đang mở' }, P.build.name || '')),
       h('div.side-actions',
-        h('button.btn.primary', { title: 'Lưu vào danh sách chung, ai mở trang cũng thấy', onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); saved(); } }, '💾 Lưu build'),
+        h('button.btn.primary', { title: 'Lưu vào danh sách chung, ai mở trang cũng thấy', onclick: () => { const it = P.store.save(); P.toast('Đã lưu "' + it.name + '"'); afterSave(); } }, '💾 Lưu build'),
         h('button.btn.sm', { onclick: myBuilds }, 'Danh sách build')),
       h('div.side-actions', { style: { paddingTop: 0 } },
-        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); saved(); } }, 'Lưu bản mới'),
+        h('button.btn.sm', { onclick: () => { P.store.save(true); P.toast('Đã lưu thành bản mới'); afterSave(); } }, 'Lưu bản mới'),
         h('button.btn.sm', { title: 'Export JSON', onclick: () => P.store.exportFile() }, '⬇ Export'),
         h('button.btn.sm', { title: 'Import JSON', onclick: async () => { if (await P.store.importFile()) P.toast('Đã import build'); } }, '⬆ Import')));
     return [h('div.side-scroll', toc, P.sideStats()), profile];
   }
 
   // Lưu build không đổi nội dung nào ngoài giờ "Lưu lần cuối" → chỉ vẽ lại hero, phần còn lại (Stats…) đứng yên
-  function saved() {
+  function afterSave() {
     const el = P.$('#app .hero');
     if (el) el.replaceWith(hero());
   }
 
   // ---------- dialog ----------
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); P.toast('Đã copy link'); } catch (e) { prompt('Copy link', text); }
+  }
   async function share() {
-    const url = await P.store.shareUrl();
-    const input = h('input.input', { value: url, readonly: true, onfocus: (e) => e.target.select() });
-    P.modal('Share build', h('div',
-      h('p.muted.sm', 'Link chứa toàn bộ build (nén trong URL). Ai mở link sẽ thấy đúng build này.'),
-      input,
-      h('p.muted.sm', 'Độ dài: ' + url.length + ' ký tự')), {
-      footer: (close) => [h('span.grow'), h('button.btn.primary', {
-        onclick: async () => { try { await navigator.clipboard.writeText(url); P.toast('Đã copy link'); } catch (e) { input.select(); document.execCommand('copy'); P.toast('Đã copy link'); } close(); },
-      }, 'Copy link')],
-    });
+    const S = P.store, long = await S.shareUrl(), body = h('div');
+    const draw = () => {
+      const saved = S.onServer(), dirty = S.edited(), name = P.build.name;
+      const line = (url) => h('div.share-row', h('input.input', { value: url, readonly: true, onfocus: (e) => e.target.select() }), h('button.btn.sm' + (url === long ? '' : '.primary'), { onclick: () => copy(url) }, 'Copy'));
+      const go = async (e) => {
+        e.target.disabled = true;
+        S.save();
+        await P.cloud.flush();
+        saved || S.onServer() ? draw() : (e.target.disabled = false);
+        afterSave();
+      };
+      body.replaceChildren(h('div',
+        h('b', 'Link build'),
+        saved ? [h('p.muted.sm', 'Người mở luôn thấy bản lưu mới nhất trong danh sách chung.'), line(S.shortUrl())] : null,
+        !saved || dirty ? h('div.share-save', h('span.c-warn.sm', saved ? 'Bạn đang có sửa đổi chưa lưu, link đang là bản lưu lần trước.' : '"' + name + '" chưa có trong danh sách chung. Lưu để lấy link.'),
+          h('button.btn.sm.primary', { onclick: go }, saved ? 'Lưu bản mới nhất' : 'Lưu và lấy link')) : null,
+        h('b', 'Link cố định'),
+        h('p.muted.sm', 'Link dài, chứa luôn build đang mở. Không ai sửa hay xoá được, không cần máy chủ.'), line(long)));
+    };
+    draw();
+    P.modal('Share build', body, { footer: (close) => [h('span.grow'), h('button.btn.ghost', { onclick: close }, 'Đóng')] });
   }
 
   // Danh sách build chung, chia theo class
@@ -276,7 +290,7 @@
   let saveTimer = null;
   function scheduleSave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { P.store.autosave(); P.store.syncHash(); }, 300);
+    saveTimer = setTimeout(() => { P.store.autosave(); }, 300);
   }
 
   // % sát thương thay đổi sau mỗi lần sửa (mọi nguồn) — so với lần trước
@@ -323,8 +337,12 @@
   }
 
   async function boot() {
-    const fromHash = await P.store.loadFromHash();
+    const fromHash = await P.store.loadFromHash(), link = P.store.idFromHash();
     const saved = P.store.loadAutosave(); // set currentId của build đang mở
+    // Link ngắn của build khác build đang mở → tải từ danh sách chung; không được thì mở build đang có
+    if (link && link !== P.store.currentId) {
+      try { await P.store.open(link, true); restoreScroll(); P.cloud.flush(); return; } catch (e) { P.toast('Không mở được build trong link: ' + e.message, 'err'); }
+    }
     // Link khác build đang mở → coi là build mới chưa lưu
     if (fromHash && JSON.stringify(fromHash) !== JSON.stringify(saved)) P.store.currentId = null;
     // build dùng version data khác bản đang nạp → tải lại với version của build (link share của season cũ)
@@ -334,7 +352,7 @@
       await window.D4READY(b.cls);
       P.setBuild(b);
       restoreScroll();
-      P.cloud.flush();
+      P.cloud.flush().then(() => P.store.refresh());
     } catch (e) {
       showBootError(e);
     }
@@ -350,6 +368,7 @@
       h('p', 'Thử tải lại không dùng cache (Ctrl+Shift+R / Cmd+Shift+R). Nếu vẫn lỗi, mở build mới — build đã lưu trong "Danh sách build" không bị xoá.'),
       h('button.btn.primary', { onclick: () => { location.hash = ''; P.store.currentId = null; try { localStorage.removeItem('d4planner.current'); } catch (x) { /* */ } location.reload(); } }, 'Mở build mới')));
   }
+  window.addEventListener('hashchange', () => { if (/^#(id|b)=/.test(location.hash)) location.reload(); }); // dán link khác vào tab đang mở
   window.addEventListener('error', (ev) => { if (!P.build) showBootError(ev.error || ev.message); });
   document.addEventListener('DOMContentLoaded', () => boot().catch(showBootError));
 })(window.P);

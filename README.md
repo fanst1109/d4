@@ -19,7 +19,7 @@ Planner build Diablo 4 chạy hoàn toàn trên trình duyệt: HTML/JS thuần,
 
 | Cách | Mô tả |
 |------|-------|
-| Link share | Toàn bộ build được nén (deflate) vào `#b=...` trên URL. Copy link là share được |
+| Link share | `#id=...`: build trong danh sách chung, luôn là bản lưu mới nhất. `#b=...`: link cố định, chứa cả build đã nén |
 | Danh sách build | Lưu trên server chung và trong `localStorage` của trình duyệt (mất mạng vẫn lưu được). Build đang mở được tự lưu |
 | Export / Import | File `.json` để backup hoặc chuyển sang máy khác |
 
