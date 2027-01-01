@@ -184,17 +184,23 @@
   }
   // pre: hệ số GetTotalAffixBonus() nằm TRONG công thức của affix (gscale) → Round(gốc × pre) rồi mới × k (như maxroll)
   // roll: số gốc user chọn thay cho MAX (chỉ số đầu tiên của dòng)
+  // Dòng game hiện không số lẻ (AttributeDescriptions "|%|"; dòng khác là "|1%|"): 12.5 → "x13% All Damage Multiplier". Chỉ là cách hiện.
+  const WHOLE_PCT = /^x[\d.]+% .+ Multiplier$|^\+[\d.]+% (?:(?:Critical Strike |Vulnerable |(?:Non-)?Physical |Fire |Lightning |Cold |Poison |Shadow |Holy )?Damage|Damage Over Time|Movement Speed)$/;
+  const wholePct = (html) => WHOLE_PCT.test(P.plain(html));
+  // số % bị làm tròn khi hiện → kèm số gốc (rawVals) để phép tính dùng số gốc
+  const shownNum = (v, text) => (Math.abs(parseFloat(text.replace(/,/g, '')) - v) >= 0.01 ? `<span class="rv" data-v="${Math.round(v * 1e4) / 1e4}">${text}</span>` : text);
   function scaleText(html, k, isInt, pre, roll) {
     let first = null;
+    const whole = wholePct(html);
     const out = String(html).split(/(<[^>]*>)/).map((part) => (part.startsWith('<') ? part
-      : part.replace(/\d+(?:\.\d+)?/g, (tok) => {
+      : part.replace(/\d+(?:\.\d+)?/g, (tok, at) => {
         const own = first == null && roll != null;
         let v = own ? roll : parseFloat(tok);
         if (pre) v = Math.round(v * pre);
         v *= k;
         if (isInt) v = Math.floor(v + 1e-9);
         if (first == null) first = v;
-        return k === 1 && !pre && !own ? tok : `<span class="v">${fmtVal(v, tok)}</span>`;
+        return k === 1 && !pre && !own ? tok : `<span class="v">${part[at + tok.length] !== '%' ? fmtVal(v, tok) : shownNum(v, whole ? String(Math.round(v + 1e-9)) : fmtVal(v, tok))}</span>`;
       }))).join('');
     return { html: out, value: first == null ? 0 : first };
   }
@@ -230,7 +236,7 @@
       const pre = def.gscale ? bonus : 0, sc = scaleText(def.text, k, def.int, pre, rollOf(g, l, def, kind));
       // khoảng nhập trên UI: số đang hiện (đã nhân Quality / Masterwork / 2H); toRoll đổi ngược về số gốc
       const shown = (roll) => Math.abs(firstNumber(scaleText(def.text, k, def.int, pre, roll).html));
-      const range = canRoll(g, l, def, kind) ? { min: shown(def.min), max: shown(null), toRoll: (x) => x / k / (pre || 1) } : null;
+      const range = canRoll(g, l, def, kind) ? { min: shown(def.min), max: shown(null), whole: wholePct(def.text), toRoll: (x) => x / k / (pre || 1) } : null;
       let cls = kind === 'temper' ? 'l-tempered' : kind === 'transfig' ? 'l-cube l-transfig' : 'l-affix';
       if (kind !== 'transfig' && kind !== 'temper') {
         if (greater && upgrade) cls = 'l-greater-crit';
@@ -322,7 +328,7 @@
     if (!r) { r = fn(); textMemo.set(key, r); }
     return r.map((c) => ({ ...c }));
   }
-  const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(text, mainStat));
+  const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(rawVals(text), mainStat));
   // mọi số "N%" trong mô tả theo thứ tự (đã chia 100)
   const pctsOf = (html) => [...P.plain(rawVals(String(html || ''))).matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
   // name: tên hiệu ứng, để class khai báo riêng (fx trong js/classes/<class>.js); không có thì đọc mô tả

@@ -2207,7 +2207,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Attack Speed Breakpoint: tìm đúng mốc, mỗi nhóm tối đa 100%',
     JSON.stringify(bpt.at.map((x) => x.slice(0, 2))) === '[[15,14],[14,13],[14,13],[13,12]]' && bpt.at[3][2] === 100, JSON.stringify(bpt.at));
   check('Attack Speed Breakpoint: build Flurry 100% (gồm Ferocity miễn phí từ set) + 20% Cast Speed = 120% → 19 khung, hiện trong Calculations',
-    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 3247.0991e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
+    JSON.stringify(bpt.fl) === '[1.2,120,19,18,127.3]' && Math.abs(bpt.aps - 2.64) < 1e-9 && Math.abs(bpt.total / 3246.5906e12 - 1) < 1e-4 && /19 khung/.test(bpTxt) && /Cast Speed \(Attack Speed đã đầy 100%\)/.test(bpTxt) && bpHere.length === 1 && /^19 khung/.test(bpHere[0].trim()), JSON.stringify([bpt.fl, bpt.aps, bpt.total, bpTxt, bpHere]));
   check('Attack Speed: Fist of the Iron Rose +30% nhóm 1; Ferocity +5% × 4 stack nhóm 1 (tick tay / tự bật khi có nguồn / 10 stack với aspect)',
     JSON.stringify(bpt.fist) === '["as_bucket_1_list",0.3,true]' && JSON.stringify(bpt.b1) === '[1,0.8,1]' && JSON.stringify(bpt.fe) === '[[true,0.2],[false,0.2],[true,0.2],[true,0.2],[true,0.5]]', JSON.stringify([bpt.fist, bpt.b1, bpt.fe]));
   check('Set "gain all Upgrades for free": chỉ nhánh phụ — Spellbound (Shadow Imbuement) và Sightless (Concealment) tự cho Ferocity; Way of the Blurring Blade 5 món: 40% Cast Speed vào nhóm 2, không vào damage',
@@ -2532,6 +2532,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await p2.goto(url, { waitUntil: 'networkidle' });
   const after = await p2.evaluate(() => JSON.stringify(P.build));
   check('Share link mở lại khớp build', before === after, 'URL ' + url.length + ' ký tự');
+
+  // ---- Dòng % hiện số lẻ như game (AttributeDescriptions |%| hay |1%|), phép tính dùng số gốc ----
+  const whole = await page.evaluate(() => {
+    const d = P.data(), keep = JSON.stringify(P.build), v = P.variant();
+    const line = (id, l, slot) => { const g = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => (x.slots || []).includes(slot)).id, quality: 25, affixes: [{ id, ...l }] }); return [g, P.calc.itemLines(slot, g, d).affixes[0]]; };
+    const one = (id, l, bucket) => { const [g, x] = line(id, l, 'Ring1'); v.gear = { Ring1: g }; const s = P.calc.collect(v, d).src.filter((y) => y.bucket === bucket); return [P.plain(x.text), +s.reduce((n, y) => n + y.value, 0).toFixed(4)].join(' = '); };
+    const o = [one('S04_Damage_All', {}, 'gear_elem_mult_list'), one('S04_Damage_DoT', {}, 'gear_dot_mult_list'), one('S04_Damage_to_Vulnerable', { upgrade: true }, 'gear_vuln_mult_list'), one('S04_Damage_All', { roll: 9.6 }, 'gear_elem_mult_list'), P.plain(line('S04_ResourceGain', {}, 'Ring1')[1].text)];
+    P.setBuild(JSON.parse(keep)); return o;
+  });
+  check('Dòng "… Damage Multiplier" hiện số nguyên như game (12.5 → 13%), tính bằng số gốc; Resource Generation giữ 1 số lẻ',
+    whole.join(' | ') === 'x13% All Damage Multiplier = 0.125 | x38% Damage Over Time Multiplier = 0.375 | x25% Vulnerable Damage Multiplier = 0.245 | x12% All Damage Multiplier = 0.12 | 18.8% Resource Generation', whole.join(' | '));
 
   // ---- js/fresh.js: trang cũ tự nạp lại 1 lần khi server có bản mới; server vẫn trả bản cũ thì không lặp ----
   const html = require('fs').readFileSync(__dirname + '/../index.html', 'utf8'), old = html.replace(/\?v=\w+/g, '?v=old1');

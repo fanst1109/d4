@@ -285,6 +285,8 @@ effective_hp = max_life / (1 - total_dr)
 - Masterwork upgrade (nút ◆): +50% giá trị gốc, cần Quality 25, mỗi món chỉ 1 dòng (Modifier, Tempering hoặc Transfiguration). Dòng Transfiguration không có Greater; "+15 Item Quality" không nâng được (như maxroll).
 - Ba phần trên cộng với nhau, không nhân: giá trị = gốc × (1 + 0.25 nếu GA + quality / 100 + 0.50 nếu upgrade).
   Vd Dex gốc 121: Quality 25 → 151 · thêm GA → ×1.50 = 182 (làm tròn) · thêm upgrade → ×2.00 = 242.
+- Hiện số như game (AttributeDescriptions): "xN% … Multiplier", "+N% Damage / <hệ> / Critical Strike / Vulnerable Damage / Damage Over Time / Movement Speed"
+  không có số lẻ, dòng % khác 1 số lẻ. Chỉ là cách hiện: phép tính dùng số gốc. Vd All Damage 10% × 1.25 = 12.5% → hiện "x13%", tính 12.5%.
 - Aspect trên vũ khí 2-Hand +100%, trên Amulet +50%: xem §6.2a.
 - Transfiguration: dòng "N%[x] <hệ> Damage" (gốc 4–5%, Quality 25 = 6.3%, thêm ◆ = 8.8%) nhân độc lập vào independent_multiplier (Multiplicative).
   Chỉ dòng "xN% All Damage Multiplier" mới cộng vào gear_elem_mult_list (rổ Gear [x]).

@@ -381,8 +381,8 @@
       if (!n) return;
       const m = n.data.match(/\d[\d,]*(?:\.\d+)?/), { min, max, toRoll } = line.range;
       const val = (s) => parseFloat(s.replace(/,/g, '')), num = h('span', m[0]);
-      // dòng % và số lẻ: bước 0.1, còn lại bước 1
-      const step = !line.def.int && max < 100 && (/%/.test(P.plain(line.def.text)) || max % 1 || min % 1) ? 0.1 : 1;
+      // dòng % và số lẻ: bước 0.1; còn lại và dòng game hiện không số lẻ: bước 1
+      const step = !line.range.whole && !line.def.int && max < 100 && (/%/.test(P.plain(line.def.text)) || max % 1 || min % 1) ? 0.1 : 1;
       const inp = h('input', {
         type: 'number', min, max, step, value: val(m[0]), 'aria-label': 'Giá trị của dòng',
         onclick: (e) => e.stopPropagation(),
