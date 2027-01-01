@@ -1497,6 +1497,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     r.hitTxt = document.querySelector('#sec-calc .sk-line[data-id=dmg] > .sk-head .sk-value').textContent === Math.round(P.calc.skillBreakdown(v).hitFinal).toLocaleString('en-US');
     v.talisman.charms = [null, null, null, null, null, null];
     r.noSet = !P.calc.skillBreakdown(v).clone;
+    const sn = at('mod', 'Rogue_ShadowClone', 'UpgradeC'); delete v.skills.tree[sn]; P.changed('all');
+    const nb = P.calc.skillBreakdown(v); r.onBar = !!nb.clone && nb.clone.from === 'bar' && nb.total > 0 && [...document.querySelectorAll('#sec-calc')].some((e) => /không thường trực/.test(e.textContent));
+    v.skills.tree[sn] = 1;
     [v.gear, v.skills, v.calc, v.talisman, v.extras] = JSON.parse(saved); P.changed('all');
     return r;
   });
@@ -1635,7 +1638,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     tagAll.rows.length === 3 && /^Base Ranged/.test(tagAll.rows[0]) && /^Nhóm 1 · Attack Speed=.* \/ 100%$/.test(tagAll.rows[1]) && /^Nhóm 2 · Cast Speed=.* \/ 100%$/.test(tagAll.rows[2]), JSON.stringify(tagAll.rows));
   check('Shadow Clone thường trực (Sightless 5 món): rank 5 → đòn 46.4% của nhân vật, không theo Sentry; Poison Imbuement = nhân vật khi có Imitated Imbuement; không còn dòng "—" 0%',
     perm.yes.rank === 5 && perm.yes.pct === 46.4 && Math.abs(perm.yes.hit - 0.464) < 1e-9 && Math.abs(perm.yes.dot - 1) < 1e-9 && perm.yes.dots >= 1 && perm.no.dots === 0 && Math.abs(perm.no.hit - 0.464) < 1e-9 &&
-    perm.names === 0 && perm.tags === 'Ultimate,Marksman,Trap' && perm.hitTxt && perm.noSet, JSON.stringify(perm));
+    perm.names === 0 && perm.tags === 'Ultimate,Marksman,Trap' && perm.hitTxt && perm.noSet && perm.onBar, JSON.stringify(perm));
 
   // ---- Bấm Lưu build: bảng Stats giữ vị trí cuộn ----
   const svVp = page.viewportSize(); // màn hình thấp: bảng Stats chắc chắn phải cuộn

@@ -152,6 +152,7 @@
     },
     clone: {
       id: 'Rogue_ShadowClone',
+      ownAttack: 'UpgradeC', // Sentry: bắn tên riêng, không bắt chước
       from(data, setSt) {
         for (const [sid, cs] of Object.entries(data.charmSets || {})) {
           const b = cs.bonuses.find((x) => /permanent Shadow Clone/i.test(P.plain(x.text)));

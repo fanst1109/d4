@@ -1009,12 +1009,14 @@
     return { id, s, rank, pct, pctFrom, tags };
   }
 
-  // Clone thường trực do set (khai báo ở classes/<class>.js): tên bộ set khi đang có và trên bar có skill gây damage để bắt chước
+  // Clone bắt chước skill trên bar: thường trực nhờ set (khai báo ở classes/<class>.js) → tên bộ set;
+  // không có set thì skill clone phải nằm trên bar (tính lúc clone đang tồn tại) và chưa học nhánh đổi hẳn cách đánh (c.ownAttack) → 'bar'
   const mimicOf = (v, data, id) => (v.skills.bar || []).filter((x, i, a) => x && x !== id && a.indexOf(x) === i && dealsDamage(v, data, x));
   function cloneFrom(v, data, id) {
     const c = clsDef().clone;
     if (!c || c.id !== id || !P.talisman) return null;
-    const from = c.from(data, P.talisman.setState(v.talisman, v.gear));
+    const own = (data.skillTree.nodes || []).some((n, i) => n.kind === 'mod' && n.power === id && n.mod === c.ownAttack && (v.skills.tree || {})[i] > 0);
+    const from = c.from(data, P.talisman.setState(v.talisman, v.gear)) || (!own && (v.skills.bar || []).includes(id) ? 'bar' : null);
     return from && mimicOf(v, data, id).length ? from : null;
   }
   // tag của clone: của chính nó theo nhánh đã học (Sentry: bỏ Cutthroat, thêm Marksman + Trap)

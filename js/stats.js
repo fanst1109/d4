@@ -604,7 +604,7 @@
         h('div.ch-row', h('span.ch-lab', 'Rank'), h('span.ch-src', h('b', rk.base), ' skill tree', rk.items.map((r) => [' · ', h('b', '+' + r.n), ' ' + r.label]))),
         h('div.ch-row', h('span.ch-lab', 'Damage type'), h('div.dt-list', dtBtn('auto', 'Tự động · ' + res.dtype), P.calc.DAMAGE_TYPES.map((t) => dtBtn(t, t)))),
         arsenalRow,
-        cl ? h('div.ch-row', h('span.ch-lab', 'Shadow Clone'), h('span.ch-src', `Thường trực từ ${cl.from}: bắt chước `, h('b', cl.name), ', đòn ', h('b', num(cl.pct, 1) + '%'), ' của nhân vật; ', cl.mimic ? 'Overtime của Imbuement bằng nhân vật' : 'không có Aspect of Imitated Imbuement nên không có Overtime của Imbuement')) : null,
+        cl ? h('div.ch-row', h('span.ch-lab', 'Shadow Clone'), h('span.ch-src', (cl.from === 'bar' ? 'Trong lúc Shadow Clone tồn tại (không thường trực): bắt chước ' : `Thường trực từ ${cl.from}: bắt chước `), h('b', cl.name), ', đòn ', h('b', num(cl.pct, 1) + '%'), ' của nhân vật; ', cl.mimic ? 'Overtime của Imbuement bằng nhân vật' : 'không có Aspect of Imitated Imbuement nên không có Overtime của Imbuement')) : null,
         imbueNote(b));
       const srcOf = (p, buckets, f) => [].concat(...[].concat(buckets).map((bk) => srcLines({ src: p.src }, bk, f)));
       const sumOn = (p, bk) => p.src.filter((x) => x.on && x.bucket === bk).reduce((t, x) => t + x.value, 0);

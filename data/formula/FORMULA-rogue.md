@@ -47,6 +47,7 @@
 ```text
 - Có Aspect of Imitated Imbuement ("Shadow Clones and Shades also mimic the Imbuements"): Shadow Clone và skill Shade nhận Imbuement
   dù không Imbueable, cách tính như R2.
+- Không có bộ cho clone thường trực: Shadow Clone trên bar vẫn tính như clone bản chuẩn (lúc clone đang tồn tại), trừ khi học nhánh Sentry (bắn tên riêng).
 - Clone thường trực (Legacy of the Sightless 5 món "Gain a permanent Shadow Clone"): là clone bản chuẩn, KHÔNG phải nhánh Sentry,
   bắt chước skill mạnh nhất của nhân vật trên bar:
   tag của đòn    = tag skill được bắt chước + tag của Shadow Clone theo nhánh đã học:
