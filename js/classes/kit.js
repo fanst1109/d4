@@ -35,8 +35,8 @@
     (own.mult || []).forEach(([n, x]) => { if (x) { from.push([`${n} (${Math.round(x * 100)}%[x])`, total * x]); total *= 1 + x; } });
     return { total, from };
   };
-  // các đòn tính theo % Thorns (list = các kit.direct): gắn số Thorns vào; build không có Thorns → bỏ
-  kit.thornsHits = (list, th) => { const l = list.filter((x) => x && x.pct > 0), t = l.length ? th() : null; return t && t.total ? l.map((x) => ({ ...x, part: 'Thorns', flat: t.total, flatFrom: t.from })) : []; };
+  // các đòn tính theo % Thorns (list = các kit.direct): không Crit, trừ khi canCrit (Shield of Retribution); gắn số Thorns vào; build không có Thorns → bỏ
+  kit.thornsHits = (list, th, canCrit) => { const l = list.filter((x) => x && x.pct > 0), t = l.length ? th() : null; return t && t.total ? l.map((x) => ({ ...x, part: 'Thorns', ...(canCrit ? null : { noCrit: true }), flat: t.total, flatFrom: t.from })) : []; };
 
   // 1 dòng bảng FX → nguồn: [[giá trị | (env) => giá trị, điều kiện, rổ, tên phần, cộng vào bonus bậc thấp], …]
   kit.rows = (f, html, bucket) => f(kit.pcts(html)).map(([v, cond, bk, part, addl]) => ({ bucket: bk || bucket, value: typeof v === 'function' ? 0 : Math.round(v * 1e6) / 1e6, cond: cond || null, ...(typeof v === 'function' ? { dyn: v } : null), ...(part ? { part } : null), ...(addl ? { addl: true, subject: '' } : null) }));

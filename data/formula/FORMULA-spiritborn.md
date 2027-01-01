@@ -102,7 +102,7 @@ Thorns = Σ "+N Thorns" × (1 + Σ "+N% Thorns") × Π (1 + các dòng [x])     
   +N%: seal và Horadric Wumba's Embrace, The Devourer Side4 50%, Armored Hide Side2 20%, Payback C 30%, Spiney Skin 100%
   [x]: Toxic Skin Side2 20%[x], Wumba's Embrace (2) 60%[x]
 1 đòn Thorns = Thorns × % của đòn × chỉ số chính × các rổ của skill (Physical) × hệ số riêng của Thorns
-  cách nhân như Shield of Retribution (maxroll): Thorns thay chỗ Weapon Damage, có Crit
+  cách nhân như Shield of Retribution (maxroll): Thorns thay chỗ Weapon Damage, nhưng KHÔNG Crit
   hệ số riêng: Razorplate 30% × 325% (trung bình)
 ```
 

@@ -1398,7 +1398,7 @@
       const ov = { skill: id, arsenal: x.ars || r.arsenal, dtype: cdef.partType(x, e, r.dtype), ...(x.burst ? (x.main ? null : { extra: true }) : { dot: true }), ...(x.part ? { part: x.part } : null) };
       const key = JSON.stringify(ov), rr = seen[key] || (seen[key] = poolsOf(run(v, ov), cr));
       const b1 = x.flat ? x.flat * rr.out.main_stat_multiplier / 100 : base1(rr.out); // flat: đòn tính theo Thorns thay cho Weapon Damage
-      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: x.flat || rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total * (x.burst ? rr.crit.k : 1) };
+      return { ...x, raw: x.pct, sec: x.sec || null, type: ov.dtype, kindName: x.burst ? 'Đòn phụ' : null, weapon: x.flat || rr.out.weapon_avg_damage, base: b1 * x.pct, pools: rr, final: b1 * x.pct * rr.total * (x.burst && !x.noCrit ? rr.crit.k : 1) };
     });
     const hitBase = base1(o) * p.hit, hitFinal = hitBase * ph.total * ph.crit.k;
     const directSum = hitFinal + dots.filter((x) => x.burst).reduce((a, x) => a + x.final, 0);
@@ -1594,11 +1594,11 @@
         if (gi && gi.active) {
           const gl = gi.g, sen = sentences(gl.desc);
           const own = gi.per && clsDef().glyphCond ? clsDef().glyphCond(sen[0]) : null;
-          if (gi.per) add({ key: `glyph:${bi}:per`, src: 'Glyph', label: `${gl.name} (${Math.round(gi.per.have)} ${gi.per.attr} trong bán kính)`, text: sen[0],
+          if (gi.per) add({ at: 'glyph:' + bi, key: `glyph:${gl.id}:per`, src: 'Glyph', label: `${gl.name} (${Math.round(gi.per.have)} ${gi.per.attr} trong bán kính)`, text: sen[0],
             bucket: own === 'op' ? 'overpower_add' : 'dmg_add_list', value: gi.per.value / 100, cond: own != null ? (own === 'op' ? null : own || null) : condFromSentence(gi.per.what + ' ' + sen[0].split(gi.per.text + '%')[1]) });
           const main2 = classifyPower(sen.slice(1).join(' '), 'glyph_mult_list', 1, 'glyph:' + gl.name);
-          main2.forEach((c, j) => add({ key: `glyph:${bi}:${j}`, src: 'Glyph', label: gl.name, text: plainBr(sen.slice(1).join(' ')), ...c }));
-          if (gl.bonus) classifyPower(gl.bonus, 'glyph_mult_list', 1, 'glyph:' + gl.name + '+').forEach((c, j) => add({ key: `glyph:${bi}:${main2.length + j}`, src: 'Glyph', label: gl.name + ' (Additional Bonus)', text: plainBr(gl.bonus), ...c,
+          main2.forEach((c, j) => add({ at: 'glyph:' + bi, key: `glyph:${gl.id}:${j}`, src: 'Glyph', label: gl.name, text: plainBr(sen.slice(1).join(' ')), ...c }));
+          if (gl.bonus) classifyPower(gl.bonus, 'glyph_mult_list', 1, 'glyph:' + gl.name + '+').forEach((c, j) => add({ at: 'glyph:' + bi, key: `glyph:${gl.id}:${main2.length + j}`, src: 'Glyph', label: gl.name + ' (Additional Bonus)', text: plainBr(gl.bonus), ...c,
             ...(gi.met ? null : { cond: 'other', unmet: `cần ${gi.need} ${gi.attr} trong bán kính, có ${Math.round(gi.have)}` }) }));
         }
       });

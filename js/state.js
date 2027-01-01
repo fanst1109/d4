@@ -126,6 +126,11 @@
       const oc = nv.calc || {};
       nv.calc = {};
       ['skill', 'dtype', 'arsenal', 'off', 'on'].forEach((k) => { if (k in oc) nv.calc[k] = oc[k]; });
+      // dấu tick tay của glyph: bản cũ nhớ theo vị trí board → theo glyph đang gắn ở đó (đổi glyph thì dấu cũ không dính sang)
+      ['off', 'on'].forEach((k) => Object.keys(nv.calc[k] || {}).forEach((x) => {
+        const m = x.match(/^glyph:(\d+):(.+)$/), g = m && (nv.paragon.boards[m[1]] || {}).glyph;
+        if (m) { nv.calc[k] = { ...nv.calc[k] }; delete nv.calc[k][x]; if (g) nv.calc[k][`glyph:${g}:${m[2]}`] = true; }
+      }));
       const t = nv.talisman = Object.assign({ seal: null, charms: [] }, nv.talisman);
       t.charms = (t.charms || []).slice(0, 6);
       while (t.charms.length < 6) t.charms.push(null);

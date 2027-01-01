@@ -109,5 +109,5 @@ Nhánh miễn phí: Gospel of the Devotee (mọi nhánh phụ của Basic Skill)
 Thorns = Σ "+N Thorns" (đồ, Paragon, Spiked Armor, Bone Prison Mod1 tính 1 quái, Iron Maiden Mod1) × (1 + Σ "+N% Thorns")
 Iron Maiden Mod1: cộng 100% Thorns vào cả đòn khi quái đánh và đòn định kỳ (datamine SF14 = % × Weapon Damage + 100% × Thorns)
 Bone Prison Mod1: 1 khúc xương vỡ = 100% Thorns
-Cách nhân như Paladin (FORMULA-paladin): Thorns thay chỗ Weapon Damage, còn lại như đòn của skill. Không tính: Thorns riêng của Skeleton Defender, Golem
+Cách nhân như Paladin (FORMULA-paladin): Thorns thay chỗ Weapon Damage, còn lại như đòn của skill, không Crit. Không tính: Thorns riêng của Skeleton Defender, Golem
 ```

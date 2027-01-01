@@ -235,7 +235,7 @@
     },
     // Shield of Retribution: xung % Thorns trên đường bay. 6 xung trong 3 giây (datamine: 0.5 giây × 6)
     [BSHIELD]: (d, t, e) => { return { hit: dealing(t('UpgradeB')) || N(t('UpgradeC'), /bursting for ([\d.]+)%/) || dealing(d),
-      more: P.kit.thornsHits([K.cond('shield', e) && direct('Thorns', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { count: 6 })], () => thorns(e)) }; },
+      more: P.kit.thornsHits([K.cond('shield', e) && direct('Thorns', N(t('UpgradeC'), /pulsing ([\d.]+)% of your Thorns/), { count: 6 })], () => thorns(e), true) }; },
     // Fortress C: 500% Thorns mỗi giây, đủ thời gian (A −50%, Upgrade4 +4 giây trước khi giảm). Defiance Aura C: nova 500% khi bấm
     [FORTRESS]: (d, t, e) => { const sec = (N(d, /around you for ([\d.]+) seconds/) + N(t('Upgrade4'), /by ([\d.]+) seconds/)) * (t('UpgradeA') ? 0.5 : 1);
       return { hit: 0, more: P.kit.thornsHits([direct(`Thorns (${+sec.toFixed(1)} giây)`, N(t('UpgradeC'), /take ([\d.]+)% of your Thorns/), { count: sec })], () => thorns(e)) }; },

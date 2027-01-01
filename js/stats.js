@@ -379,12 +379,12 @@
       if (bk.hitPct || !bk.dots.length) cols.push({ label: 'Hit', sub: P.calc.BASE_SKILL, p: bk.poolsHit });
       const seen = new Map();
       bk.dots.filter((x) => !x.derived).forEach((x) => { if (!seen.has(x.pools)) seen.set(x.pools, []); seen.get(x.pools).push(x); });
-      seen.forEach((xs, p) => cols.push({ label: kindOf(xs[0]), sub: xs.map((x) => x.label).join(' + '), p, imbue: xs[0].imbue, pot: xs[0].potency || 1 }));
+      seen.forEach((xs, p) => cols.push({ label: kindOf(xs[0]), sub: xs.map((x) => x.label).join(' + '), p, imbue: xs[0].imbue, noCrit: xs[0].noCrit, pot: xs[0].potency || 1 }));
     } else {
       cols.push({ label: 'Hit', sub: '', p: { src: res.src, add: out.additive_bucket_multiplier, gear: out.gear_vuln_bucket * out.gear_dot_bucket * out.gear_elem_bucket, ind: out.independent_multiplier, vuln: res.inp.is_vuln ? P.calc.VULN_FACTOR : 1 } });
     }
-    // Crit: đòn Hit và vụ nổ infection (sát thương trực tiếp); Overtime không Crit
-    cols.forEach((c) => { c.crit = c.label !== 'Overtime'; c.on = new Map(c.p.src.map((x) => [x.key, x.on])); });
+    // Crit: đòn Hit và vụ nổ infection (sát thương trực tiếp); Overtime và Thorns không Crit
+    cols.forEach((c) => { c.crit = c.label !== 'Overtime' && !c.noCrit; c.on = new Map(c.p.src.map((x) => [x.key, x.on])); });
     // bỏ dòng riêng của skill khác (Upgrade của Smoke Grenade không liên quan khi xem Rain of Arrows)
     const mine = new Set([].concat(...cols.map((c) => c.p.src.filter((x) => !x.foreign).map((x) => x.key))));
     const src = res.src.filter((x) => !x.foreign || mine.has(x.key));
@@ -750,7 +750,7 @@
           : [x.flat ? line('ow' + i, 'Thorns', num(x.flat), (x.flatFrom || []).map(([n, y], j) => line('ow' + i + ':' + j, esc(n), '+' + num(y), null, { go: P.goto.byName(n.replace(/ \(.*$/, '')) }))) : line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main)),
             line('ob' + i, 'Base damage', num(x.base) + ` <span class="d4-color-lightgray">(${x.flat ? 'Thorns' : 'Weapon'} × Skill % × ${esc(mainName)})</span>`, null, { tip: dmTip('Base damage', num(x.base), `${num(x.weapon || b.weapon)} × ${num(x.raw, 1)}% × ${num(b.main, 2)}<br>` + tipGray('Sát thương trước khi nhân các rổ bên dưới'), [], '') })];
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k), null, { go: P.goto.of(q.src || []), tip: dmTip(q.label, '×' + num(q.k, 2), tipGray('Potency của Imbuement: chỉ vào phần sát thương do Imbuement gây ra') + (q.src && q.src.length === 1 && q.src[0].text ? '<br>' + tipText(q.src[0].text) : ''), q.src || [], q.src && q.src[0].bucket === 'imbue_potency_add' ? '+' : 'x') })));
-        return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [typeLine, ...kids, ...poolKids('o' + i, x.pools, !!x.burst)], { cls: 'd4-color-green', cond: x.burst ? critNote : 'không Crit', condOn: true, go: dotGo(x), tip: dotTip(x) });
+        return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [typeLine, ...kids, ...poolKids('o' + i, x.pools, !!x.burst && !x.noCrit)], { cls: 'd4-color-green', cond: x.noCrit ? 'Thorns không Crit' : x.burst ? critNote : 'không Crit', condOn: true, go: dotGo(x), tip: dotTip(x) });
       });
       const rc = cl ? null : P.calc.resourceCost(sk.s, inp.skill_rank, res);
       const costLine = rc ? line('cost', rc.type + ' Cost', num(rc.value, 1) + (rc.perSec ? ' <span class="d4-color-lightgray">mỗi giây</span>' : ''), [
@@ -856,7 +856,7 @@
       if (x.derived) return;
       if (x.flat) F[pre + 'flat'] = { label: 'Thorns', k: x.flat, fmt: 'flat' };
       F[pre + 'pot'] = { label: 'Potency ' + x.label, k: (x.potParts || []).reduce((m, q) => m * q.k, 1), fmt: 'x' };
-      pool(pre, x.pools, !!x.burst);
+      pool(pre, x.pools, !!x.burst && !x.noCrit);
     });
     return F;
   }

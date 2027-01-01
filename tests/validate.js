@@ -1358,10 +1358,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const vers = Object.values(pd.glyphs).find((g) => g.name === 'Versatility').id;
     v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', 'Rogue_ShadowClone', null, null, null];
     v.paragon.boards = [{ id: brd('00'), x: 0, y: 0, rot: 0, glyph: vers, glyphLvl: 100, alloc: full(brd('00')) }, { id: brd('02'), x: 1, y: 0, rot: 0, glyph: null, glyphLvl: 100, alloc: full(brd('02')) }];
-    v.calc = { skill: 'Rogue_Flurry', on: { 'glyph:0:1': true }, off: {} };
+    v.calc = { skill: 'Rogue_Flurry', on: { ['glyph:' + vers + ':1']: true }, off: {} };
     const tricks = (sentry) => { v.skills.tree = { [nd('Rogue_ShadowClone')]: 1, [nd('Rogue_Flurry')]: 1, ...(sentry ? { [nd('Rogue_ShadowClone', 'UpgradeC')]: 1 } : {}) }; return P.calc.run(v).src.filter((x) => /^bar:(Marksman|Trap)$/.test(x.cond) && /Tricks/.test(x.label)).map((x) => x.on).join(); };
     const out = { no: tricks(false), yes: tricks(true) };
-    const b = P.calc.skillBreakdown(v), on = (p) => p.src.find((x) => x.key === 'glyph:0:1').on;
+    const b = P.calc.skillBreakdown(v), on = (p) => p.src.find((x) => x.key === 'glyph:' + vers + ':1').on;
     out.vers = [on(b.poolsHit), on(b.dots.find((x) => x.imbue === 'Poison').pools)];
     const g = v.gear.Chest = Object.assign(P.newGear('legendary'), { base: Object.values(d.bases).find((x) => x.itemType === 'ChestArmor' || /^Chest_Legendary/.test(x.id)).id });
     const tf = (id) => { g.transfig = [{ id }]; return P.calc.run(v).src.filter((x) => x.key.startsWith('Chest:Transfiguration')).map((x) => x.bucket + ' ' + x.value.toFixed(3)).join(); };
@@ -1460,8 +1460,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const id = Object.keys(pd.boards).find((i) => i.endsWith('_00')), def = pd.boards[id], canny = Object.values(pd.glyphs).find((g) => g.name === 'Canny').id;
     const sock = def.cells.findIndex((k) => k && pd.nodes[k].rarity === 'socket'), full = def.cells.map((c, k) => (c ? k : -1)).filter((k) => k >= 0);
     v.skills.bar = ['Rogue_Flurry', 'Rogue_PoisonImbue', null, null, null, null];
-    const at = (alloc, on) => { v.calc = { skill: 'Rogue_Flurry', on: on || {} }; v.paragon.boards = [{ id, x: 0, y: 0, rot: 0, glyph: canny, glyphLvl: 100, alloc }]; return P.calc.run(v).src.filter((x) => x.key.startsWith('glyph:0:')).map((x) => [x.key.slice(8), x.label, +(x.value * 100).toFixed(1), x.on, x.unmet || ''].join('|')); };
-    const few = at([sock], { 'glyph:0:1': true }), all = at(full);
+    const at = (alloc, on) => { v.calc = { skill: 'Rogue_Flurry', on: on || {} }; v.paragon.boards = [{ id, x: 0, y: 0, rot: 0, glyph: canny, glyphLvl: 100, alloc }]; return P.calc.run(v).src.filter((x) => x.key.startsWith('glyph:' + canny + ':')).map((x) => [x.key.slice(canny.length + 7), x.label, +(x.value * 100).toFixed(1), x.on, x.unmet || ''].join('|')); };
+    const few = at([sock], { ['glyph:' + canny + ':1']: true }), all = at(full);
     P.app.setTab('paragon'); P.changed('paragon');
     const label = document.querySelector('#sec-paragon .d4t-right-labels .d4t-stats').textContent.replace(/\s+/g, ' ').trim();
     const tipOf = () => { document.querySelector('#sec-paragon .d4t-node.d4t-socket').dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); const t = document.querySelector('.tooltip.show .pg-socket').textContent.replace(/\s+/g, ' '); P.hideTip(); return t; };

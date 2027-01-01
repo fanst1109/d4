@@ -113,7 +113,7 @@ Số % ở rank 1. Nhánh ghi "thay" thì bỏ đòn gốc. Nhiều đòn phụ 
 - Hệ sát thương: theo skill, riêng các nhánh sau đổi hệ (tag Damage_Override_* của datamine):
   Blessed Shield C (Shield of Retribution), Divine Lance B, Falling Star B → Physical; Advance C, Shield Charge B → Holy.
 - Shield of Retribution: là Juggernaut Skill (không còn Judicator), không kích nổ Judgement.
-- Retribution không tính. Đòn Thorns: Shield of Retribution · Fortress C 500% mỗi giây × 8 giây (Upgrade4 +4 giây, A × 50%) · nova của Defiance Aura C 500%.
+- Retribution không tính. Đòn Thorns: Shield of Retribution · Fortress C 500% mỗi giây × 8 giây (Upgrade4 +4 giây, A × 50%) · nova của Defiance Aura C 500%. Chỉ Shield of Retribution có Crit, 2 đòn kia không Crit.
 - Các đòn Thorns (ví dụ là xung của Shield of Retribution; cách nhân theo maxroll: Thorns thay chỗ Weapon Damage, còn lại như đòn của skill, có Crit):
   1 xung = Thorns × 70% (tăng theo rank) × Strength × các rổ của skill × hệ số riêng của Thorns
   Thorns = Σ "+N Thorns" (đồ, Paragon) + Spiked Armor + Lapa's Scripture × 20 stack (có Juggernaut Oath)
