@@ -291,6 +291,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
         if (hit) break;
       }
       P.changed('all');
+      if (br) { // Searing Impact: dòng ghi cách ra số, khớp số ở cột; Critical Damage (Meteorite) mở ra được, tích các hệ số = tổng
+        const q = P.calc.skillBreakdown(v, hit).dots, m = q.find((x) => x.label === 'Meteorite'), bn = q.find((x) => x.label === 'Meteorite · Burning');
+        const row = [...document.querySelectorAll('.dm-extra')].find((x) => x.textContent.includes(asp)), crit = [...document.querySelectorAll('.sk-line')].find((x) => x.dataset.id === 'cb0');
+        if (!crit.classList.contains('expanded')) crit.querySelector('.sk-toggle').click();
+        const f = Object.fromEntries([...document.querySelectorAll('.sk-line')].filter((x) => /^cb0:/.test(x.dataset.id)).map((x) => [x.dataset.id.slice(4), x.querySelector('.sk-value').textContent]));
+        const k = (s) => parseFloat(s.replace(/[×,]/g, ''));
+        o.note = ((z) => !!z && Math.abs(m.raw * z[1] / 100 - bn.raw) < 0.1 && Math.abs(k(z[2]) - bn.raw) < 0.1)(row.textContent.match(/mỗi Meteorite × ([\d.]+)% × \d+ = ([\d,.]+)% vũ khí, trong 4s/)) && !/\+[\d,.]+%$/.test(row.textContent);
+        o.crit = Math.abs(k(f.f) * k(f.g) * k(f.i) * k(f.a) / k(f.t) - 1) < 0.02;
+      }
       o[asp] = !!hit && [...document.querySelectorAll('.dm-extra .dm-name')].some((x) => x.textContent === asp);
     }
     await D4READY(keep.cls); P.setBuild(keep);
@@ -298,7 +307,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return { o, v: [C('Ring_Unique_Generic_105_x2'), C('Gloves_Unique_Generic_002'), C('Amulet_Unique_Generic_102')] };
   });
   check('Damage Modifiers: aspect tạo đòn riêng (Searing Impact…) có dòng ở nhóm "Đòn thêm"', Object.values(ext.o).every((x) => x), JSON.stringify(ext.o));
-  check('Signet of Pelghain 24 stack (Stagger 2 lần × 12 giây), Fists of Fate trung bình, Blood-Mad Idol kèm Berserking 25%', ext.v[1] === '0.955' && ext.v[2] === '0.25,1.3' && ext.v[0] === '4.68', JSON.stringify(ext.v));
+  check('Signet of Pelghain 10 stack (Stagger 2 lần × 5 giây), Fists of Fate trung bình, Blood-Mad Idol kèm Berserking 25%', ext.v[1] === '0.955' && ext.v[2] === '0.25,1.3' && ext.v[0] === '1.95', JSON.stringify(ext.v));
   // bộ đọc mô tả chung: điều kiện và giá trị đúng cho cả aspect chưa build nào dùng (FORMULA §6.4c)
   const rd = await page.evaluate(async () => {
     const keep = P.clone(P.build); await D4READY('rogue'); P.setBuild(P.newBuild('rogue'));

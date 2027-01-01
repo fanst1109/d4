@@ -444,12 +444,20 @@
     const gearOf = (c) => c.p.gear * (critOn ? critGear(c) : 1), indOf = (c) => indBase(c.p) * (critOn ? critAll(c) / critGear(c) : 1);
     const totOf = (c, crit) => c.p.gear * c.p.add * indBase(c.p) * potOf(c) * (crit ? critAll(c) : 1);
     // đòn thêm: aspect / unique / set tạo ra đòn riêng (không phải hệ số nhân) → ghi % vũ khí ở đúng cột của đòn đó
+    // cách ra số % vũ khí của đòn: "393.8% mỗi Meteorite × 120% × 6 = 2,835.4% vũ khí, trong 4s"
+    const howMade = (q) => {
+      const from = bk.dots.find((y) => y !== q && y.raw && q.label.startsWith(y.label + ' · ')), n = q.count > 1 && q.each ? q.count : 1, one = q.each || q.raw;
+      const parts = from && from.each ? [`${num(from.each, 1)}% mỗi ${from.label}`, num(one / from.each * 100, 1).replace(/\.0$/, '') + '%'] : [num(one, 1) + '%'];
+      if (n > 1) parts.push(String(n));
+      return (parts.length > 1 ? parts.join(' × ') + ' = ' : '') + num(q.raw, 1) + '% vũ khí' + (q.sec ? `, trong ${num(q.sec, 1).replace(/\.0$/, '')}s` : '');
+    };
     const extraRows = (bk ? P.calc.partSources(P.variant(), bk.id) : []).map((x) => {
       const val = cols.map((c) => x.add.filter((a) => (a.label === '' ? c.label === 'Hit' : bk.dots.some((q) => q.label === a.label && q.pools === c.p && !(c.label === 'Hit')))).reduce((t, a) => t + a.pct, 0));
       const der = x.add.filter((a) => a.label[0] === '>').reduce((t, a) => t + a.pct, 0);
       if (!der && !val.some((y) => Math.abs(y) > 1e-6)) return null;
-      const tr = h('tr.dm-row.dm-extra', h('td', h('span.dm-fixed', h('span.dm-name', x.name), h('span.dm-note', der ? `thêm ${num(der, 1)}% sát thương trực tiếp thành sát thương theo thời gian` : x.add.some((a) => a.isNew) ? 'tạo ra đòn này' : 'đổi % của đòn này'))),
-        val.map((y) => cell(y ? (y > 0 ? '+' : '−') + num(Math.abs(y), 1) + '%' : '—', !!y)));
+      const nw = x.add.find((a) => a.isNew && a.label), made = nw && bk.dots.find((q) => q.label === nw.label);
+      const tr = h('tr.dm-row.dm-extra', h('td', h('span.dm-fixed', h('span.dm-name', x.name), h('span.dm-note', der ? `thêm ${num(der, 1)}% sát thương trực tiếp thành sát thương theo thời gian` : made ? 'tạo ra đòn này: ' + howMade(made) : 'đổi % của đòn này'))),
+        val.map((y) => cell(y ? (made ? '' : y > 0 ? '+' : '−') + num(Math.abs(y), 1) + '%' : '—', !!y)));
       P.tip(tr, tip(x.name, '', `<span class="d4-color-lightgray">Phần % vũ khí của đòn có được nhờ món này; đã tính vào sát thương cuối</span><br>${esc(x.text)}`, [], ''));
       return tr;
     }).filter(Boolean);
@@ -614,6 +622,19 @@
             line('bp2', 'Nhóm 2 · Cast Speed', pct(Math.min(bp.b2, 1)) + gray('/ tối đa 100%'), srcLines(res, 'as_bucket_2_list'))]),
           line('bpt', 'Các mốc', `${bp.i + 1} / ${bp.rows.length}` + gray('· nguồn: bảng đo của maxroll, "ước tính" = tính từ animation'), bp.rows.map((r, i) =>
             line('bpr' + r.frames, `${r.frames} khung`, `${num(r.need, 1)}%` + gray(`· ${perSec(r.frames)}${r.est ? ' · ước tính' : ''}${i === bp.i ? ' · đang ở đây' : ''}`), null, { cls: i === bp.i ? 'd4-color-green' : '' })))]);
+      // Crit: sát thương không Crit × các hệ số chỉ đòn Crit mới có
+      const critKids = (pre, flat, p) => {
+        const o = p.out, all = o.non_crit_damage ? o.crit_damage / o.non_crit_damage : P.calc.CRIT_FACTOR, r = { src: p.src };
+        const add = o.additive_bucket_multiplier_crit ? o.additive_bucket_multiplier_crit / o.additive_bucket_multiplier : 1, g = o.gear_crit_bucket || 1;
+        return [
+          line(pre + ':n', 'Sát thương không Crit', num(flat)),
+          line(pre + ':f', 'Critical Factor', xv2(1.5) + gray('mặc định của game')),
+          line(pre + ':g', 'Critical Strike Damage — gear [x]', xv2(g), srcLines(r, 'gear_crit_mult_list')),
+          line(pre + ':i', 'Critical Strike Damage — aspect / unique / paragon [x]', xv2(all / 1.5 / g / add), srcLines(r, 'crit_ind_list')),
+          line(pre + ':a', 'Critical Strike Damage [+]', xv2(add) + gray(`+${pct(sumOf(r, 'dmg_add_list', (x) => x.cond === 'crit'))} vào rổ Additive`), srcLines(r, 'dmg_add_list', (x) => x.cond === 'crit')),
+          line(pre + ':t', 'Tổng hệ số Crit', xv2(all)),
+        ];
+      };
       return h('div.calc-content',
         params,
         h('div.sk-tree',
@@ -627,12 +648,10 @@
           })),
           line('tot', 'Sát thương cuối', num(b.total) + ` <span class="d4-color-lightgray">(${[...(b.hitPct || !b.dots.length ? ['Hit'] : []), ...new Set(b.dots.map(kindOf))].join(' + ')}, không Crit)</span>`, null, { cls: 'd4-color-green' }),
           b.hitPct || !b.dots.length ? line('cdmg', 'Critical Damage (Hit)', num(out.crit_damage * k), [
-            line('cf', 'Critical Factor', '+50%<span class="d4-color-lightgray">[x]</span>'),
-            line('cadd', 'Critical Strike Damage [+]', '+' + pct(sumOf(res, 'dmg_add_list', (x) => x.cond === 'crit')), srcLines(res, 'dmg_add_list', (x) => x.cond === 'crit')),
-            line('cind', 'Critical Strike Damage [x]', xv2(multOf(res, 'crit_ind_list')), srcLines(res, 'crit_ind_list')),
+            ...critKids('ch', b.hitFinal, b.poolsHit),
             line('ccc', 'Critical Chance', pct(out.effective_crit_chance, 2), srcLines(res, 'crit_chance'))], { cls: 'd4-color-green' }) : null,
           // vụ nổ infection cũng Crit được (Overtime thì không)
-          b.dots.filter((x) => x.burst).map((x, i) => line('cb' + i, `Critical Damage (${x.kindName ? esc(x.label) : 'Nổ'})`, num(x.pools.out.non_crit_damage ? x.final * x.pools.out.crit_damage / x.pools.out.non_crit_damage : x.final * P.calc.CRIT_FACTOR), null, { cls: 'd4-color-green' }))));
+          b.dots.filter((x) => x.burst).map((x, i) => line('cb' + i, `Critical Damage (${x.kindName ? esc(x.label) : 'Nổ'})`, num(x.pools.out.non_crit_damage ? x.final * x.pools.out.crit_damage / x.pools.out.non_crit_damage : x.final * P.calc.CRIT_FACTOR) + gray(x.count > 1 ? `khi cả ${x.count} đòn đều Crit` : 'khi đòn này Crit'), critKids('cb' + i, x.final, x.pools), { cls: 'd4-color-green' }))));
     }
 
     function skills() {

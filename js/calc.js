@@ -319,8 +319,8 @@
   const classifyLine = (text, mainStat) => memoText('L|' + mainStat + '|' + text, () => readLine(text, mainStat));
   // đồ dùng chung mọi class mà câu mô tả đọc máy sẽ sai điều kiện: n = mọi số "N%" theo thứ tự (đã chia 100)
   const pctsOf = (html) => [...P.plain(rawVals(String(html || ''))).matchAll(/([\d.]+)%/g)].map((m) => parseFloat(m[1]) / 100);
-  // Boss chỉ bị Frozen lúc Stagger: tính 2 lần Stagger, mỗi lần 12 giây (FORMULA §4.2)
-  const STAGGER_SECONDS = 12, STAGGER_TIMES = 2;
+  // Boss chỉ bị Frozen lúc Stagger: tính 2 lần Stagger, mỗi lần 5 giây (FORMULA §4.2)
+  const STAGGER_SECONDS = 5, STAGGER_TIMES = 2;
   const COMMON_FX = {
     Razorplate: () => [], // chỉ Thorns
     "Locran's Talisman": (b, n) => [{ bucket: 'crit_ind_list', value: n[0], cond: 'crit' }],

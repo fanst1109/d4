@@ -204,7 +204,7 @@ overpower_mult_factor = prod(1 + (overpower_stacks * y_i))
 # Boss Stagger:
 # Boss miễn nhiễm khống chế (Knockdown, Stun, Freeze, Daze...) khi chưa đầy thanh Stagger.
 # Khi Boss bị Stagger (thanh vàng đầy): mặc định thỏa mãn TẤT CẢ điều kiện khống chế cùng lúc.
-# 1 lần Stagger tính 12 giây (chưa có nguồn chính thức; hằng số STAGGER_SECONDS trong calc.js).
+# 1 lần Stagger = 5 giây (hằng số STAGGER_SECONDS trong calc.js).
 ```
 
 ### 4.3 Attack Speed & Expected DPS
@@ -352,7 +352,7 @@ Chung cho MỌI aspect, MỌI class:
 ```text
 - Item / aspect / charm có hiệu ứng cộng dồn ("stacking up to N times", "for each stack … up to N"): luôn tính ở số stack tối đa.
   Mô tả không ghi số tối đa thì lấy theo cơ chế game (maxroll): Ferocity tối đa 4 stack (Scoundrel's Kiss 19.5% × 4 = 78%[x]).
-  Ngoại lệ Signet of Pelghain: 1 stack mỗi giây quái bị Frozen (tối đa 100), tính theo boss bị Stagger 2 lần = 24 giây: 19.5% × 24 = 468%[x].
+  Ngoại lệ Signet of Pelghain: 1 stack mỗi giây quái bị Frozen (tối đa 100), tính theo boss bị Stagger 2 lần = 10 giây: 19.5% × 10 = 195%[x].
   giá trị = giá trị mỗi stack × N (cộng trong cùng nguồn), vd Crown of Lucion: 9.75%[x] × 6 = 58.5%[x].
 - "This bonus increases to N%[x] against Healthy / Injured / Crowd Controlled enemies", "is doubled against Bosses": vẫn 1 dòng,
   đủ điều kiện thì lấy mức cao.
@@ -422,7 +422,7 @@ Dùng chung cho bảng Multiplicative ở Damage Modifiers và ở Calculations,
 
 ### 7.1b Nhóm "Đòn thêm" (mọi class)
 
-Aspect / unique / charm / bonus set tạo ra hoặc đổi một đòn riêng (Burning của Aspect of Searing Impact, echo của Deathless Visage…) không phải hệ số nhân nên không nằm trong 3 rổ. Bảng Damage Modifiers ghi ở nhóm "Đòn thêm", số là **% vũ khí** của phần đó, đặt đúng cột của đòn. Cách tìm: tháo thử từng món rồi so các đòn của skill.
+Aspect / unique / charm / bonus set tạo ra hoặc đổi một đòn riêng (Burning của Aspect of Searing Impact, echo của Deathless Visage…) không phải hệ số nhân nên không nằm trong 3 rổ. Bảng Damage Modifiers ghi ở nhóm "Đòn thêm", số là **% vũ khí** của phần đó, đặt đúng cột của đòn. Dòng ghi luôn cách ra số, vd "393.8% mỗi Meteorite × 120% × 6 = 2,835.4% vũ khí, trong 4s". Cách tìm: tháo thử từng món rồi so các đòn của skill.
 Ví dụ Searing Impact: Meteorite 87.5% × 6 viên × 120% = 630% thành Burning trong 4 giây.
 
 ### 7.2 Icon skill đổi theo Upgrade
