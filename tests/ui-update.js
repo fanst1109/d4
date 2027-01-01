@@ -197,6 +197,8 @@ module.exports = async ({ browser, URL, OUT, check }) => {
 
   const phone = async (w) => {
     const g = await open({ viewport: { width: w, height: 800 }, isMobile: true, hasTouch: true });
+    const bar = await g.evaluate(() => { const c = P.$('.classbar').getBoundingClientRect(), [x, y] = ['.cb-list', '.cb-new'].map((q) => P.$(q).getBoundingClientRect()); return [x.left >= c.left && y.right <= c.right, Math.round(x.top) === Math.round(y.top)]; });
+    check('Điện thoại ' + w + 'px: nút Danh sách build và Build mới nằm gọn 1 hàng trong thanh class', bar.every(Boolean), JSON.stringify(bar));
     await g.evaluate((b) => P.setBuild(b), sample);
     const wide = [];
     for (const t of ['gear', 'skills', 'paragon', 'merc', 'compare']) {

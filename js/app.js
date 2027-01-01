@@ -66,6 +66,7 @@
     }, list.map((x) => h('option', { value: x.id, selected: x.id === cur, title: x.id }, label(x))));
   }
 
+  const cbIcon = (d) => h('span.cb-ic', { html: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>` });
   function classBar() {
     const b = P.build;
     const data = P.data();
@@ -87,8 +88,8 @@
       h('span.cb-sep'),
       h('div.cb-item', h('span.cb-label', 'Data'), dataPicker(data)),
       h('span.grow'),
-      h('button.btn.link', { onclick: myBuilds }, '◎ Danh sách build'),
-      h('button.btn.link', { onclick: () => { if (confirm('Tạo build trống mới? (build hiện tại vẫn còn nếu đã lưu)')) { P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } } }, '＋ Build mới'));
+      h('button.btn.cb-list', { onclick: myBuilds }, cbIcon('M2 3h12M2 8h12M2 13h12'), 'Danh sách build'),
+      h('button.btn.cb-new', { onclick: () => { if (confirm('Tạo build trống mới? (build hiện tại vẫn còn nếu đã lưu)')) { P.store.currentId = null; P.setBuild(P.newBuild(P.build.cls)); } } }, cbIcon('M8 2v12M2 8h12'), 'Build mới'));
   }
 
   // ---------- section ----------
