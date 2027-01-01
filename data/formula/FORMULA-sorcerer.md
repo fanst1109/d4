@@ -44,7 +44,7 @@
 Tổng = đòn chính + Σ đòn phụ + Σ Damage Over Time, mỗi thứ trúng 1 lần (như bảng của maxroll); số lần cố định thì nhân. Không có đòn chính → tính 1 viên (FORMULA §7.1c).
   đòn_i = Weapon Damage × %_i × Main Stat × rổ_i          (% theo rank skill)
 - Ice Spike luôn Cold, Meteorite luôn Fire, là sát thương TRỰC TIẾP, có rổ riêng.
-- Aspect of Searing Impact: thêm Burning = x% của Meteorite trong 4 giây.
+- Aspect of Searing Impact: thêm Burning = x% của Meteorite trong 4 giây. Là DoT: nhân các rổ của Overtime, KHÔNG Crit (user chốt).
 ```
 
 | Skill | Cách đếm |
