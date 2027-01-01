@@ -400,7 +400,7 @@
     const cell = (txt, on) => h('td.dm-c' + (on ? '' : '.no'), txt);
     // header lớn; có f → ghi luôn hệ số của rổ ở từng cột (thay dòng tổng ở cuối)
     const head = (badge, cls, title, desc, f) => {
-      const txt = [h('span.dm-badge', badge), h('span.dm-title', title), h('span.dm-desc', desc)];
+      const txt = [h('span.dm-badge', badge === '[*]' ? ['[', h('span.dm-ast', '*'), ']'] : badge), h('span.dm-title', title), h('span.dm-desc', desc)];
       return f ? h('tr.dm-gh.dm-foot.' + cls, h('td', txt), cols.map((c) => h('td.dm-c', f(c)))) : h('tr.dm-gh.' + cls, h('th', { colSpan: 2 + cols.length }, txt));
     };
     // ô cuối dòng: nút ↗ đi tới gốc của bonus (js/goto.js)

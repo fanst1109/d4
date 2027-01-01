@@ -1093,7 +1093,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 
 /* Damage Modifiers dạng bảng: cột Hit (skill) · Overtime (DoT của skill / DoT của Imbuement) */
 .dm-tablewrap { overflow-x: auto; margin: 4px 0 10px; }
-.dm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dm-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .dm-table th, .dm-table td { padding: 5px 8px; text-align: left; border-bottom: 0; }
 .dm-table .dm-c { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; min-width: 110px; }
 .dm-table .dm-colh th { color: var(--grey-3); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; vertical-align: bottom; border-bottom: 1px solid #333; }
@@ -1109,6 +1109,14 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-gh .dm-desc { color: #85858c; font-size: 12px; margin-left: 10px; }
 .dm-table .dm-row td { color: #dadade; }
 .dm-table .dm-row:nth-child(even) td { background: #19191c; }
+/* mọi dòng cao bằng nhau, tên và số thẳng hàng giữa */
+.dm-table .dm-row td { height: 32px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; vertical-align: middle; line-height: 20px; }
+.dm-table .dm-row label, .dm-table .dm-row .dm-fixed { vertical-align: middle; }
+.dm-table .dm-row .dm-chk { margin: 0; }
+.dm-table .dm-row .go-btn { display: block; margin-left: auto; }
+.dm-table .dm-gh > *, .dm-table .dm-sh td { vertical-align: middle; }
+.dm-table .dm-gh .dm-badge, .dm-table .dm-gh .dm-title, .dm-table .dm-gh .dm-desc { vertical-align: middle; }
+.dm-table .dm-ast { position: relative; top: .2em; }
 /* header lớn (Additive, Multiplier…) sát trái, dòng con và header nhóm lùi vào 1 bậc */
 .dm-table .dm-gh > :first-child, .dm-table .dm-colh th:first-child, .dm-table .dm-total td:first-child { padding-left: 10px; }
 .dm-table .dm-row td:first-child, .dm-table .dm-sh td:first-child { padding-left: 18px; }

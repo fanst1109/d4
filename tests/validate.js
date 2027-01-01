@@ -2294,6 +2294,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const cut = (re) => { tick(re); const r = +(tot() / t0).toFixed(3), sub = S('.dm-sub.off').length; tick(re); return [r, sub, tot() === t0]; };
     o.base = cut(/^Ferocity \(4/); o.more = cut(/stack Ferocity/); o.op = cut(/^Overpower \(4/);
     tick(/^Overpower \(4/); o.op0 = P.calc.run(P.variant()).ctx.overpower; tick(/^Overpower \(4/);
+    { const c = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }, rs = S('.dm-row'); o.even = [new Set(rs.map((r) => r.getBoundingClientRect().height)).size, Math.max(...rs.map((r) => Math.abs(c(r) - c(r.querySelector('.dm-name')))))]; }
     o.heads = S('.dm-sh td:first-child').map((x) => x.textContent);
     // dòng "+N maximum Resolve / Ferocity" của seal, aspect, unique, bonus set; bỏ tick thì trừ
     const info = (k, off) => { const e = Object.assign(Object.create(P.calc.classEnv(P.variant(), P.data())), { ctx: { off: off || {}, on: {} } }); return P.calc.stackInfo(e, k); };
@@ -2311,6 +2312,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     stackUi.rows.join() === 'Ferocity (4 stack),Ferocious Aspect (+12 stack Ferocity)|sub' && stackUi.base[0] < stackUi.more[0] && stackUi.more[0] < 1 && stackUi.op[0] < 1 && stackUi.op0 === 0 && [stackUi.base, stackUi.more, stackUi.op].every((x) => x[1] >= 1 && x[2]), JSON.stringify(stk));
   check('Stack tối đa đọc mọi nguồn: seal Arms of Arreat 8 + 3 Resolve (bỏ tick → 8), Rezoka 4 + 3 + 2 Ferocity, Righteous Will 8 + 3 + 2 Resolve',
     stackUi.barb === 11 && stackUi.barbOff === 8 && stackUi.spirit === 9 && stackUi.pala === 13, JSON.stringify([stackUi.barb, stackUi.barbOff, stackUi.spirit, stackUi.pala]));
+  check('Damage Modifiers: mọi dòng cao bằng nhau, tên nằm giữa dòng', stackUi.even[0] === 1 && stackUi.even[1] <= 1, JSON.stringify(stackUi.even));
   check('Multiplicative chia nhóm có header nhỏ, đúng thứ tự §7.1', stackUi.heads.join('|') === 'Mặc định của game|Season item|Mythic|Aspect|Charm - Seal|Paragon|Glyph|Skill tree · Gem · Rune · Mercenary · khác', JSON.stringify(stackUi.heads));
   // ---- Mọi class: Maximum resource = (gốc + Σ) × (1 + Σ %), Melted Heart of Selig = +100%; aspect +50% trên Amulet, +100% trên vũ khí 2 tay ----
   const res8 = await page.evaluate(async () => {
