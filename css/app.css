@@ -511,6 +511,12 @@ select.input { cursor: pointer; }
 .ed-line { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #1d1d1f; font: 16px/1.3 DiabloSerif, Georgia, serif; color: var(--d4-white); }
 .ed-line .bul { width: 18px; height: 18px; flex: none; background: url(../assets/ui/tt-bullets.webp) -18px 0 / 198px 36px; }
 .ed-line .bul.implicit { background-position: 0 0; }
+/* tay cầm đổi vị trí modifier (maxroll .d4t-drag-handle): 2 × 3 chấm */
+.ed-line .drag-handle { appearance: none; border: 0; padding: 0; flex: none; width: 19px; height: 24px; margin: -4px -4px -4px -6px; cursor: grab; touch-action: none; color: #6f6f74;
+  background: radial-gradient(circle, currentColor 1.4px, transparent 1.9px) 0 0 / 6px 6px repeat content-box; padding: 3px 3px 3px 4px; }
+.ed-line .drag-handle:hover, .ed-line .drag-handle:focus-visible { color: var(--d4-white); }
+.ed-line.dragging { position: relative; z-index: 3; background: #1b1b1e; box-shadow: 0 4px 14px rgba(0, 0, 0, .6); }
+.ed-line.dragging .drag-handle { cursor: grabbing; color: var(--d4-white); }
 .ed-line .bul.greater, .ed-line .bul.l-greater { background-position: -18px -18px; }
 .ed-line .bul.l-crit { background-position: -180px 0; }
 .ed-line .bul.l-greater-crit { background-position: -162px 0; }

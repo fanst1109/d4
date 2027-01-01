@@ -408,6 +408,52 @@
     // dòng Transfiguration không nâng được: vẫn hiện nút mờ để biết lý do
     const lockedMw = (why) => h('button.buff.locked', { type: 'button', title: why, 'aria-label': why, onclick: () => P.toast(why, 'warn') });
 
+    // Đổi chỗ dòng modifier như maxroll (.d4t-drag-handle): chỉ đổi thứ tự. Nguồn bật / tắt tay ở Stats lưu theo số thứ tự dòng → đi theo dòng
+    function moveAffix(from, to) {
+      if (from === to) return;
+      ensureCustom();
+      g.affixes.splice(to, 0, g.affixes.splice(from, 1)[0]);
+      const at = (i) => (i === from ? to : from < to ? (i > from && i <= to ? i - 1 : i) : (i >= to && i < from ? i + 1 : i)), pre = `${slot}:Gear:`;
+      ['on', 'off'].forEach((k) => {
+        const m = (v.calc || {})[k];
+        if (m) v.calc[k] = Object.fromEntries(Object.entries(m).map(([id, x]) => [id.startsWith(pre) ? id.slice(0, pre.length) + id.slice(pre.length).replace(/^\d+/, (n) => at(+n)) : id, x]));
+      });
+      openSec = null; commit(); draw();
+    }
+    function dragHandle(i) {
+      const focusAt = (n) => { const b = dlg.querySelectorAll('.ed-sec[data-sec=affixes] .drag-handle')[n]; if (b) b.focus(); };
+      return h('button.drag-handle', {
+        type: 'button', title: 'Kéo để đổi vị trí (hoặc phím ↑ ↓)', 'aria-label': 'Đổi vị trí dòng',
+        onkeydown: (e) => {
+          const to = i + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0);
+          if (to === i) return;
+          e.preventDefault();
+          if (to >= 0 && to < P.calc.affixList(g, D()).length) { moveAffix(i, to); focusAt(to); }
+        },
+        onpointerdown: (e) => {
+          if (e.button) return;
+          e.preventDefault();
+          const hd = e.currentTarget, row = hd.closest('.ed-line'), rows = [...row.parentElement.querySelectorAll(':scope > .ed-line')];
+          const box = rows.map((r) => r.getBoundingClientRect()), y0 = e.clientY;
+          let to = i;
+          hd.focus(); hd.setPointerCapture(e.pointerId); row.classList.add('dragging');
+          const move = (ev) => {
+            const dy = Math.max(box[0].top - box[i].top, Math.min(box[box.length - 1].bottom - box[i].bottom, ev.clientY - y0));
+            const mid = box[i].top + box[i].height / 2 + dy;
+            to = i;
+            box.forEach((b, j) => { const c = b.top + b.height / 2; if (j > i && mid > c - box[i].height / 2) to = Math.max(to, j); if (j < i && mid < c + box[i].height / 2) to = Math.min(to, j); });
+            rows.forEach((r, j) => { const s = j === i ? dy : j > i && j <= to ? -box[i].height : j < i && j >= to ? box[i].height : 0; r.style.transform = s ? `translateY(${s}px)` : ''; });
+          };
+          const end = (ev) => {
+            hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', end); hd.removeEventListener('pointercancel', end);
+            rows.forEach((r) => { r.style.transform = ''; }); row.classList.remove('dragging');
+            if (ev.type === 'pointerup' && to !== i) { moveAffix(i, to); focusAt(to); }
+          };
+          hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
+        },
+      });
+    }
+
     function lineRow(key, arr, i, kind, line) {
       const l = arr[i];
       const q = P.calc.itemQuality(g, D());
@@ -417,6 +463,7 @@
       const txt = h('div.txt.' + (line.ucls || 'u0'), { html: line.text, title: 'Bấm để đổi affix', onclick: () => { openSec = repl ? null : key + '#' + i; draw(); } });
       if (line.range) numberEdit(txt, line, l);
       return h('div.ed-line' + (repl ? '.open.cbx' : ''),
+        kind === 'affix' && arr.length > 1 ? dragHandle(i) : null,
         h('span.bul.' + line.cls.split(' ')[0]),
         txt,
         h('div.ctl',

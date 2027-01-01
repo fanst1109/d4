@@ -81,6 +81,29 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     await g.keyboard.press('Escape');
     check('Unique mọi class: dòng "+N to <skill>" lên theo Quality 25 (+2 → +3) và Masterwork được (+2 → +4)', rank.n > 150 && !rank.bad.length && /^\+3 /.test(was) && /^\+4 /.test(now), JSON.stringify([rank, was, now]));
 
+    // ---- Kéo đổi vị trí dòng modifier: chỉ đổi thứ tự, sát thương và nguồn bật / tắt tay giữ nguyên ----
+    await g.evaluate(() => {
+      P.setBuild(P.newBuild('rogue'));
+      const v = P.variant(), t = P.data().skillTree.nodes;
+      v.skills.tree = { [t.findIndex((n) => n.power === 'Rogue_Barrage' && n.kind === 'skill')]: 5 }; v.skills.bar = ['Rogue_Barrage', null, null, null, null, null];
+      v.gear.Ring1 = Object.assign(P.newGear('legendary'), { base: Object.values(P.data().bases).find((x) => (x.slots || []).includes('Ring1')).id,
+        affixes: ['S04_Damage_All', 'S04_CoreStat_Dexterity', 'S04_Damage_to_Vulnerable', 'S04_ResourceGain'].map((id, i) => ({ id, ...(i === 2 ? { greater: true } : {}) })) });
+      v.gear.Ranged = Object.assign(P.newGear('legendary'), { base: '2HBow_Legendary_Generic_001' });
+      v.calc = { skill: 'Rogue_Barrage', on: {}, off: { 'Ring1:Gear:0:0': true } }; P.changed('all');
+    });
+    const ordNow = () => g.evaluate(() => { const v = P.variant(), b = P.calc.skillBreakdown(v); return { ids: v.gear.Ring1.affixes.map((x) => x.id.replace(/^S04_/, '') + (x.greater ? '*' : '')).join(), off: Object.keys(v.calc.off).join(), dmg: Math.round(b.total) }; });
+    await g.locator('[data-slot=Ring1]').click();
+    const ord = [await ordNow()], hands = g.locator('.ed-sec[data-sec=affixes] .drag-handle'), nHand = await hands.count();
+    const A = await hands.nth(0).boundingBox(), C = await hands.nth(2).boundingBox();
+    await g.mouse.move(A.x + 8, A.y + 10); await g.mouse.down(); await g.mouse.move(A.x + 8, A.y + 40); await g.mouse.move(C.x + 8, C.y + 10);
+    await g.screenshot({ path: OUT + '/14-drag-modifier.png' });
+    await g.mouse.up(); ord.push(await ordNow());
+    await g.keyboard.press('ArrowUp'); ord.push(await ordNow()); // tiêu điểm theo dòng vừa kéo
+    await g.keyboard.press('ArrowUp'); ord.push(await ordNow());
+    await g.keyboard.press('Escape');
+    check('Modifier của trang bị kéo / phím mũi tên đổi vị trí; sát thương và nguồn tắt tay không đổi', nHand === 4 && ord[0].dmg > 0 && ord.every((x) => x.dmg === ord[0].dmg) &&
+      ord[1].ids === 'CoreStat_Dexterity,Damage_to_Vulnerable*,Damage_All,ResourceGain' && ord[1].off === 'Ring1:Gear:2:0' && ord[2].off === 'Ring1:Gear:1:0' && JSON.stringify(ord[3]) === JSON.stringify(ord[0]), JSON.stringify([nHand, ord]));
+
     // ---- Poison Imbuement chỉ lấy Base damage của skill ra đòn (FORMULA-rogue R2) ----
     const poison = await g.evaluate(() => {
       const t = P.data().skillTree.nodes, at = (p, m) => t.findIndex((n) => n.power === p && (m ? n.mod === m : n.kind === 'skill')), TB = 'Rogue_TwistingBlades';
