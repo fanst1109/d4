@@ -276,7 +276,7 @@ torment_res_penalty   = 0
 #   kháng hệ X  = Round((Σ kháng X + Σ kháng mọi hệ + 0.4 × Intelligence) × (1 + Σ % kháng X + Σ % kháng mọi hệ))
 #   (2 và 0.4 = Core_Stat_Minor_Benefit_Scalar_Strength / _Intelligence của maxroll)
 effective_armor = max(0, total_armor - torment_armor_penalty)
-dr_armor = 0.9 * (1 - 1 / (1 + effective_armor / 5100))   # giảm sát thương vật lý, tiệm cận 90%
+dr_armor = 0.9 * (1 - 1 / (1 + effective_armor / 5100))   # giảm MỌI loại sát thương (từ Season 11, không chỉ vật lý), tiệm cận 90%
 
 # Kháng từng hệ (Fire / Cold / Lightning / Poison / Shadow / Physical), giá trị là số kháng (không phải %):
 effective_res = max(0, total_res - torment_res_penalty)
@@ -285,6 +285,9 @@ dr_res = 0.9 * (1 - 1 / (1 + effective_res / 1020))      # giảm sát thương 
 # Tổng giảm sát thương (Total Damage Reduction) & Máu hiệu dụng (EHP):
 total_dr = 1 - ((1 - dr_armor) * prod(1 - dr_sources_list))
 effective_hp = max_life / (1 - total_dr)
+
+# total_dr là phần giảm chung, chưa gồm kháng. Bị đánh bằng hệ X thì nhân thêm kháng hệ X:
+total_dr_X = 1 - (1 - total_dr) * (1 - dr_res_X)
 ```
 
 ---
