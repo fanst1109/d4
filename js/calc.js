@@ -819,7 +819,8 @@
     sorcerer: 'Willpower', barbarian: 'Willpower', necromancer: 'Willpower', paladin: 'Willpower' };
   const CRIT_STAT = { rogue: 'Intelligence', paladin: 'Intelligence', spiritborn: 'Strength', warlock: 'Strength',
     sorcerer: 'Dexterity', druid: 'Dexterity', barbarian: 'Dexterity', necromancer: 'Dexterity' };
-  function coreTotals(raw, cls) {
+  // { flat: gốc + Σ số cộng, inc: Σ % } của 4 chỉ số chính
+  function coreParts(raw, cls) {
     const bs = BASE_STATS[cls] || {};
     const t = { Strength: bs.str || 0, Dexterity: bs.dex || 0, Intelligence: bs.int || 0, Willpower: bs.wil || 0 };
     const inc = { Strength: 0, Dexterity: 0, Intelligence: 0, Willpower: 0 };
@@ -829,6 +830,10 @@
       const o = m[2] ? inc : t, x = m[2] ? +m[1] / 100 : +m[1];
       (m[3] === 'All Stats' ? CORE_NAMES : [m[3]]).forEach((k) => { o[k] += x; });
     });
+    return { flat: t, inc };
+  }
+  function coreTotals(raw, cls) {
+    const { flat: t, inc } = coreParts(raw, cls);
     CORE_NAMES.forEach((k) => { t[k] *= 1 + inc[k]; });
     return t;
   }
@@ -2050,6 +2055,6 @@
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
     textLines, formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, stackRed, luckyHit, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
-    GIVES_FEROCITY, stackInfo, stackMax, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
+    GIVES_FEROCITY, stackInfo, stackMax, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreParts, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };
 })(window.P);

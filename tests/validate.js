@@ -1167,6 +1167,30 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     return out.map((g) => g.t + ' (' + g.n + ')');
   });
   const dmDiag = await page.evaluate(() => { const c = {}; P.calc.collect(P.variant()).src.forEach((x) => { c[x.bucket] = (c[x.bucket] || 0) + 1; }); return JSON.stringify(c) + ' gear=' + Object.keys(P.variant().gear).length; });
+  // nút thu gọn cuối mỗi header: mặc định mở, đóng thì ẩn dòng của nhóm nhưng giữ hệ số; sửa build xong vẫn đóng
+  const folds = await page.evaluate(async () => {
+    const settle = () => Promise.all(document.querySelector('#sec-dmg').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))).then(() => new Promise((r) => setTimeout(r, 30)));
+    const T = () => document.querySelector('#sec-dmg .dm-table'), heads = () => [...T().querySelectorAll('.dm-gh')];
+    const rows = (n) => { const r = []; for (let x = heads().find((h) => h.querySelector('.dm-title').textContent === n).nextElementSibling; x && !x.matches('.dm-gh, .dm-total'); x = x.nextElementSibling) r.push(x.offsetHeight > 0); return r; };
+    const btn = (n) => heads().find((h) => h.querySelector('.dm-title').textContent === n).querySelector('.dm-go .dm-fold'), names = heads().map((h) => h.querySelector('.dm-title').textContent);
+    const o = { all: names.every((n) => btn(n) && rows(n).length && rows(n).every(Boolean)), tot: T().querySelectorAll('.dm-total').length };
+    const val = heads().map((h) => h.textContent).join();
+    const H = () => document.querySelector('#sec-dmg .dm-tablewrap').offsetHeight, h0 = H(), first = btn(names[0]);
+    first.click();
+    o.anim = document.querySelector('#sec-dmg .dm-tablewrap').getAnimations().length === 1 && rows(names[0]).some(Boolean); // đang trượt: dòng còn vẽ
+    await settle(); o.less = H() < h0;
+    first.click(); await settle(); o.same = H() === h0;
+    o.plain = getComputedStyle(first).borderTopWidth === '0px';
+    names.forEach((n) => btn(n).click());
+    await settle();
+    o.shut = names.every((n) => !rows(n).some(Boolean)) && heads().map((h) => h.textContent).join() === val && [...T().querySelectorAll('.dm-total')].every((x) => x.offsetHeight > 0);
+    P.changed('stats');
+    o.keep = names.every((n) => !rows(n).some(Boolean));
+    return o;
+  });
+  await page.locator('#sec-dmg').screenshot({ path: OUT + '/9-dmg-mods-shut.png' });
+  folds.back = await page.evaluate(async () => { document.querySelectorAll('#sec-dmg .dm-fold').forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 400)); return ![...document.querySelectorAll('#sec-dmg .dm-table tr')].some((x) => x.hidden); });
+  check('Damage Modifiers: header Additive / Multiplier / Multiplicative… mặc định mở, có nút thu gọn không viền ở cuối, trượt khi đóng / mở, đóng vẫn thấy hệ số và Tổng, sửa build vẫn giữ', folds.all && folds.anim && folds.less && folds.same && folds.plain && folds.tot === 2 && folds.shut && folds.keep && folds.back, JSON.stringify(folds));
   // nút ↗ cuối dòng: 1 gốc → mở thẳng, nhiều gốc → danh sách; đi tới món đồ, skill
   const goTo = {};
   goTo.btn = await page.evaluate(() => [...document.querySelectorAll('#sec-dmg .dm-gear-row')].every((r) => r.lastElementChild.querySelector('.go-btn')));
@@ -1471,7 +1495,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.paragon.boards[0].glyph = Object.values(pd.glyphs).find((g) => g.name === 'Bane').id; P.changed('paragon');
     const strNode = [...document.querySelectorAll('#sec-paragon .d4t-node')].map((n) => { n.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); return [...document.querySelectorAll('.tooltip.show .pg-stats li')].map((x) => x.textContent).join(' / '); }).filter((x) => /^\+[57] Strength \/ /.test(x) && !/Willpower/.test(x)); P.hideTip();
     v.paragon.boards[0].glyph = canny; P.changed('paragon');
-    const tip = tipOf(), sum = [...document.querySelectorAll('.d4t-ParagonSummary .d4t-line')].map((e) => e.textContent);
+    const tip = tipOf(), sum = [...document.querySelectorAll('.d4t-ParagonSummary .pg-core-h, .d4t-ParagonSummary .d4t-line')].map((e) => e.textContent);
     at([sock]); P.changed('paragon');
     const tip0 = tipOf();
     const names = [...document.querySelectorAll('#sec-dmg .dm-src')].map((e) => e.textContent).filter((x) => /Canny/.test(x));
@@ -1485,7 +1509,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Glyph như maxroll: thiếu stat → Additional Bonus không tính (kể cả bật tay) và ghi rõ thiếu gì, đủ thì tính; 59 Int → +142.2%; nhãn Start 64/59/25/105; tooltip socket + Total Stats; nút Damage type',
     gly.few.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|false\|cần 25 Intelligence/.test(x)) && gly.all.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|true/.test(x)) && gly.all.some((x) => /^per\|.*\|142\.2\|true/.test(x)) &&
     gly.label === 'Str: 64 Int: 59 Will: 25 Dex: 105' && /\+142\.2% Non-Physical Damage ?15\.4%\[x\] Non-Physical Damage.*Socketed Glyph:.*Additional Bonus:.*\+59 \/ \+25 Intelligence \(purchased in range\).*Legendary Bonus:/.test(gly.tip) && /\+0 \/ \+25 Intelligence/.test(gly.tip0) &&
-    gly.sum.some((x) => /Non-Physical Damage/.test(x)) && gly.sum.some((x) => /^\+\d+ Dexterity$/.test(x)) && !gly.names.some((x) => /×2/.test(x)) && gly.dt === 'Cold Cold', JSON.stringify(gly).slice(0, 1500));
+    gly.sum.some((x) => /Non-Physical Damage/.test(x)) && gly.sum.some((x) => /^Dexterity[\d,]+$/.test(x)) && !gly.names.some((x) => /×2/.test(x)) && gly.dt === 'Cold Cold', JSON.stringify(gly).slice(0, 1500));
 
   // ---- Aspect of Imitated Imbuement: Shadow Clone (Sentry) bắt chước Imbuement ----
   const mim = await page.evaluate(() => {
@@ -1683,6 +1707,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     localStorage.clear(); Object.entries(JSON.parse(ls)).forEach(([k, v]) => localStorage.setItem(k, v)); P.store.currentId = id;
     return r;
   });
+  // Calculations / Damage Modifiers mặc định mở, Damage Reduction Modifiers mặc định đóng; cả 3 thu gọn được, sửa build vẫn giữ
+  const secFold = await page.evaluate(async () => {
+    const q = (id) => document.querySelector('#sec-' + id), shut = (id) => !q(id).querySelector('.sec-body').offsetHeight, ids = ['calc', 'dmg', 'dr'], st = () => ids.map((i) => +shut(i)).join('');
+    const tap = async (id) => { q(id).querySelector('.sec-fold').click(); const a = q(id).querySelector('.sec-body').getAnimations(); await Promise.all(a.map((x) => x.finished)); await new Promise((r) => setTimeout(r, 30)); return a.length; };
+    const r = { first: st(), anim: 0 };
+    for (const id of ids) r.anim += await tap(id);
+    r.flip = st(); P.changed('stats'); r.keep = st();
+    await tap('calc'); await tap('dmg'); r.end = st(); // để mở hết cho các check sau
+    return r;
+  });
+  check('Calculations / Damage Modifiers / Damage Reduction Modifiers thu gọn được, Damage Reduction mặc định đóng, có hiệu ứng trượt', JSON.stringify(secFold) === '{"first":"001","anim":3,"flip":"110","keep":"110","end":"000"}', JSON.stringify(secFold));
   // tick / bỏ tick từng dòng ở Damage Modifiers và Calculations: dòng đó đứng yên trên màn hình
   const hold = await page.evaluate(async () => {
     const r = { n: 0, grew: 0, bad: [] }, frame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
@@ -2102,7 +2137,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     bb.bash && bb.rend && bb.shout && bb.iron && bb.grasp, JSON.stringify(bb));
 
   // ghi chú dài không được bẻ tên nguồn ra nhiều dòng, bảng không tràn ngang
-  const wrapName = await page.evaluate(() => {
+  const wrapName = await page.evaluate(async () => {
+    const dr = document.querySelector('#sec-dr'); if (!dr.classList.contains('open')) { dr.querySelector('.sec-fold').click(); await new Promise((r) => setTimeout(r, 400)); }
     const sec = document.querySelector('#sec-dmg'), row = sec.querySelector('.dm-src'), nm = row.querySelector('.dm-name'), old = row.innerHTML;
     nm.textContent = 'Aspect of Searing Impact'; nm.insertAdjacentHTML('afterend', '<span class="dm-note">' + 'ghi chú rất dài '.repeat(20) + '</span>');
     const w = sec.querySelector('.dm-tablewrap'), r = { lines: Math.round(nm.offsetHeight / 20), over: w.scrollWidth - w.clientWidth };
@@ -2130,14 +2166,14 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     JSON.stringify(lhc.r) === JSON.stringify([12, 18, 42, 50, 100, null, 48]) && /Energy Cost: [\d.]+ ?Lucky Hit Chance: 40%/.test(lhc.tip) && /^Lucky Hit Chance40%/.test(lhc.line) && !lhc.none, JSON.stringify(lhc).slice(0, 600));
 
   // Ghi chú: trên Calculations, mặc định đóng, bấm thì mở, sửa được, không chèn HTML, giữ qua Export / mở lại
-  const note = await page.evaluate(() => {
+  const note = await page.evaluate(async () => {
     const S = () => document.querySelector('#sec-note'), shut = () => S().querySelector('.sec-body').hidden, v = P.variant(), old = v.note, r = { shut: shut(), next: S().nextElementSibling.id };
     S().querySelector('.sec-fold').click(); r.open = !shut();
     S().querySelector('.note-bar .btn').click(); S().querySelector('textarea').value = '## Combo\n1. **Armored Hide** <img src=x>\n| Stack | Cần |\n| Resolve | 8 |'; S().querySelector('.note-bar .primary').click();
     r.html = [S().querySelector('h4').textContent, S().querySelectorAll('ol li b').length, S().querySelectorAll('tbody td').length, S().querySelectorAll('img').length].join();
     r.keep = P.normalizeBuild(JSON.parse(JSON.stringify(P.build))).variants[0].note.includes('| Resolve | 8 |'); r.still = !shut();
     if (old == null) delete v.note; else v.note = old;
-    P.changed('note'); S().querySelector('.sec-fold').click(); r.end = shut(); return r;
+    P.changed('note'); S().querySelector('.sec-fold').click(); await new Promise((ok) => setTimeout(ok, 400)); r.end = shut(); return r;
   });
   check('Ghi chú: trên Calculations, mặc định đóng, mở / sửa được, không chèn HTML, lưu theo build', note.shut && note.next === 'sec-calc' && note.open && note.html === 'Combo,1,2,0' && note.keep && note.still && note.end, JSON.stringify(note));
 

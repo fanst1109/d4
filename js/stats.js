@@ -403,6 +403,7 @@
     return set ? `<div class="gtip-set">${P.talisman.setBonuses(set[0])}</div>` : tipText(text);
   };
   const tipGray = (s) => `<span class="d4-color-lightgray">${s}</span>`;
+  const dmShut = new Set(); // nhóm đang thu gọn (theo tên header); mặc định mở hết, tải lại trang thì mở lại
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
     if (bk && bk.clone) res = P.calc.run(P.variant(), { skill: bk.clone.of, as: bk.id }); // clone: nguồn của skill nó bắt chước + bonus theo tag của chính nó
@@ -466,7 +467,7 @@
     // header lớn; có f → ghi luôn hệ số của rổ ở từng cột (thay dòng tổng ở cuối)
     const head = (badge, cls, title, desc, f) => {
       const txt = [h('span.dm-badge', badge === '[*]' ? ['[', h('span.dm-ast', '*'), ']'] : badge), h('span.dm-title', title), h('span.dm-desc', desc)];
-      return f ? h('tr.dm-gh.dm-foot.' + cls, h('td', txt), cols.map((c) => h('td.dm-c', f(c)))) : h('tr.dm-gh.' + cls, h('th', { colSpan: 2 + cols.length }, txt));
+      return f ? h('tr.dm-gh.dm-foot.' + cls, h('td', txt), cols.map((c) => h('td.dm-c', f(c)))) : h('tr.dm-gh.' + cls, h('th', { colSpan: 1 + cols.length }, txt));
     };
     // ô cuối dòng: nút ↗ đi tới gốc của bonus (js/goto.js)
     const withGo = (tr, targets) => { tr.append(h('td.dm-go', P.goto.button(targets))); return tr; };
@@ -616,7 +617,38 @@
         hasPot ? [head('[x]', 'dm-pot', 'Potency', 'chỉ nhân vào sát thương do Imbuement gây ra', (c) => (c.imbue ? xv(potOf(c)) : '—')), potRows.length ? potRows : [empty()]] : null,
         h('tr.dm-total', h('td', 'Tổng hệ số = Additive × Multiplier × Multiplicative' + (hasPot ? ' × Potency' : ''), critOn ? h('span.dm-note', 'đòn Crit') : null), cols.map((c) => h('td.dm-c', xv(totOf(c, critOn))))),
         h('tr.dm-total.dm-crit', h('td', critOn ? 'Không Crit ' : 'Khi Crit ', h('span.dm-note', critOn ? 'bỏ × 1.5 và các dòng Critical Strike Damage' : '× 1.5 × các dòng Critical Strike Damage')), cols.map((c) => h('td.dm-c', !c.crit ? '—' : xv(totOf(c, !critOn)))))));
-    table.querySelectorAll('tr').forEach((tr) => { if (!tr.querySelector('.dm-go') && tr.cells[0].colSpan === 1) tr.append(h(tr.matches('.dm-colh') ? 'th.dm-go' : 'td.dm-go')); });
+    table.querySelectorAll('tr').forEach((tr) => { if (!tr.querySelector('.dm-go')) tr.append(h(tr.matches('.dm-colh') ? 'th.dm-go' : 'td.dm-go')); });
+    // nút thu gọn cuối mỗi header lớn: ẩn các dòng của nhóm, hệ số của nhóm vẫn nằm trên header
+    table.querySelectorAll('.dm-gh').forEach((tr) => {
+      const name = tr.querySelector('.dm-title').textContent, btn = h('button.dm-fold', { type: 'button', onclick: () => { dmShut[dmShut.has(name) ? 'delete' : 'add'](name); slide(); } }, h('span', '▾'));
+      const show = () => {
+        const shut = dmShut.has(name);
+        tr.classList.toggle('shut', shut);
+        btn.title = (shut ? 'Mở ' : 'Thu gọn ') + name;
+        btn.setAttribute('aria-label', btn.title);
+        btn.setAttribute('aria-expanded', String(!shut));
+        rowsOf().forEach((x) => { x.hidden = shut; });
+      };
+      const rowsOf = () => { const l = []; for (let x = tr.nextElementSibling; x && !x.matches('.dm-gh, .dm-total'); x = x.nextElementSibling) l.push(x); return l; };
+      // trượt: dòng của nhóm mờ dần, phần bên dưới chạy lên / xuống, khung bảng co / giãn theo
+      const slide = () => {
+        const wrap = table.parentElement, shut = dmShut.has(name), rows = rowsOf(), rest = [];
+        wrap.getAnimations({ subtree: true }).forEach((a) => a.finish()); // bấm liên tiếp: kết thúc ngay lần trước
+        for (let x = tr.nextElementSibling; x; x = x.nextElementSibling) if (!rows.includes(x)) rest.push(x);
+        const before = wrap.offsetHeight;
+        show();
+        const after = wrap.offsetHeight, dy = before - after;
+        if (!dy || !wrap.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const opt = { duration: 220, easing: 'ease-out' };
+        if (shut) rows.forEach((x) => { x.hidden = false; }); // còn vẽ trong lúc trượt, xong mới ẩn
+        wrap.style.overflowY = 'hidden';
+        rows.forEach((x) => x.animate([{ opacity: shut ? 1 : 0 }, { opacity: shut ? 0 : 1 }], opt));
+        rest.forEach((x) => x.animate(shut ? [{ transform: 'none' }, { transform: `translateY(${-dy}px)` }] : [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], opt));
+        wrap.animate([{ height: before + 'px' }, { height: after + 'px' }], opt).onfinish = () => { wrap.style.overflowY = ''; show(); };
+      };
+      tr.lastElementChild.append(btn);
+      show();
+    });
     // chọn skill để xem (mọi skill gây damage trên bar) — cùng lựa chọn với Calculations → Skills
     const d = P.data(), v = P.variant();
     const ids = barSkills(v);

@@ -12,11 +12,11 @@
     // chỉ có khi version data có mercenary
     ...(P.merc.has() ? [{ id: 'merc', title: 'Mercenary', render: (el) => P.renderMercenary(el) }] : []),
     { id: 'compare', title: 'Compare Build', render: (el) => P.renderCompare(el) },
-    // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
+    // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats). fold: thu gọn được, mặc định đóng; 'open' = mặc định mở
     { id: 'note', title: 'Ghi chú', fold: true, render: (el) => P.renderNote(el) },
-    { id: 'calc', title: 'Calculations', render: (el) => P.renderCalc(el) },
-    { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
-    { id: 'dr', title: 'Damage Reduction Modifiers', render: (el) => P.renderDmgRed(el) },
+    { id: 'calc', title: 'Calculations', fold: 'open', render: (el) => P.renderCalc(el) },
+    { id: 'dmg', title: 'Damage Modifiers', fold: 'open', render: (el) => P.renderDmgMods(el) },
+    { id: 'dr', title: 'Damage Reduction Modifiers', fold: true, render: (el) => P.renderDmgRed(el) },
   ];
   const TABS = ['gear', 'skills', 'paragon', 'merc', 'compare'].filter((id) => SECTIONS.some((s) => s.id === id));          // chung 1 card, chọn bằng tab
   const TAB_KEY = 'd4planner.tab';
@@ -100,6 +100,7 @@
   function setTab(id) {
     if (id === tab) return;
     tab = id;
+    if (id !== 'paragon') P.paragon.setFull(false);
     try { localStorage.setItem(TAB_KEY, id); } catch (e) { /* */ }
     P.hideTip();
     P.closeSheet();
@@ -131,15 +132,22 @@
     return h('section.card.sec#sec-build', head, wraps);
   }
 
-  const opened = new Set(); // section gập được (fold) đang mở; mở trang lại thì đóng hết
+  const opened = new Set(SECTIONS.filter((s) => s.fold === 'open').map((s) => s.id)); // section gập được (fold) đang mở; tải lại trang thì về mặc định
   const fold = (id, on) => {
+    if (opened.has(id) === on) return;
     opened[on ? 'add' : 'delete'](id);
-    const card = P.$('#sec-' + id);
+    const card = P.$('#sec-' + id), body = bodies[id];
     card.classList.toggle('open', on);
     card.querySelector('.sec-fold').setAttribute('aria-expanded', on);
-    bodies[id].hidden = !on;
-    SECTIONS.find((s) => s.id === id).render(bodies[id]);
-    fitSide();
+    const end = () => { body.hidden = !opened.has(id); body.style.overflow = ''; fitSide(); };
+    body.getAnimations().forEach((a) => a.cancel());
+    body.hidden = false;
+    SECTIONS.find((s) => s.id === id).render(body);
+    // trượt mở / đóng
+    if (!body.offsetHeight || matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
+    const big = { height: body.offsetHeight + 'px', opacity: 1 }, zero = { height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0 };
+    body.style.overflow = 'hidden';
+    body.animate(on ? [zero, big] : [big, zero], { duration: 220, easing: 'ease-out' }).onfinish = end;
   };
   function section(sec) {
     const body = h('div.sec-body');
@@ -381,7 +389,7 @@
     if (last) P.showDmgChange(what, last, now);
     P._lastDmg = now;
   };
-  P.on('build', () => { P.closeSheet(); opened.clear(); });
+  P.on('build', () => { P.closeSheet(); opened.delete('note'); }); // ghi chú là của từng build; các mục khác giữ như đang xem
   P.on('store', () => afterSave());
   // quay lại tab / cửa sổ: xem server có bản mới không (cách nhau ít nhất 20 giây)
   let asked = Date.now();

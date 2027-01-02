@@ -261,6 +261,53 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await g.context().close();
   };
 
+  // ---- Paragon: toàn màn hình + Total Stats tính cả đồ và gốc, báo node Rare thiếu chỉ số ----
+  const paragon = async () => {
+    const g = await open({ viewport: { width: 1500, height: 900 } });
+    const x = await g.evaluate((b) => {
+      P.setBuild(b); P.setTab('paragon');
+      const num = (t) => +t.replace(/[^\d.]/g, ''), side = (n) => num(P.$$('.stats-card li').find((e) => e.firstChild.textContent === n).lastChild.textContent);
+      const core = P.$$('.pg-core-h').map((e) => [e.children[0].textContent, num(e.children[1].textContent)]), bad = core.filter(([n, v]) => Math.abs(v - side(n)) > 1);
+      // mức cần cao nhất của node Rare đã cộng, tính lại bằng chính điều kiện của node
+      const want = () => { const v = P.variant(), d = P.data(), c = P.calc.coreTotals(P.calc.run(v).raw, 'rogue'), m = {}; v.paragon.boards.forEach((q, bi) => (q.alloc || []).forEach((i) => { const p = P.calc.paragonNode(q, bi, i, d, c), o = p && p.bonus; if (o && !(m[o.attr] && m[o.attr].need >= o.need)) m[o.attr] = { need: o.need, met: o.met }; })); return ['Strength', 'Intelligence', 'Willpower', 'Dexterity'].filter((k) => m[k]).map((k) => m[k].need + (m[k].met ? 'ok' : 'no')).join(); };
+      const got = () => P.$$('.pg-core .pg-need').map((e) => num(e.textContent.match(/cao nhất ([\d,]+)/)[1]) + (e.matches('.no') ? 'no' : 'ok')).join();
+      const a = [got(), want()], v = P.variant();
+      // bấm → đúng node cần nhiều nhất, nằm giữa khung
+      P.$('.pg-core .pg-need').click();
+      const mid = (el) => { const r = el.getBoundingClientRect(), w = P.$('.d4t-ParagonScroll').getBoundingClientRect(); return Math.hypot(r.x + r.width / 2 - w.x - w.width / 2, r.y + r.height / 2 - w.y - w.height / 2) < 3; };
+      const hit = P.$('.d4t-node.go-flash'); hit.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 }));
+      const node = [mid(hit), P.$('.tooltip.show .pg-req').textContent.replace(/,/g, '').includes('/ ' + a[0].match(/\d+/)[0] + ' Strength')]; P.hideTip();
+      // danh sách board gọn: tên + glyph, bấm glyph → tới ô glyph
+      const row = P.$$('.pb-row')[2], rowText = row.textContent, want3 = '3. ' + P.data().paragon.boards[v.paragon.boards[2].id].name + P.data().paragon.glyphs[v.paragon.boards[2].glyph].name;
+      row.querySelector('.pb-glyph').click();
+      const sock = P.$('.d4t-node.go-flash'), glyph = [sock.matches('.d4t-socket'), mid(sock), rowText === want3, P.$$('.pb-row')[2].matches('.sel'), !P.$('.modal-wrap')];
+      v.gear = {}; v.talisman = { seal: null, charms: [] }; P.changed('all'); // cởi đồ: tụt chỉ số → thiếu
+      const c = [got(), want()], text = (P.$('.pg-core .pg-need.no') || {}).textContent || '';
+      P.setBuild(b);
+      return { bad, n: core.length, a, c, text, node, glyph };
+    }, sample);
+    const box = () => g.evaluate(() => { const r = P.$('#sec-paragon').getBoundingClientRect(), w = P.$('#sec-paragon .pg-wrap').getBoundingClientRect(); return [r.width, r.height, w.width, w.height].map(Math.round); });
+    const small = await box(), y0 = await g.evaluate(() => { scrollTo(0, 260); return scrollY; });
+    await g.locator('.zoom-ctl .btn').last().click();
+    const big = await box();
+    await g.waitForTimeout(200);
+    await g.screenshot({ path: OUT + '/12-paragon-full.png' });
+    await g.evaluate(() => { P.$('.pb-glyph').click(); P.$('.d4t-node.d4t-socket.go-flash').click(); }); // đổi glyph: bấm ô glyph trên board
+    await g.locator('.modal-wrap').waitFor();
+    await g.keyboard.press('Escape');
+    const keep = await g.evaluate(() => [document.body.classList.contains('pg-full'), !!P.$('.modal-wrap')]); // Esc đầu chỉ đóng dialog
+    await g.keyboard.press('Escape');
+    const back = await box(), y1 = await g.evaluate(() => new Promise((r) => setTimeout(() => r(scrollY), 300)));
+    await g.locator('.pg-full-btn').click();
+    const leave = await g.evaluate(() => { const a = document.body.classList.contains('pg-full'); P.setTab('gear'); return [a, document.body.classList.contains('pg-full')]; });
+    check('Paragon: nút toàn màn hình phủ kín cửa sổ, Esc đóng dialog trước rồi mới thoát và về đúng chỗ đang cuộn, rời tab cũng thoát',
+      y0 === 260 && y1 === 260 && big[0] === 1500 && big[1] === 900 && big[2] > small[2] * 1.4 && JSON.stringify([keep, leave]) === '[[true,false],[true,false]]' && JSON.stringify(back) === JSON.stringify(small), JSON.stringify([small, big, keep, back, leave, y0, y1]));
+    check('Paragon Total Stats: 4 chỉ số chính bằng card Stats (gốc + đồ + Paragon), ghi mức Rare node cần cao nhất và thiếu bao nhiêu, bấm tới đúng node',
+      x.n === 4 && !x.bad.length && x.a[0] === x.a[1] && x.c[0] === x.c[1] && /no/.test(x.c[0]) && x.node.every(Boolean) && /^Rare node cần cao nhất [\d,]+: thiếu \d+/.test(x.text), JSON.stringify(x));
+    check('Paragon: danh sách board chỉ ghi tên + glyph, bấm glyph thì tới ô glyph trên board, bấm ô đó để đổi', x.glyph.every(Boolean) && keep[0], JSON.stringify(x.glyph));
+    await g.context().close();
+  };
+
   const phone = async (w) => {
     const g = await open({ viewport: { width: w, height: 800 }, isMobile: true, hasTouch: true });
     const bar = await g.evaluate(() => { const c = P.$('.classbar').getBoundingClientRect(), [x, y] = ['.cb-list', '.cb-new'].map((q) => P.$(q).getBoundingClientRect()); return [x.left >= c.left && y.right <= c.right, Math.round(x.top) === Math.round(y.top)]; });
@@ -324,6 +371,6 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await g.context().close();
   };
 
-  await Promise.all([desk(), fromList(), phone(390), phone(360), tablet()]);
+  await Promise.all([desk(), fromList(), paragon(), phone(390), phone(360), tablet()]);
   check('Skill tree / popup / Compare / điện thoại: không lỗi JS', !errs.length, errs.slice(0, 3).join(' | '));
 };

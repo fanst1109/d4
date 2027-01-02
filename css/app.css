@@ -670,9 +670,15 @@ select.input { cursor: pointer; }
 .st-rank { fill: #e8e2d6; font-size: 60px; font-weight: 800; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0b0a09; stroke-width: 12px; }
 .st-bgimg { pointer-events: none; }
 
-.pg-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: stretch; }
+.pg-layout { --pgh: clamp(620px, calc(100vh - 40px), 920px); display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: stretch; }
+.pg-layout > .tree-wrap { height: var(--pgh); }
 .pg-layout > .tree-wrap { border-right: 1px solid var(--line); }
-.pg-side { display: flex; flex-direction: column; gap: 0; max-height: 620px; overflow: auto; }
+.pg-side { display: flex; flex-direction: column; gap: 0; max-height: var(--pgh); overflow: auto; }
+/* Paragon toàn màn hình (js/paragon.js setFull): trên thanh Profile của điện thoại, dưới dialog / tooltip / toast */
+body.pg-full { overflow: hidden; }
+body.pg-full #sec-paragon { position: fixed; inset: 0; z-index: 42; display: flex; flex-direction: column; background: var(--card); }
+body.pg-full #sec-paragon .pg-layout { --pgh: 100%; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
+body.pg-full .d4t-ParagonSummary .d4t-body { max-height: none; }
 .pg-side .panel { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .pb-bg { fill: rgba(0, 0, 0, .35); stroke: #3a1c1c; stroke-width: 2; }
 .pb-bg.sel { stroke: #c0392b; }
@@ -1043,6 +1049,9 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4t-ParagonBoard .d4t-right-labels .d4t-stats { margin-top: 2px; color: #9b9b9b; font: 32px 'Source Sans 3', sans-serif; white-space: nowrap; transform: scale(max(1, calc(.175 / var(--scale, .15)))); transform-origin: top right; }
 .d4t-ParagonBoard .d4t-buttons { display: flex; padding: 2px; margin-top: 16px; opacity: 0; transition: opacity .15s; }
 .d4t-ParagonBoard:hover .d4t-buttons { opacity: 1; }
+/* nút xoay / glyph / xoá: giữ đủ to để bấm khi thu nhỏ; cảm ứng không hover nên hiện sẵn ở board đang chọn */
+.d4t-ParagonBoard .d4t-buttons { transform: scale(max(1, calc(.36 / var(--scale, .15)))); transform-origin: top right; }
+.touch .d4t-ParagonBoard.d4t-selected .d4t-buttons { opacity: 1; transform: scale(max(1, calc(.5 / var(--scale, .15)))); }
 .d4t-ParagonBoard .d4t-button { margin: 2px; width: 60px; height: 60px; background: #2a2a2e; color: #ddd; font-size: 32px; line-height: 60px; text-align: center; cursor: pointer; }
 .d4t-ParagonBoard .d4t-button:hover { background: #3a3a40; color: #fff; }
 .d4t-ParagonBoard .pb-ctl { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; display: flex; gap: 40px; }
@@ -1074,17 +1083,21 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4t-ParagonSummary .d4t-header { display: flex; align-items: center; justify-content: center; gap: 6px; height: 24px; font-weight: 700; cursor: pointer; }
 .d4t-ParagonSummary .d4t-caret { font-size: 11px; transition: transform .25s ease-out; }
 .d4t-ParagonSummary.d4t-collapsed .d4t-caret { transform: rotate(180deg); }
-.d4t-ParagonSummary .d4t-body { padding: 6px 0 0; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.pg-core { display: grid; gap: 6px; margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.pg-core-i { padding: 0 6px; }
+.pg-core-h { display: flex; justify-content: space-between; align-items: baseline; color: #fff; font-weight: 600; cursor: pointer; } .pg-core-h b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pg-core .pg-need { font-size: 12px; line-height: 1.35; cursor: pointer; } .pg-core .ok { color: #6fdc6f; } .pg-core .no { color: #ff6b6b; font-weight: 600; }
+.d4t-ParagonSummary .d4t-body { padding: 6px 0 0; max-height: 440px; overflow-y: auto; scrollbar-width: thin; }
 .d4t-ParagonSummary.d4t-collapsed .d4t-body { display: none; }
 .d4t-ParagonSummary .d4t-line { padding: 2px 6px; border-radius: 4px; color: #c8c8cc; cursor: pointer; line-height: 1.35; }
 .d4t-ParagonSummary .d4t-line:hover { background: #26262a; }
 .d4t-ParagonSummary .d4t-value { color: #7c7cfb; font-weight: 600; }
 .pg-pts { display: flex; align-items: center; justify-content: space-between; }
 .pg-pts h4 { margin: 0; }
-.pb-row { flex-wrap: wrap; }
-.pb-stats { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--grey-3); font-variant-numeric: tabular-nums; }
-.pb-stats b { color: var(--grey-1); font-weight: 600; }
-.pb-stats .ok b { color: #6fdc6f; } .pb-stats .no b { color: #ff6b6b; }
+.pb-name2 { flex: 1; min-width: 0; color: #fff; }
+.pb-glyph { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 55%; padding: 2px 4px; border: 0; background: none; color: #ff8000; font: inherit; font-size: 14px; cursor: pointer; }
+.pb-glyph:hover { color: #ffb060; } .pb-glyph.none { color: var(--grey-3); }
+.pb-gic { width: 24px; height: 24px; background: center / contain no-repeat; }
 .pg-glyph { font-size: 14px; color: #c8c8cc; }
 .pg-glyph h4 { color: #ff8000; }
 .pg-glyph ul { list-style: disc; margin: 2px 0 8px; padding-left: 18px; }
@@ -1350,9 +1363,11 @@ details.src summary code.sm { font-size: 11px; color: #777; }
   .sec-sub { gap: 8px 10px; padding: 8px 12px; font-size: 13px; }
 
   .st-wrap, .pg-layout > .tree-wrap { height: 480px; }
+  body.pg-full #sec-paragon .pg-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  body.pg-full .pg-layout > .tree-wrap { height: 100%; } body.pg-full .pg-side { max-height: 100%; }
   .zoom-ctl { right: 8px; gap: 8px; }
   .zoom-ctl .btn { width: 36px; height: 36px; }
-  .pb-row .icon-btn { min-width: 36px; min-height: 36px; }
+  .pb-glyph { min-height: 36px; }
 
   /* Calculations: thanh skill nằm ngang ở trên, cây damage hết chiều rộng */
   .calc-body { flex-direction: column; }
@@ -1443,6 +1458,10 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 
 /* Nút ↗ cuối dòng Damage Modifiers: đi tới gốc của bonus (js/goto.js) */
 .dm-table .dm-go { width: 1%; padding: 0 4px; text-align: right; }
+.dm-table tr[hidden] { display: none; }
+.dm-fold { appearance: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: #8a8a92; font-size: 14px; line-height: 1; cursor: pointer; } /* không viền, cùng kiểu nút ↗ của dòng nguồn */
+.dm-table tr:hover .dm-fold, .dm-fold:focus-visible { color: #dba864; }
+.dm-fold span { transition: transform .15s; } .dm-fold[aria-expanded="true"] span { transform: rotate(180deg); }
 .go-btn { width: 24px; height: 24px; padding: 0; border: 1px solid #3a3a40; border-radius: 4px; background: transparent; color: var(--grey-1); font-size: 13px; line-height: 1; cursor: pointer; }
 .go-btn:hover, .go-btn:focus-visible { border-color: #dba864; color: #dba864; }
 .go-menu { position: fixed; z-index: 1000; min-width: 220px; max-width: min(360px, calc(100vw - 16px)); max-height: 320px; overflow-y: auto; padding: 6px; border: 1px solid #3a3a40; border-radius: 6px; background: #17171a; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }

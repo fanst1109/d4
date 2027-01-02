@@ -402,10 +402,11 @@
   const exact = (st, n) => [1, 100, 5].map((f) => (+st.value || 0) * f).find((v) => Math.abs(v - n) < 0.06) || n;
 
   // Total Stats như maxroll (.d4t-ParagonSummary): tổng MỌI chỉ số của các ô đã cộng + glyph; kèm ô nguồn để hover thì sáng lên
+  const CORE_ORDER = ['Strength', 'Intelligence', 'Willpower', 'Dexterity'];
   function totalStats() {
     const d = P.data(), pd = pdata(), M = new Map();
     const add = (tpl, v, cell, mult) => { const o = M.get(tpl) || { tpl, v: 0, cells: [] }; o.v = mult ? ((1 + o.v / 100) * (1 + v / 100) - 1) * 100 : o.v + v; o.cells.push(cell); M.set(tpl, o); };
-    const core = P.calc.coreTotals(P.calc.run(P.variant()).raw, P.build.cls);
+    const raw = P.calc.run(P.variant()).raw, core = P.calc.coreTotals(raw, P.build.cls);
     pv().boards.forEach((b, bi) => {
       const def = boardDef(b);
       if (!def) return;
@@ -429,8 +430,19 @@
         if (l) add(l.tpl, l.n, cell, true);
       }
     });
-    const rank = (o) => { const i = ['Strength', 'Intelligence', 'Willpower', 'Dexterity'].findIndex((x) => o.tpl === '+§ ' + x); return i >= 0 ? i : /\[x\]/.test(o.tpl) ? 6 : /Damage/.test(o.tpl) ? 5 : 7; };
-    return [...M.values()].sort((a, b) => rank(a) - rank(b));
+    const rank = (o) => { const i = CORE_ORDER.findIndex((x) => o.tpl === '+§ ' + x); return i >= 0 ? i : /\[x\]/.test(o.tpl) ? 6 : /Damage/.test(o.tpl) ? 5 : 7; };
+    const lines = [...M.values()].sort((a, b) => rank(a) - rank(b));
+    // 4 chỉ số chính: số thật của nhân vật (gốc + đồ + Paragon, cùng số card Stats) và ngưỡng của các node Rare
+    const parts = P.calc.coreParts(raw, P.build.cls);
+    const cores = CORE_ORDER.map((name) => {
+      const o = lines.find((x) => x.tpl === '+§ ' + name), needs = [];
+      pv().boards.forEach((b, bi) => ((boardDef(b) || {}).cells || []).forEach((k, idx) => {
+        const bo = k && pd.nodes[k] && pd.nodes[k].bonus;
+        if (bo && bo.reqAttr === name) needs.push({ need: (bo.reqBase || 0) + (bo.reqPerBoard || 0) * bi, on: (b.alloc || []).includes(idx), cell: [bi, idx] });
+      }));
+      return { name, total: core[name], inc: parts.inc[name], cells: o ? o.cells : [], needs: needs.sort((a, b) => a.need - b.need) };
+    });
+    return { cores, lines: lines.filter((x) => !CORE_ORDER.some((n) => x.tpl === '+§ ' + n)) };
   }
 
   // Nội dung glyph như maxroll: dòng chính → Additional Bonus + "<đã cộng> / <cần> <Stat> (purchased in range)" → Legendary Bonus (★)
@@ -513,11 +525,28 @@
   let fitView = null;
   let selectedBoard = 0;
   let sumClosed = false;            // thu gọn bảng Total Stats
+  // xem toàn màn hình: khối #sec-paragon phủ kín cửa sổ, Esc / rời tab thì thoát
+  let isFull = false, pageY = 0;    // pageY: chỗ đang cuộn lúc mở, thoát thì về đúng đó
+  function setFull(on) {
+    if (on === isFull) return;
+    isFull = on;
+    if (on) pageY = window.scrollY;
+    P.hideTip();
+    document.body.classList.toggle('pg-full', on);
+    view = null;
+    if (on) document.addEventListener('keydown', escFull); else document.removeEventListener('keydown', escFull);
+    if (P.$('#sec-paragon .pg-layout')) P.changed('paragon-select');
+    if (!on) window.scrollTo(0, pageY);
+  }
+  // dialog / menu / bảng cảm ứng đang mở thì Esc đóng cái đó trước (bắt trước khi nó tự đóng)
+  const escFull = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !P.$('.modal-wrap, .go-menu, .sheet') && !escBusy) setFull(false); };
+  let escBusy = false;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { escBusy = !!P.$('.modal-wrap, .go-menu, .sheet'); setTimeout(() => { escBusy = false; }, 0); } }, true);
 
-  let focusCells = null;
+  let focusCells = null, goNode = null; // goNode(board, ô): phóng tới đúng 1 node và nháy sáng
   // đưa các ô [[board, ô]] vào giữa khung (js/goto.js) → element của các ô
   const focus = (cells) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(focusCells ? focusCells(cells) : []))));
-  P.paragon = { spent, focus, view: () => view && Object.assign({}, view) };
+  P.paragon = { spent, focus, setFull, view: () => view && Object.assign({}, view) };
 
   P.renderParagon = function renderParagon(root) {
     const pd = pdata();
@@ -699,15 +728,37 @@
       apply();
     };
     focusCells = (cells) => { focusBoard(cells[0][0]); return cells.map(([bi, idx]) => boardEls.get(boards[bi]).querySelector(`.d4t-node[data-idx="${idx}"]`)).filter(Boolean); };
+    goNode = (bi, idx) => {
+      if (!view) fit(); // vừa mở tab, chưa kịp căn khung
+      const r = scroll.getBoundingClientRect(), b = boards[bi], [gy, gx] = globalRC(b, idx), el = boardEls.get(b).querySelector(`.d4t-node[data-idx="${idx}"]`);
+      const z = Math.max(view.s, Math.min(ZMAX, Math.min(r.width, r.height) / (boardDef(b).width * EM * 1.1)));
+      view = { s: z, x: r.width / 2 - (gx + 0.5) * EM * z, y: r.height / 2 - (gy + 0.5) * EM * z };
+      apply();
+      el.classList.remove('go-flash'); void el.offsetWidth; el.classList.add('go-flash');
+      if (r.bottom < 120 || r.top > innerHeight - 120) scroll.scrollIntoView({ block: 'center', behavior: 'smooth' }); // điện thoại: cây nằm trên, danh sách nằm dưới
+    };
     const summary = () => {
-      const lines = totalStats(), lit2 = [];
+      const { lines, cores } = totalStats(), lit2 = [];
       const off = () => lit2.splice(0).forEach((el) => el.classList.remove('d4t-search'));
+      const light = (cells) => { off(); cells.forEach(([bi, idx]) => { const el = boardEls.get(boards[bi]).querySelector(`.d4t-node[data-idx="${idx}"]`); if (el) { el.classList.add('d4t-search'); lit2.push(el); } }); };
+      const go = (cells) => (cells.length ? { onmouseenter: () => light(cells), onmouseleave: off, onclick: () => focusBoard(cells[0][0]) } : {});
+      const nf = (x) => Math.round(x).toLocaleString('en-US');
+      // node Rare đã cộng: chỉ ghi mức cần cao nhất (đủ mức đó là kích hết), bấm thì tới đúng node
+      const needRow = (c) => {
+        const top = c.needs.filter((x) => x.on).pop();
+        if (!top) return null;
+        const lack = top.need - c.total, add = Math.ceil(lack / (1 + c.inc) - 1e-9);
+        return h('div.pg-need.' + (lack > 0 ? 'no' : 'ok'), { title: 'Tới node này', onmouseenter: () => light([top.cell]), onmouseleave: off, onclick: () => goNode(...top.cell) },
+          `Rare node cần cao nhất ${nf(top.need)}` + (lack > 0 ? `: thiếu ${Math.ceil(lack - 1e-9)}` + (c.inc ? ` (thêm ${add} ${c.name} từ đồ / node)` : '') : ''));
+      };
+      const coreBox = h('div.pg-core', cores.map((c) => h('div.pg-core-i',
+        h('div.pg-core-h', { title: 'Tổng của nhân vật, cùng số với card Stats. Node Rare so ngưỡng với số này', ...go(c.cells) }, h('span', c.name), h('b', nf(c.total))),
+        needRow(c))));
       return h('div.panel.d4t-ParagonSummary' + (sumClosed ? '.d4t-collapsed' : ''),
         h('div.d4t-header', { onclick: (e) => { sumClosed = !sumClosed; e.currentTarget.parentElement.classList.toggle('d4t-collapsed', sumClosed); } }, 'Total Stats', h('span.d4t-caret', '▾')),
-        h('div.d4t-body', lines.length ? lines.map((o) => h('div.d4t-line', {
+        h('div.d4t-body', coreBox, lines.length ? lines.map((o) => h('div.d4t-line', {
           html: P.esc(showTpl(o.tpl, o.v)).replace(/^(\+?[\d.,]+%?)(\[x\])?/, (a, n, x) => `<span class="d4t-value">${n}</span>${x ? '<span class="d4-color-lightgray">[x]</span>' : ''}`),
-          onmouseenter: () => { off(); o.cells.forEach(([bi, idx]) => { const el = boardEls.get(boards[bi]).querySelector(`.d4t-node[data-idx="${idx}"]`); if (el) { el.classList.add('d4t-search'); lit2.push(el); } }); },
-          onmouseleave: off, onclick: () => focusBoard(o.cells[0][0]),
+          ...go(o.cells),
         })) : h('div.muted.sm', 'Chưa cộng ô nào.')));
     };
     const side = h('div.pg-side',
@@ -723,27 +774,18 @@
         h('h4', { title: 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới. Chuột phải: tắt 1 ô, ô phía sau mất nối thì tô đỏ và không tính. Shift + chuột phải: trả lại điểm cả các ô đó.' }, 'Điểm paragon'),
         h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } }))),
       summary(),
-      h('div.panel',
+      h('div.panel.pg-boards',
         h('h4', 'Board'),
         boards.map((b, bi) => {
           const def = boardDef(b);
           const g = b.glyph && pd.glyphs[b.glyph];
-          return h('div.pb-row' + (bi === selectedBoard ? '.sel' : ''), { onclick: () => { selectedBoard = bi; P.changed('paragon-select'); } },
-            h('div.pb-row-main',
-              h('b', (bi + 1) + '. ' + (def ? def.name : b.id)),
-              h('div.muted.sm', (b.alloc || []).length + (b.cut || []).length + ' điểm', b.cut ? h('span.pb-cut', ` (${b.cut.length} ô mất nối)`) : null, g ? ' · ' + g.name : '')),
-            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay ngược 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, -1); } }, '⟲') : null,
-            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoay thuận 90°', onclick: (e) => { e.stopPropagation(); rotateBoard(bi, 1); } }, '⟳') : null,
-            h('button.btn.ghost.icon-btn', { title: 'Glyph', onclick: (e) => { e.stopPropagation(); pickGlyph(bi); } }, '◈'),
-            bi > 0 ? h('button.btn.ghost.icon-btn', { title: 'Xoá board (và board con)', onclick: (e) => { e.stopPropagation(); if (confirm('Xoá board ' + (def ? def.name : '') + '?')) removeBoard(bi); } }, '✕') : null,
-            (() => { // chỉ số đã cộng trong bán kính glyph; chỉ số glyph cần: "đã cộng / cần"
-              const gi = P.calc.glyphInfo(b, bi, P.data());
-              if (!gi) return null;
-              return h('div.pb-stats', { title: 'Chỉ số đã cộng trong bán kính glyph; chỉ số glyph cần ghi "đã cộng / cần"' }, Object.entries(CORE).map(([a, l]) => {
-                const nm = a.replace('_Core', ''), have = Math.round(gi.stats[nm] || 0), need = gi.attr === nm;
-                return h('span' + (need ? (gi.met ? '.ok' : '.no') : ''), l + ' ', h('b', have), need ? ' / ' + gi.need : null);
-              }));
-            })());
+          // gọn: tên board + glyph. Bấm tên → tới board; bấm glyph → tới ô glyph trên board (đổi glyph: bấm ô đó). Xoay / xoá: nút ở góc board
+          const pick = (fn) => (e) => { e.stopPropagation(); selectedBoard = bi; P.changed('paragon-select'); fn(); };
+          const sock = def ? def.cells.findIndex((k) => k && pd.nodes[k] && pd.nodes[k].rarity === 'socket') : -1;
+          return h('div.pb-row' + (bi === selectedBoard ? '.sel' : ''), { title: 'Tới board này', onclick: pick(() => focusCells([[bi, 0]])) },
+            h('b.pb-name2', (bi + 1) + '. ' + (def ? def.name : b.id), b.cut ? h('span.pb-cut', ` (${b.cut.length} ô mất nối)`) : null),
+            sock < 0 ? null : h('button.pb-glyph' + (g ? '' : '.none'), { type: 'button', title: 'Tới ô glyph trên board', onclick: pick(() => goNode(bi, sock)) },
+              g && P.hasIcon(g.icon) ? h('span.pb-gic', { style: { backgroundImage: `url(${P.iconUrl(g.icon)})` } }) : '◈ ', g ? g.name : 'Chưa gắn'));
         })),
       boards[selectedBoard] && boards[selectedBoard].glyph && pd.glyphs[boards[selectedBoard].glyph]
         ? (() => {
@@ -758,14 +800,16 @@
         h('span', 'Points: ', h('span.num-box.orange', spent())),
         h('span', 'Remaining: ', h('span.num-box' + (spent() >= max ? '.red' : ''), max - spent())),
         h('span.grow'),
+        h('button.btn.sm.pg-full-btn', { onclick: () => setFull(!isFull) }, isFull ? '✕ Thoát toàn màn hình (Esc)' : '⤢ Toàn màn hình'),
         h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ paragon?')) { pv().boards = []; view = null; P.changed('paragon'); } } }, 'Reset')),
       h('div.pg-layout',
         h('div.tree-wrap.pg-wrap', scroll,
           h('div.zoom-ctl',
             h('button.btn', { title: 'Phóng to', onclick: () => zoomAt(1.3, ...center()) }, '+'),
             h('button.btn', { title: 'Thu nhỏ', onclick: () => zoomAt(1 / 1.3, ...center()) }, '−'),
-            h('button.btn', { title: 'Vừa khung', onclick: fit }, '⤢')),
-          h('button.pg-used', { type: 'button', title: 'Danh sách board ở cột bên phải' }, 'Boards Used', h('span.pg-used-n', boards.length))),
+            h('button.btn', { title: 'Vừa khung: thấy hết các board', onclick: fit }, '⌖'),
+            h('button.btn', { title: isFull ? 'Thoát toàn màn hình (Esc)' : 'Xem toàn màn hình', onclick: () => setFull(!isFull) }, '⤢')),
+          h('button.pg-used', { type: 'button', title: 'Tới danh sách board', onclick: () => P.$('.pg-boards', root).scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 'Boards Used', h('span.pg-used-n', boards.length))),
         side));
     if (view && !refit) apply(); else requestAnimationFrame(fit);
     refit = false;
