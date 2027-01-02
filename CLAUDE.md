@@ -59,6 +59,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.
 - Font: tooltip kiểu game (`.gtip`) viết tiếng Việt bằng DiabloSerif; chữ Việt còn thiếu nằm ở `assets/fonts/DiabloSerif*-vi.woff2`, sinh bằng `python tools/build-vi-font.py`.
 - `tools/`: các script Go sinh data và tải asset (chạy `gofmt` trước khi xong). `tools/DATA-SCHEMA.md` mô tả cấu trúc data. `node tools/check-version.js [mới] [cũ]` soát công thức viết tay với data (chạy trong test).
+- Lấy build top Tower: `node tools/tower-build.js list <class> [skill]` xem bảng xếp hạng (helltides.com), rồi `get <class> <run id> <build mẫu.json> <file ra.json>` ra file Import được. Nguồn không có rank skill, lính đánh thuê, Technique: rank chia theo thứ tự ưu tiên trong script, phần còn lại lấy từ build mẫu. Mới kiểm với Barbarian. Tên build: `<Skill> <Class> - Top 1 Tower <tier> (<người chơi>)`.
 - `.cache/` (không commit): datamine, data và JS maxroll, ảnh chụp test.
 
 ## Khi user bảo "update"
