@@ -3,7 +3,7 @@
 const fs = require('fs');
 const FILE = __dirname + '/rogue-flurry.json';
 
-module.exports = async ({ browser, URL, OUT, check }) => {
+module.exports = async ({ browser, URL, OUT, check, srv }) => {
   const sample = JSON.parse(fs.readFileSync(FILE, 'utf8')).build;
   const errs = [];
   const open = async (opt) => {
@@ -227,6 +227,40 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     await g.context().close();
   };
 
+  // ---- Compare: chọn build theo id trong Danh sách build ----
+  const fromList = async () => {
+    const mk = (id, name, cls, build) => srv.rows.set(id, { id, name, cls, season: 16, data: { ...build, name, cls }, updated: Date.now() });
+    const g = await open({ viewport: { width: 1500, height: 1000 } });
+    const other = await g.evaluate(async () => { await D4READY('druid'); return P.newBuild('druid'); });
+    const ringless = JSON.parse(JSON.stringify(sample));
+    delete ringless.variants[0].gear.Ring1;
+    mk('cmplista', 'List A', 'rogue', sample); mk('cmplistb', 'List B', 'rogue', ringless); mk('cmplistd', 'List D', 'druid', other);
+    const before = await g.evaluate(() => JSON.stringify(P.build));
+    await g.locator('.sec-tab', { hasText: 'Compare' }).click();
+    const opts = (k) => g.evaluate((k) => P.$$('.cp-' + k + ' .cp-pick option').map((x) => x.value).filter((x) => /^cmplist/.test(x)).sort().join(), k);
+    const has = (k, id) => g.waitForFunction(([k, id]) => P.$('.cp-side.cp-' + k + ' .cp-sub').textContent.endsWith(id), [k, id]);
+    await g.waitForFunction(() => P.$('.cp-A .cp-pick option[value="cmplista"]'));
+    const all = await opts('A');
+    await g.selectOption('.cp-A .cp-pick', 'cmplista'); await has('A', 'cmplista');
+    const onlyRogue = await opts('B');
+    await g.selectOption('.cp-B .cp-pick', 'cmplistb'); await has('B', 'cmplistb');
+    await g.waitForSelector('.cp-sum .cp-bar');
+    const rows = await g.evaluate(() => P.$$('.cp-sec').find((s) => /Trang bị/.test(s.textContent)).querySelectorAll('.cp-row').length);
+    await g.screenshot({ path: OUT + '/12-compare-list.png' });
+    // build B có bản lưu mới trên server → mở lại tab thì lấy bản mới
+    srv.rows.set('cmplistb', { ...srv.rows.get('cmplistb'), name: 'List B2', data: { ...ringless, name: 'List B2' }, updated: Date.now() + 5000 });
+    await g.locator('.sec-tab', { hasText: 'Equipment' }).click();
+    await g.locator('.sec-tab', { hasText: 'Compare' }).click();
+    const fresh = await g.waitForFunction(() => P.$('.cp-B .cp-who b').textContent === 'List B2', null, { timeout: 8000 }).then(() => true, () => false);
+    await g.selectOption('.cp-A .cp-pick', 'cmplistd'); await has('A', 'cmplistd'); // đổi A sang class khác → bỏ B
+    const drop = await g.evaluate(() => [P.$('.cp-B .cp-sub').textContent, P.$$('.cp-sum').length, P.$$('.cp-B .cp-pick option').some((x) => x.value === 'cmplistb')]);
+    const clean = before === await g.evaluate(() => JSON.stringify(P.build));
+    ['cmplista', 'cmplistb', 'cmplistd'].forEach((id) => srv.rows.delete(id));
+    check('Compare Build: chọn build theo id trong danh sách, bên B chỉ hiện build cùng class, có bản lưu mới thì tự lấy lại, đổi A sang class khác thì bỏ B, không đụng build đang mở',
+      all === 'cmplista,cmplistb,cmplistd' && onlyRogue === 'cmplista,cmplistb' && rows === 1 && fresh && JSON.stringify(drop) === '["Chưa chọn",0,false]' && clean, JSON.stringify([all, onlyRogue, rows, fresh, drop, clean]));
+    await g.context().close();
+  };
+
   const phone = async (w) => {
     const g = await open({ viewport: { width: w, height: 800 }, isMobile: true, hasTouch: true });
     const bar = await g.evaluate(() => { const c = P.$('.classbar').getBoundingClientRect(), [x, y] = ['.cb-list', '.cb-new'].map((q) => P.$(q).getBoundingClientRect()); return [x.left >= c.left && y.right <= c.right, Math.round(x.top) === Math.round(y.top)]; });
@@ -290,6 +324,6 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     await g.context().close();
   };
 
-  await Promise.all([desk(), phone(390), phone(360), tablet()]);
+  await Promise.all([desk(), fromList(), phone(390), phone(360), tablet()]);
   check('Skill tree / popup / Compare / điện thoại: không lỗi JS', !errs.length, errs.slice(0, 3).join(' | '));
 };

@@ -1,4 +1,4 @@
-/* compare.js — tab "Compare Build": so sánh 2 build từ file JSON (Export) hoặc build đang mở.
+/* compare.js — tab "Compare Build": so sánh 2 build chọn trong Danh sách build, từ file JSON (Export) hoặc build đang mở.
  * Mỗi bên là bản sao riêng (lưu localStorage), không đụng build đang mở. Số liệu lấy từ chính các hàm của trang
  * (P.dmgNow, P.sideStats, P.calc…) chạy trên bản sao đó qua within(). Cột cuối = B so với A. */
 (function (P) {
@@ -6,7 +6,7 @@
   const { h } = P;
   const KEY = 'd4planner.compare';
   const NAME = ['A', 'B'];
-  let side = null;       // [{ file, build } | null, …]
+  let side = null;       // [{ file, build, id, updated } | null, …]; id + updated: chỉ có khi chọn từ Danh sách build
   let skill = null;      // skill đang xem chi tiết rổ (null = tự chọn)
   let onlyDiff = true;
   let root = null;
@@ -15,7 +15,7 @@
   function load() {
     if (side) return;
     side = [null, null];
-    try { (JSON.parse(localStorage.getItem(KEY)) || []).slice(0, 2).forEach((s, i) => { if (s && ok(s.build)) side[i] = { file: String(s.file || ''), build: s.build }; }); } catch (e) { /* */ }
+    try { (JSON.parse(localStorage.getItem(KEY)) || []).slice(0, 2).forEach((s, i) => { if (s && ok(s.build)) side[i] = { file: String(s.file || ''), build: s.build, id: s.id, updated: s.updated }; }); } catch (e) { /* */ }
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(side)); } catch (e) { /* hết chỗ: chỉ giữ trong phiên */ } };
 
@@ -26,10 +26,55 @@
     try { return fn(P.variant(), P.data()); } finally { P.build = keep; }
   }
 
-  async function put(i, file, build) {
+  async function put(i, file, build, from) {
     if (!(window.D4DATA || {})[build.cls]) await window.D4READY(build.cls);
-    side[i] = { file, build: P.normalizeBuild(P.clone(build)) };
+    side[i] = { file, build: P.normalizeBuild(P.clone(build)), ...from };
   }
+  // ---------- chọn trong Danh sách build (chung + chỉ có trên máy này) ----------
+  async function pick(i, id) {
+    const it = P.store.all().find((x) => x.id === id);
+    if (!it) return;
+    const turn = turns[i] = {}; // chọn tiếp khi build trước chưa tải xong → chỉ lấy lần cuối
+    try {
+      const b = it.data || (await P.cloud.get(id)).data; // it.data: bản trên máy này
+      if (!ok(b)) throw new Error('build này bị hỏng');
+      if (!(window.D4DATA || {})[b.cls]) await window.D4READY(b.cls);
+      if (turns[i] !== turn) return;
+      const o = side[1 - i];
+      if (o && o.build.cls !== b.cls) { side[1 - i] = null; P.toast(`Đã bỏ "${o.build.name}" vì khác class`, 'warn'); }
+      await put(i, id, b, { id, updated: it.updated });
+      skill = null;
+      save();
+    } catch (e) { P.toast('Không lấy được build: ' + e.message, 'err'); }
+    draw();
+  }
+  const turns = [null, null];
+  function picker(i) {
+    const s = side[i], o = side[1 - i], all = P.store.all();
+    // bên A chọn class nào cũng được; bên B chỉ hiện build cùng class với A
+    const show = P.CLASSES.filter((c) => !(i && o) || c.id === o.build.cls).map((c) => [c, all.filter((x) => x.cls === c.id)]).filter(([, l]) => l.length);
+    const cur = s && s.id && show.some(([, l]) => l.some((x) => x.id === s.id)) ? s.id : '';
+    const hint = listing && !P.cloud.rows() ? 'Đang tải danh sách…' : show.length ? 'Chọn từ danh sách build…' : 'Danh sách chưa có build cùng class';
+    return h('select.input.sm.cp-pick', { title: 'Chọn build trong Danh sách build', onchange: (e) => pick(i, e.target.value) },
+      h('option', { value: '', disabled: true, selected: !cur }, hint),
+      show.map(([c, l]) => h('optgroup', { label: c.name }, l.map((x) => h('option', { value: x.id, selected: x.id === cur }, `${x.name || 'Build'} · ${x.season ? 'S' + x.season + ' · ' : ''}${x.id}`)))));
+  }
+  // mở tab: tải danh sách mới nhất; build đang so mà vừa có bản lưu mới thì lấy lại
+  let listing = false;
+  async function sync() {
+    if (listing) return;
+    listing = true;
+    let fail = false;
+    try { await P.cloud.load(); } catch (e) { fail = true; }
+    listing = false;
+    if (fail) P.toast('Chưa tải được danh sách chung, chỉ chọn được build trên máy này', 'warn');
+    if (!root || !root.isConnected) return;
+    const rows = P.store.all();
+    const old = side.map((s, i) => [s, i]).filter(([s]) => { const r = s && s.id && rows.find((x) => x.id === s.id); return r && r.updated !== s.updated; });
+    for (const [s, i] of old) await pick(i, s.id);
+    if (!old.length) draw();
+  }
+
   // 1 file → vào bên i; chọn 2 file cùng lúc → file đầu vào i, file sau vào bên kia
   function upload(i) {
     const input = h('input', { type: 'file', accept: '.json,application/json', multiple: true });
@@ -205,7 +250,7 @@
       s ? h('button.btn.ghost.sm', { title: 'Bỏ build này', onclick: () => { side[i] = null; skill = null; save(); draw(); } }, '✕') : null);
     return h('div.cp-side.cp-' + NAME[i], h('div.cp-who', h('span.cp-tag', NAME[i]),
       s ? h('span.cb-class.c-' + s.build.cls) : null,
-      h('div.grow', h('b', s ? s.build.name : 'Build ' + NAME[i]), h('div.cp-sub', s ? `${cls.name} · ${s.file}` : 'Chưa chọn'))), btns);
+      h('div.grow', h('b', s ? s.build.name : 'Build ' + NAME[i]), h('div.cp-sub', s ? `${cls.name} · ${s.file}` : 'Chưa chọn'))), picker(i), btns);
   }
 
   function draw() {
@@ -239,9 +284,14 @@
       body.push(h('label.cp-only', h('input', { type: 'checkbox', checked: onlyDiff, onchange: (e) => { onlyDiff = e.target.checked; draw(); } }), 'Chỉ hiện chỗ khác nhau'),
         h('div.cp-table', h('div.cp-row.cp-top', h('div.cp-l', ''), h('div.cp-c', h('span.cp-tag.cp-A', 'A'), a.name), h('div.cp-c', h('span.cp-tag.cp-B', 'B'), b.name), h('div.cp-d', 'B so với A')),
           damage(A, B), pools(A, B), stats(A, B), build(A, B, [a.cls, b.cls])));
-    } else body.push(h('div.cp-hint', 'Chọn 2 build để so sánh. File JSON lấy từ nút Export. Có thể chọn cùng lúc 2 file trong 1 lần tải.'));
+    } else body.push(h('div.cp-hint', 'Chọn 2 build cùng class trong danh sách để so sánh, hoặc tải file JSON. File JSON lấy từ nút Export. Có thể chọn cùng lúc 2 file trong 1 lần tải.'));
     root.replaceChildren(h('div.cp', body));
   }
 
-  P.renderCompare = (el) => { root = el; draw(); };
+  P.renderCompare = (el) => {
+    const first = !el.childElementCount; // vừa mở tab (app.js xoá DOM khi rời tab)
+    root = el;
+    if (first) sync();
+    draw();
+  };
 })(window.P);

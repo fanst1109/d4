@@ -1284,6 +1284,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .cp-who .grow { min-width: 0; }
 .cp-sub { color: var(--grey-3); font-size: 12px; overflow-wrap: anywhere; }
 .cp-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-side .cp-pick { width: 100%; margin-bottom: 8px; text-overflow: ellipsis; }
 .cp-hint { padding: 40px 10px; text-align: center; color: var(--grey-1); }
 .cp-sum { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: #151517; }
 .cp-sumh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--grey-1); } .cp-sumh > b:last-child { font-size: 20px; }

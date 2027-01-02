@@ -2761,7 +2761,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
 
   // ---- update: cộng / trả điểm upgrade tự động, popup skill theo nhóm, tab Compare, điện thoại ----
-  await require('./ui-update')({ browser, URL, OUT, check });
+  await require('./ui-update')({ browser, URL, OUT, check, srv });
   await require('./cloud')({ browser, URL, OUT, check, srv });
 
   const url = await page.evaluate(() => P.store.shareUrl());
