@@ -1167,6 +1167,10 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-total .dm-note { color: var(--grey-3); font-size: 12px; font-weight: 400; margin-left: 4px; }
 .dm-table .dm-total td { padding-top: 10px; color: #fff; font-weight: 700; }
 .dm-table .dm-total:not(.dm-crit) td { border-top: 14px solid transparent; font-size: 16px; }
+/* Damage Reduction Modifiers */
+.dm-table.dr-table { max-width: 880px; }
+.dm-table .dr-all td.dm-c { color: #6fdc6f; font-size: 20px; }
+.dm-table.dr-table .dm-res td:last-of-type { font-weight: 700; }
 /* nút ↗ mờ, chỉ rõ khi rê chuột vào dòng */
 .dm-table .go-btn { border-color: transparent; color: #8a8a92; }
 .dm-table tr:hover .go-btn { border-color: #dba864; color: #dba864; }
@@ -1249,7 +1253,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .pick-item.learned .pick-sub { color: #6fdc6f; }
 
 /* ---- Tab Compare Build ---- */
-.on-compare #sec-calc, .on-compare #sec-dmg { display: none; }
+.on-compare #sec-calc, .on-compare #sec-dmg, .on-compare #sec-dr { display: none; }
 .cp { padding: 16px 18px 20px; }
 .cp-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .cp-side { padding: 12px 14px; border: 1px solid var(--line-2); border-top: 3px solid var(--cp); border-radius: 8px; background: #19191b; }

@@ -178,12 +178,21 @@ module.exports = async ({ browser, URL, OUT, check }) => {
       const order = P.$('.stats-card').textContent, at = (x) => order.indexOf(x);
       v.skills.bar = ['Spiritborn_Gorilla_Basic', 'Spiritborn_Gorilla_Defensive1']; P.setBuild(b);
       const st = { thorns: stat(/^Thorns/), block: stat(/^Block Chance/), place: at('Offensive') < at('Thorns') && at('Thorns') < at('Defensive') && at('Defensive') < at('Block Chance'), how: P.$('#sec-dmg .dm-extra').textContent };
+      // mục Damage Reduction Modifiers: tổng khớp card Stats, Stack Resolve nằm ở đây, tick đổi số
+      const R = P.$('#sec-dr'), cell = (re, i) => { const r = P.$$('tr', R).find((x) => re.test(x.cells[0].textContent)); return r && r.cells[i].textContent; }, tick = (re) => P.$('.dm-chk', P.$$('tr', R).find((x) => re.test(x.cells[0].textContent))).click();
+      const side = (n) => { const li = P.$$('.stats-card li').find((x) => x.firstChild.textContent === n); return li && li.lastChild.textContent; };
+      const snap = () => { const o = P.calc.run(P.variant()).out; return { tot: cell(/^Tổng/, 3), stat: side('All Damage Reduction'), ehp: cell(/^Effective/, 3) === side('Effective Health'), armor: cell(/Armor\(Armor/, 1) === side('Armor'), res: ['Physical', 'Fire', 'Shadow'].every((e) => cell(new RegExp('^' + e), 1) === side(e + ' Resistance')), fire: Math.abs(parseFloat(cell(/^Fire/, 3)) / 100 - (1 - (1 - o.total_dr) * (1 - parseFloat(cell(/^Fire/, 2)) / 100))) < 2e-3 }; };
+      const dr = { toc: P.$$('.toc a').some((a) => /Damage Reduction Modifiers/.test(a.textContent)), a: snap(), stk: cell(/Stack Resolve/, 1), none: !/Resolve \(/.test(P.$('#sec-dmg').textContent + P.$('#sec-calc').textContent) };
+      tick(/^Wumba's Embrace/); dr.b = snap(); tick(/^Wumba's Embrace/); dr.c = snap(); tick(/^Resolve \(8/); dr.d = snap(); tick(/^Resolve \(8/); dr.e = snap();
       P.setBuild(rogue); const all = scan(); P.hideTip();
-      return { st, sets, dots: all.concat(sets).filter((x) => x.text.includes('•')).length, multi: all.filter((x) => x.lines > 1).length, n: all.length };
+      return { st, dr, sets, dots: all.concat(sets).filter((x) => x.text.includes('•')).length, multi: all.filter((x) => x.lines > 1).length, n: all.length };
     }, sample);
     check('Tooltip Calculations / Damage Modifiers: bonus của bộ Charm hiện đủ các mốc, mô tả nhiều dòng giữ xuống dòng như game', tips.sets.length > 0 && tips.sets.every((x) => x.tiers === '(2) Set:,(3) Set:,(5) Set:' && x.on > 0) && !tips.dots && tips.multi > 2, JSON.stringify(tips).slice(0, 700));
 
     check('Stats: Thorns nằm ở Offensive, Block Chance ở Defensive, tooltip giải thích tác dụng; đòn Thorns của Wumba ghi rõ 525% = 150% × 3.5', tips.st.place && /Phản sát thương/.test(tips.st.thorns.tip) && /^Block Chance\d/.test(tips.st.block.text) && /Luôn có sẵn 30\.0%/.test(tips.st.block.tip) && /150%.*× 3\.5.*= 525\.0% Thorns/.test(tips.st.how), JSON.stringify(tips.st).slice(0, 900));
+
+    { const q = tips.dr, n = (x) => parseFloat(x.tot), ok = (x) => x.tot === x.stat && x.ehp && x.armor && x.res && x.fire;
+      check('Damage Reduction Modifiers: tổng / Armor / kháng khớp card Stats, tổng từng hệ nhân thêm kháng; Stack Resolve chỉ ở mục này; tắt nguồn thì tổng giảm, bật lại như cũ', q.toc && q.none && +q.stk >= 8 && [q.a, q.b, q.c, q.d, q.e].every(ok) && n(q.b) < n(q.a) && n(q.d) < n(q.a) && q.c.tot === q.a.tot && q.e.tot === q.a.tot, JSON.stringify(q)); }
 
     // ---- Compare ----
     const B = JSON.parse(JSON.stringify(sample));

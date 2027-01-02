@@ -15,6 +15,7 @@
     // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
     { id: 'calc', title: 'Calculations', render: (el) => P.renderCalc(el) },
     { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
+    { id: 'dr', title: 'Damage Reduction Modifiers', render: (el) => P.renderDmgRed(el) },
   ];
   const TABS = ['gear', 'skills', 'paragon', 'merc', 'compare'].filter((id) => SECTIONS.some((s) => s.id === id));          // chung 1 card, chọn bằng tab
   const TAB_KEY = 'd4planner.tab';
@@ -22,12 +23,12 @@
   const visible = (id) => !TABS.includes(id) || id === tab;
   // loại thay đổi → section cần vẽ lại (side = sidebar stats)
   const AFFECTS = {
-    gear: ['gear', 'side', 'calc', 'dmg'],
-    skills: ['skills', 'gear', 'side', 'calc', 'dmg'],
-    paragon: ['paragon', 'side', 'calc', 'dmg'],
+    gear: ['gear', 'side', 'calc', 'dmg', 'dr'],
+    skills: ['skills', 'gear', 'side', 'calc', 'dmg', 'dr'],
+    paragon: ['paragon', 'side', 'calc', 'dmg', 'dr'],
     'paragon-select': ['paragon'],
-    mercenary: ['merc', 'side', 'calc', 'dmg'],
-    stats: ['side', 'calc', 'dmg'],
+    mercenary: ['merc', 'side', 'calc', 'dmg', 'dr'],
+    stats: ['side', 'calc', 'dmg', 'dr'],
   };
   const bodies = {};   // id section → element body
   let sideEl = null;
@@ -290,7 +291,7 @@
   let ticked = null;
   document.addEventListener('change', (e) => {
     if (e.target.type !== 'checkbox') return;
-    const id = ['dmg', 'calc'].find((k) => bodies[k] && bodies[k].contains(e.target));
+    const id = ['dmg', 'calc', 'dr'].find((k) => bodies[k] && bodies[k].contains(e.target));
     if (!id) return;
     const row = rowOf(e.target);
     ticked = { id, row, nth: rowsIn(bodies[id], row).indexOf(row), top: row.getBoundingClientRect().top };

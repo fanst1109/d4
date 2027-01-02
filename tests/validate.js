@@ -28,8 +28,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Trang load, có data', await page.evaluate(() => !!P.data()), await page.evaluate(() => P.data() && P.data().meta.gameVersion));
   const secTabs = await page.locator('.sec-tab').allTextContents();
   const secs = await page.locator('.sec-title').allTextContents();
-  check('Tab Equipment | Skills | Paragon | Mercenary | Compare Build cùng hàng, Stats ở sidebar, section riêng là Calculations rồi Damage Modifiers, không còn Variant',
-    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary,Compare Build' && secs.join(',') === 'Calculations,Damage Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
+  check('Tab Equipment | Skills | Paragon | Mercenary | Compare Build cùng hàng, Stats ở sidebar, section riêng là Calculations, Damage Modifiers rồi Damage Reduction Modifiers, không còn Variant',
+    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary,Compare Build' && secs.join(',') === 'Calculations,Damage Modifiers,Damage Reduction Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
   const myth = await page.evaluate(() => { const u = Object.values(P.data().uniques).find((x) => x.name === 'Crown of Lucion'); return P.plain(u.desc); });
   check('Power unique ở bậc Mythic ×1.3 (Crown of Lucion 9.8%[x] như maxroll)', /9\.8%\[x\]/.test(myth), myth.slice(0, 90));
   const thorns = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && /Thorns/.test(a.text)).map((a) => P.plain(a.text)));
@@ -692,7 +692,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     };
   });
   check('Damage Modifiers: section riêng dưới Calculations (không trong Stats), tách Additive / Gear / Multiplicative, khớp calc',
-    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-calc,sec-dmg' && !dm.inStats && dm.toc && dm.groups === 'Additive,Multiplier,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
+    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-calc,sec-dmg,sec-dr' && !dm.inStats && dm.toc && dm.groups === 'Additive,Multiplier,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
   await page.locator('#sec-dmg').screenshot({ path: OUT + '/6-dmg-mods.png' });
   const resRow = await page.evaluate(() => [...document.querySelectorAll('.stats-card li')].filter((l) => / Resistance$/.test(l.firstChild.textContent)).map((l) => l.textContent));
   check('Resistances có 6 hệ (gồm All Resist của trang sức)', resRow.length === 6, resRow.join(' | '));
@@ -1160,7 +1160,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('#sec-dmg').screenshot({ path: OUT + '/9-dmg-mods-full.png' });
   const dmFull = await page.evaluate(() => {
     const out = [];
-    document.querySelectorAll('.dm-sec .dm-table tbody tr').forEach((tr) => {
+    document.querySelectorAll('#sec-dmg .dm-sec .dm-table tbody tr').forEach((tr) => {
       if (tr.classList.contains('dm-gh')) out.push({ t: tr.querySelector('.dm-title').textContent, n: 0 });
       else if (tr.classList.contains('dm-row') && !tr.classList.contains('zero') && out.length) out[out.length - 1].n++;
     });
@@ -1686,7 +1686,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // tick / bỏ tick từng dòng ở Damage Modifiers và Calculations: dòng đó đứng yên trên màn hình
   const hold = await page.evaluate(async () => {
     const r = { n: 0, grew: 0, bad: [] }, frame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-    for (const sec of ['#sec-dmg', '#sec-calc']) {
+    for (const sec of ['#sec-dmg', '#sec-calc', '#sec-dr']) {
       const boxes = () => [...document.querySelectorAll(sec + ' input[type=checkbox]')], row = (b) => b.closest('tr, .sk-line');
       const total = boxes().length;
       for (let i = 0; i < total; i += Math.max(1, Math.floor(total / 12))) {

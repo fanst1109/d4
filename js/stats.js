@@ -370,10 +370,11 @@
     const isOp = (n) => by[n][0].key.startsWith('op:'), rank = (n) => (by[n][0].key === 'base:overpower' ? 0 : isOp(n) ? 1 : n === 'All Damage' ? 2 : 3);
     return Object.keys(by).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((n) => ({ name: n, items: by[n], op: isOp(n) }));
   }
-  // Ferocity / Resolve (FORMULA §6.5c): dòng gốc, nguồn thêm stack, và các dòng sát thương nhân theo số stack
+  // Ferocity / Resolve (FORMULA §6.5c; Resolve nằm ở mục Damage Reduction): dòng gốc, nguồn thêm stack, và các dòng sát thương nhân theo số stack
   const DMG_B = new Set([...IND_B, 'crit_ind_list', 'dmg_add_list']);
-  const stackKinds = (res, src) => (res.env ? ['Ferocity', 'Resolve'] : []).map((k) => {
-    const per = new RegExp(`\\b(?:per|each|every)\\b[^.]*\\b${k}\\b|\\b${k}\\b[^.]*\\bper stack\\b`, 'i'), key = k.toLowerCase(), main = src.find((x) => x.key === key);
+  const perStack = (k) => new RegExp(`\\b(?:per|each|every)\\b[^.]*\\b${k}\\b|\\b${k}\\b[^.]*\\bper stack\\b`, 'i');
+  const stackKinds = (res, src, kinds = ['Ferocity']) => (res.env ? kinds : []).map((k) => {
+    const per = perStack(k), key = k.toLowerCase(), main = src.find((x) => x.key === key);
     const cut = !!((P.variant().calc || {}).off || {})[key];
     return main && (main.on || cut) ? { k, main, cut, info: P.calc.stackInfo(res.env, k), deps: src.filter((x) => DMG_B.has(x.bucket) && !x.unmet && per.test(P.plain(x.text || ''))) } : null;
   }).filter(Boolean);
@@ -515,12 +516,13 @@
     ];
     // header nhỏ của nhóm: tên nhóm + tích các hệ số của nhóm ở từng cột
     const subHead = (name, f) => h('tr.dm-sh', h('td', name), cols.map((c) => { const k = f(c); return h('td.dm-c', k > 1.00001 ? xv(k) : ''); }));
+    const resolveN = (x) => (res.env && anyOn(x) && perStack('Resolve').test(P.plain(x.text || '')) ? h('span.dm-note', `${P.calc.stackInfo(res.env, 'Resolve').max} stack Resolve`) : null);
     const indRow = (x) => {
       const crit = x.bucket === 'crit_ind_list'; // [x] Critical Strike Damage: chỉ đòn Crit
       const tr = h('tr.dm-row.dm-src.dm-in' + (anyOn(x) ? '' : '.off'),
         h('td', x.unmet ? h('span.dm-fixed', h('span.dm-name', once(x.nameN)), h('span.dm-note', x.unmet === true ? 'chưa đủ stat' : x.unmet))
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
-            h('span.dm-name', once(x.nameN)), !anyOn(x) ? h('span.dm-note', whyOff(x.members)) : !x.auto && x.cond && !crit ? h('span.dm-note', 'chỉ ' + condText(x.cond).replace(/^chỉ /, '')) : crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
+            h('span.dm-name', once(x.nameN)), !anyOn(x) ? h('span.dm-note', whyOff(x.members)) : !x.auto && x.cond && !crit ? h('span.dm-note', 'chỉ ' + condText(x.cond).replace(/^chỉ /, '')) : crit ? h('span.dm-note', 'chỉ đòn Crit') : null, resolveN(x))),
         cols.map((c) => { const on = onIn(c, x.members[0]); return cell(on ? 'x' + pct(x.value) : '—', on && (critOn || !crit)); }));
       P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span>${tipSrc(x.nameN, x.text)}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
@@ -618,6 +620,59 @@
       onclick: () => { ctxOf().skill = id; P.changed('stats'); },
     }, skIc(d.skills[id]), h('span', d.skills[id].name)))) : null;
     return h('div.dm-sec', tabs, h('div.dm-tablewrap', table));
+  }
+
+  // ======================================================================
+  // Damage Reduction Modifiers (dưới Damage Modifiers): tổng giảm sát thương nhận vào, tách Armor → từng nguồn Damage Reduction → kháng từng hệ
+  //   chung mọi hệ = 1 − (1 − Armor) × Π (1 − nguồn) (FORMULA §5, cùng số All Damage Reduction ở Stats); từng hệ nhân thêm (1 − kháng) như maxroll
+  // ======================================================================
+  function drSection(res) {
+    const { out, inp, src } = res, v = P.variant(), def = P.calc.defenseOf(P.data()), tm = out.torment, M = P.calc.CORE_MINOR, core = inp.core || {};
+    const row = (cls, name, cells, opt = {}) => {
+      const tr = h('tr.' + cls, name, cells.map((x) => h('td.dm-c' + (x && !opt.off ? '' : '.no'), x || '')), h('td.dm-go', opt.go ? P.goto.button(opt.go) : null));
+      if (opt.tip) P.tip(tr, opt.tip);
+      return tr;
+    };
+    const head = (badge, cls, title, desc, cells) => row('dm-gh.dm-foot.' + cls, h('td', h('span.dm-badge', badge), h('span.dm-title', title), h('span.dm-desc', desc)), cells);
+    const fixed = (name, note) => h('td', h('span.dm-fixed', h('span.dm-name', name), note ? h('span.dm-note', note) : null));
+    const ticked = (name, note, on, flip, disabled) => h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: on, disabled: !!disabled, title: 'Bật / tắt nguồn này', onchange: flip }), h('span.dm-name', name), note ? h('span.dm-note', note) : null));
+    const why = (x) => (x.on ? '' : x.unmet ? (x.unmet === true ? 'chưa đủ stat' : x.unmet) : x.auto ? 'đã tắt tay' : 'cần ' + (x.miss && x.miss.length ? x.miss.map(condText).join(' · ') : condText(x.cond) || 'tick tay'));
+    // nguồn của 1 rổ: dòng Paragon gom chung, còn lại mỗi nguồn 1 dòng
+    const rows = (bucket, cells, desc, pre) => groupSrc(src.filter((x) => x.bucket === bucket && (x.on || !x.foreign)).map((x) => (bucket === 'armor_pct' && x.src === 'Paragon' ? { ...x, label: 'Paragon' } : x))).map((x) => {
+      const name = once(x.nameN), on = x.members.some((m) => m.on);
+      return row('dm-row.dm-src' + (on ? '' : '.off'), x.manual || x.unmet ? fixed(name, why(x)) : ticked(name, why(x), on, () => { flipGroup(x.members, !on); P.changed('stats'); }, x.members.every((m) => m.locked)), cells(x), {
+        off: !on, go: P.goto.of(x.members), tip: dmTip(name, pre + pct(x.value), `${tipGray(desc)}${x.n > 1 ? '' : tipSrc(x.label, x.text)}`, x.n > 1 ? src.filter((y) => x.members.some((m) => m.key === y.key)) : [], pre) });
+    });
+
+    const drSrc = 1 - src.filter((x) => x.bucket === 'dr_sources_list' && x.on).reduce((m, x) => m * (1 - x.value), 1);
+    const TXT = 'Mỗi lớp giảm trên phần sát thương còn lại, không cộng thẳng. Vd hai lớp 50% thì còn 25%, tức giảm 75%';
+    // Stack Resolve: gốc + nguồn thêm stack
+    const stack = stackKinds(res, src, ['Resolve']).map(({ k, main, cut, info }) => {
+      const use = src.filter((x) => x.on && !x.foreign && x.key !== 'resolve' && !x.stk && perStack(k).test(P.plain(x.text || ''))).map((x) => x.label);
+      return [head('[#]', 'dm-stack', 'Stack Resolve', 'lớp giáp có số lần dùng: dính 1 đòn trực tiếp mất 1 stack', [cut ? '—' : String(info.max), '', '']),
+        row('dm-row.dm-stk' + (cut ? '.off' : ''), ticked(`${k} (${info.base} stack)`, cut ? 'đã tắt tay' : 'có từ 1 stack là được Armor, không nhân theo stack', !cut, () => flipStack(k, cut)), [cut ? '—' : String(info.base), '', ''], { off: cut, go: P.goto.of([main]),
+          tip: dmTip(k, `${info.max} stack`, 'Số stack tối đa của build, trang luôn tính đủ.' + (use.length ? ' Dòng nhân theo số stack này: ' + esc([...new Set(use)].join(', ')) : ''), [], '') }),
+        info.more.map((x) => { const m = src.find((y) => y.key === x.key), on = x.on && !cut; return row('dm-row.dm-stk.dm-sub' + (on ? '' : '.off'), ticked(m.label, '', x.on, () => flipStackSrc(x), cut), [on ? '+' + x.n : '—', '', ''], { off: !on, go: P.goto.of([m]), tip: dmTip(x.name, `+${x.n} stack ${k}`, tipSrc(x.name || x.label, x.text), [], '') }); })];
+    });
+    // kháng từng hệ: cùng cách tính với card Stats
+    const S = gather(res), none = { flat: [], inc: [] };
+    const resist = ELEM.map((e) => {
+      const o = S[e + ' Resistance'] || none, val = (sumV(o.flat) + M.resPerInt * (core.Intelligence || 0)) * (1 + sumV(o.inc)), dr = P.calc.resDR(val - P.calc.tormentPenalty(val, tm.res), def), all = 1 - (1 - out.total_dr) * (1 - dr);
+      return row('dm-row.dm-res', fixed(e), [num(val), pct(dr), pct(all)], { tip: dmTip(`Nhận sát thương ${e}`, pct(all), `Giảm chung ${pct(out.total_dr)}, phần còn lại giảm tiếp ${pct(dr)} nhờ ${num(val)} ${e} Resistance. Bị đánh 1,000,000 sát thương ${e} thì nhận ${num(1e6 * (1 - all))}`, [], '') });
+    });
+    return h('div.dm-sec', h('div.dm-tablewrap', h('table.dm-table.dr-table',
+      h('thead', h('tr.dm-colh', h('th', 'Nguồn'), ['Giá trị', 'Giảm', 'Tổng'].map((x) => h('th.dm-c', h('div', x))), h('th.dm-go'))),
+      h('tbody',
+        row('dm-total.dr-all', h('td', 'Tổng Damage Reduction', h('span.dm-note', 'giảm cho mọi loại sát thương, chưa gồm kháng từng hệ')), ['', '', pct(out.total_dr)], { tip: dmTip('Tổng Damage Reduction', pct(out.total_dr), `1 − (1 − ${pct(out.dr_armor)} Armor) × (1 − ${pct(drSrc)} các nguồn). ${TXT}. Cùng số với All Damage Reduction ở card Stats. Chưa gồm Block và Dodge`, [], '') }),
+        row('dm-total.dm-crit', h('td', 'Effective Health', h('span.dm-note', 'tổng sát thương phải nhận mới chết')), ['', '', num(out.effective_hp)], { tip: dmTip('Effective Health', num(out.effective_hp), `Maximum Life ${num(inp.max_life)} / (1 − ${pct(out.total_dr)})`, [], '') }),
+        stack,
+        head('[+]', 'dm-add', 'Armor', '(Armor + Strength) × (1 + Σ % Total Armor)', [num(inp.total_armor), pct(out.dr_armor), '']),
+        row('dm-row.dm-src', fixed('Armor từ đồ và Strength'), [num(inp.armor_flat + inp.armor_str), '', ''], { tip: dmTip('Armor từ đồ và Strength', num(inp.armor_flat + inp.armor_str), `Strength ${num(core.Strength || 0)} × ${M.armorPerStr} = ${num(inp.armor_str)} Armor`, src.filter((x) => x.bucket === 'total_armor'), '+', num) }),
+        rows('armor_pct', (x) => [x.members.some((m) => m.on) ? '+' + pct(x.value) : '—', '', ''], 'Cộng vào % Total Armor', '+'),
+        head('[*]', 'dm-ind', 'Damage Reduction', 'mỗi nguồn nhân riêng: 1 − Π (1 − x)', ['', pct(drSrc), '']),
+        ((l) => (l.length ? l : [row('dm-row.zero', fixed('—'), ['', '', ''])]))(rows('dr_sources_list', (x) => ['', x.members.some((m) => m.on) ? pct(x.value) : '—', ''], 'Nhân riêng với Armor và các nguồn khác', '')),
+        head('[x]', 'dm-gear', 'Kháng từng hệ', 'nhân thêm vào tổng, chỉ cho sát thương hệ đó', ['', '', '']),
+        resist))));
   }
 
   const xv2 = (x) => '×' + num(x, 2);
@@ -1009,6 +1064,7 @@
 
   P.sideStats = statsCard;
   P.renderDmgMods = (el) => { el.replaceChildren(dmgSection(P.calc.run(P.variant()))); };
+  P.renderDmgRed = (el) => { el.replaceChildren(drSection(P.calc.run(P.variant()))); };
   P.renderCalc = renderCalc;
   P.statsSheet = { parseLine, statNames, gather };
 })(window.P);
