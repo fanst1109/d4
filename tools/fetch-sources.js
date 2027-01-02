@@ -25,10 +25,8 @@ function uniqueNames() {
     const out = [];
     document.querySelectorAll('h2, .d4-item, li, p').forEach((e) => {
       const t = e.textContent.replace(/\s+/g, ' ').trim(), cur = out[out.length - 1];
-      if (e.matches('h2')) return out.push({ name: t, need: '', items: [] });
+      if (e.matches('h2')) return out.push({ name: t, items: [] });
       if (!cur) return null;
-      const k = t.match(/Boss Lair Key: (\d+)x ([A-Za-z ]+?)(?=Element|$)/);
-      if (k && !cur.need) cur.need = `${k[1]} ${k[2]}`;
       if (e.matches('.d4-item') && !/Lair Key|Lair of Runes|^.{0,3}$/.test(t) && !cur.items.includes(t)) cur.items.push(t);
       return null;
     });
@@ -39,10 +37,10 @@ function uniqueNames() {
   secs.forEach((s) => { s.items = s.items.filter((n) => names.has(n)); });
   console.error('Bài viết không ghi: ' + [...names].filter((n) => !seen.has(n) && !/\(Crucible\)|PH|ph_/.test(n)).join(', '));
   const q = (s) => JSON.stringify(s);
-  const kind = (n) => (/^Non-Boss/.test(n) ? 'random' : /^Mythics/.test(n) ? 'any' : /^New Season/.test(n) ? 'unknown' : null);
   console.log('    SOURCES: [');
-  secs.filter((s) => s.items.length && !/Trophies|Belial/.test(s.name) && (s.need || kind(s.name))).forEach((s) => {
-    console.log(`      { ${kind(s.name) ? `kind: '${kind(s.name)}'` : `from: ${q(s.name)}, need: ${q(s.need)}`}, items: ${q(s.items.join(' | '))} },`);
+  // bỏ mục không có boss rơi riêng (Non-Boss, New Season) và mục trùng (Trophies, Belial)
+  secs.filter((s) => s.items.length && !/Non-Boss|New Season|Trophies|Belial/.test(s.name)).forEach((s) => {
+    console.log(`      { from: ${q(/^Mythics/.test(s.name) ? 'All Lair Bosses (Iconic Mythic)' : s.name)}, items: ${q(s.items.join(' | '))} },`);
   });
   console.log('    ],');
 })();

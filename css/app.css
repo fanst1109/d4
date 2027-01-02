@@ -873,7 +873,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .ed-line.off .txt, .ed-line.off .txt * { color: #7a7a7a !important; }
 
 /* ---- Tooltip item: thuộc tính gốc (maxroll .d4t-dps / .d4t-damage / .d4t-armor) ---- */
-.gtip-src { margin-top: .5em; padding-top: .4em; border-top: 1px solid #3a3a3a; font-size: .9em; color: #a8a8a8; } .gtip-src b { color: #d8c48a; font-weight: 400; }
+.gtip-src { color: #888; } .gtip .gtip-src ul { margin: 0; } .gtip .gtip-src li { color: #888; }
 .ed-src { padding: 4px 8px; font-size: 12px; color: var(--grey-1); } .ed-src b { color: var(--ink-2); font-weight: 600; }
 .gtip-dps, .gtip-armor { font-size: 1.1em; color: #fff; }
 .gtip ul.gtip-damage { margin-left: .7em; padding-left: 1.2em; border-left: 1px solid #9b9b9b; }

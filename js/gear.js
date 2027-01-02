@@ -154,20 +154,15 @@
         : '<div class="gtip-socket empty"><span class="s"></span><div>Empty Socket</div></div>');
     });
     const src = g.kind === 'unique' && P.itemSource(it.u);
-    if (src) out.push(`<div class="gtip-src"><b>Nguồn:</b> ${src.map(P.esc).join('<br>')}</div>`);
+    if (src) out.push('<div class="gtip-sep"></div>', `<div class="gtip-src">Drops from:<ul>${src.map((x) => `<li>${P.esc(x)}</li>`).join('')}</ul></div>`);
     out.push('</div>');
     return out.join('');
   };
 
-  // Nơi lấy món Unique / Mythic (P.rules.SOURCES, theo maxroll) → các dòng chữ, null nếu maxroll không ghi
+  // Boss rơi món Unique / Mythic (P.rules.SOURCES) như mục "Drops from" ở tooltip maxroll; null = chưa rõ nguồn, không ghi gì
   P.itemSource = function itemSource(u) {
-    const at = (P.rules.SOURCES || []).filter((s) => s.items.split(' | ').includes(u.name));
-    if (!at.length) return null;
-    const any = at.some((s) => s.kind === 'any');
-    const boss = at.filter((s) => s.from).map((s) => `${s.from} (${s.need})`);
-    if (any) return ['mọi Lair Boss (Iconic Mythic, rất hiếm)', ...boss.map((b) => 'bản Unique: ' + b)];
-    if (boss.length) return boss;
-    return [at[0].kind === 'random' ? 'rơi ngẫu nhiên, hoặc đổi bằng Horadric Cube' : 'maxroll chưa xác nhận nơi rơi ở Season ' + P.rules.season];
+    const at = (P.rules.SOURCES || []).filter((s) => s.items.split(' | ').includes(u.name)).map((s) => s.from);
+    return at.length ? at : null;
   };
 
   function aspectTooltip(a) {
@@ -682,7 +677,7 @@
         g.kind === 'unique'
           ? h('div.ed-sec', h('div.ed-sec-head.orange', 'Unique Power'),
             h('div.ed-line.power.mythic', h('span.bul.mythic'), h('div.txt', { html: it.u.desc || '' })),
-            P.itemSource(it.u) ? h('div.ed-src', h('b', 'Nguồn: '), P.itemSource(it.u).join(' · ')) : null)
+            P.itemSource(it.u) ? h('div.ed-src', h('b', 'Drops from: '), P.itemSource(it.u).join(' · ')) : null)
           : null,
         // Legendary: 1 ô aspect (+1 ô ở Amulet); Unique Amulet: 1 ô aspect (như maxroll mP, season 13+)
         (() => {
