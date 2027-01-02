@@ -84,7 +84,14 @@
   };
   const DAMAGE_TYPES = ['Physical', 'Poison', 'Cold', 'Shadow', 'Fire', 'Lightning', 'Holy'];
 
-  const plainBr = (html) => P.plain(String(html || '').replace(/<br\s*\/?>/gi, ' '));
+  const plainBr = (html) => {
+    const s = P.plain(String(html || '').replace(/<br\s*\/?>/gi, ' '));
+    if (/<br/i.test(html)) { if (RAW.size > 4000) RAW.clear(); RAW.set(s, html); }
+    return s;
+  };
+  // các dòng của 1 mô tả để hiện trong tooltip: nhận HTML, hoặc chữ đã qua plainBr (tra lại chỗ xuống dòng). Dòng bắt đầu bằng • = gạch đầu dòng
+  const RAW = new Map();
+  const textLines = (s) => String(RAW.get(s) || s || '').split(/<br\s*\/?>|(?=•)/i).map((x) => P.plain(x).replace(/\s+/g, ' ').trim()).filter(Boolean);
   // số đã làm tròn trong data kèm giá trị gốc: <span class="rv" data-v="9.75">9.8</span> → 9.75 (tính toán dùng giá trị gốc)
   const rawVals = (html) => String(html || '').replace(/<span class="rv" data-v="([\d.]+)">[^<]*<\/span>/g, '$1');
   // §6.4c: số stack tối đa của câu chứa vị trí i trong text t (luôn tính max stack)
@@ -2004,7 +2011,7 @@
     CRIT_KEY, VULN_KEY, critOn: (v) => critOn(v), dotBuild, BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    textLines, formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     GIVES_FEROCITY, stackInfo, stackMax, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

@@ -75,16 +75,20 @@
   function setBlock(setId, st) {
     const s = D().charmSets[setId];
     if (!s) return '';
-    const c = st.count[setId] || 0;
     const mem = s.members.map((id) => {
       const cd = D().charms[id];
       return `<li class="${st.have[setId] && st.have[setId].has(id) ? 'set-on' : ''}">${P.esc(cd ? cd.name : id)}</li>`;
     }).join('');
+    return `<div class="set-name">${P.esc(s.name)}</div><ul class="set-mem">${mem}</ul>${setBonuses(setId, st)}`;
+  }
+  // các mốc của bộ: tên (đang có / tổng), mỗi mốc 1 khối, mốc đang bật sáng lên
+  function setBonuses(setId, st = setState()) {
+    const s = D().charmSets[setId], c = st.count[setId] || 0;
     const bon = s.bonuses.map((b) => {
       const on = c >= st.need(b);
       return `<div class="set-b${on ? ' set-on' : ''}"><div class="set-n">(${b.n}) Set:</div>${b.text.split(/\s*•\s*/).filter(Boolean).map((p) => `<div class="set-l">${p}</div>`).join('')}</div>`;
     }).join('');
-    return `<div class="set-name">${P.esc(s.name)}</div><ul class="set-mem">${mem}</ul><div class="set-name${c ? ' set-on' : ''}">${P.esc(s.name)} (${c}/${s.members.length})</div>${bon}`;
+    return `<div class="set-name${c ? ' set-on' : ''}">${P.esc(s.name)} (${c}/${s.members.length})</div>${bon}`;
   }
 
   // ---------- tooltip ----------
@@ -371,5 +375,5 @@
   // dòng seal "Set" chỉ có tác dụng khi bộ đó đạt ≥ 2 món (arEnableCondition … _Equipped)
   const setActive = (set, st = setState()) => !!set && (st.count[set] || 0) >= 2;
 
-  P.talisman = { panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf, lines: itemLines, horadricOf, horadricPool, setActive };
+  P.talisman = { setBonuses, panel, dialog, sources, setState, charmTooltip, sealTooltip, lineOf, lines: itemLines, horadricOf, horadricPool, setActive };
 })(window.P);

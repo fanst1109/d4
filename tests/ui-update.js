@@ -162,6 +162,22 @@ module.exports = async ({ browser, URL, OUT, check }) => {
     check('Popup chọn skill: chia nhóm Ultimate, Core, Basic… theo từng class, lọc 1 nhóm được', list.length === 8 && list.every(([, x]) => x[0].slice(0, 3).join() === 'Ultimate,Core,Basic' && x[0].length > 4 && x[1] && x[2] > 15) && groups.only.join() === 'Core',
       JSON.stringify(list.map(([k, x]) => [k, x[0].length, x[1], x[2]])));
 
+    // ---- Tooltip: mô tả nhiều dòng không dồn 1 dòng; bonus của bộ Charm hiện đủ mốc ----
+    const tips = await g.evaluate(async (rogue) => {
+      const scan = () => P.$$('#sec-calc .sk-head, #sec-dmg .dm-row').map((x) => { P.hideTip(); x.dispatchEvent(new MouseEvent('mouseenter')); const t = P.$('.tooltip.show .dm-tip'); return t && [x.textContent, t]; }).filter(Boolean)
+        .map(([name, t]) => ({ name, text: t.textContent, tiers: P.$$('.set-b .set-n', t).map((n) => n.textContent).join(), on: P.$$('.set-b.set-on', t).length, lines: P.$$('.tip-l', t).length }));
+      await window.D4READY('spiritborn');
+      const b = P.newBuild('spiritborn'), v = b.variants[0], D = window.D4DATA.spiritborn, set = Object.values(D.charmSets).find((s) => s.name === "Wumba's Embrace");
+      v.talisman.seal = { id: Object.keys(D.seals)[0], affixes: [] };
+      v.talisman.charms = set.members.map((id) => ({ id, affixes: [] }));
+      v.skills.bar = ['Spiritborn_Gorilla_Basic'];
+      P.setTab('gear'); P.setBuild(b);
+      const sets = scan().filter((x) => /^Wumba's Embrace/.test(x.name) || /Từ Wumba/.test(x.text));
+      P.setBuild(rogue); const all = scan(); P.hideTip();
+      return { sets, dots: all.concat(sets).filter((x) => x.text.includes('•')).length, multi: all.filter((x) => x.lines > 1).length, n: all.length };
+    }, sample);
+    check('Tooltip Calculations / Damage Modifiers: bonus của bộ Charm hiện đủ các mốc, mô tả nhiều dòng giữ xuống dòng như game', tips.sets.length > 0 && tips.sets.every((x) => x.tiers === '(2) Set:,(3) Set:,(5) Set:' && x.on > 0) && !tips.dots && tips.multi > 2, JSON.stringify(tips).slice(0, 700));
+
     // ---- Compare ----
     const B = JSON.parse(JSON.stringify(sample));
     B.name = 'Build B <b>';

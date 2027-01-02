@@ -362,8 +362,14 @@
   const srcLi = (s, pre, fmt) => `<li class="${s.on ? '' : 'off'}"><span class="${srcCls(s.src)}">${esc(s.nameN || s.label)}</span>: <span class="${s.on ? 'd4-color-green' : 'd4-color-lightgray'}">${pre}${fmt(s.value)}</span>${s.cond ? ` <span class="d4-color-lightgray">(${esc(condText(s.cond))}${s.on ? '' : ' · tắt'})</span>` : ''}</li>`;
   const dmTip = (title, value, desc, items, pre, fmt = pct) => () => `<div class="gtip hero-tip dm-tip"><span class="d4-color-label">${esc(title)}${value ? `: <span class="d4-color-number">${value}</span>` : ''}</span>` +
     (desc ? `<ul class="hero-desc"><li>${desc}</li></ul>` : '') + (items.length ? `<div class="gtip-sep"></div><ul class="hero-src">${groupSrc(items).map((s) => srcLi(s, pre, fmt)).join('')}</ul>` : '') + '</div>';
-  const brText = (x) => P.plain(String(x).replace(/(<br\s*\/?>)+/gi, '. ')).replace(/([.:;!?])\. /g, '$1 ');
-  const tipText = (s) => esc(String(s || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
+  // mô tả trong tooltip: giữ xuống dòng / gạch đầu dòng như trong game, số tô màu. s = HTML hoặc chữ của nguồn (x.text)
+  const tipNum = (s) => s.replace(/&#39;/g, "'").replace(/&amp;/g, '&').split(/([+-]?\d[\d,]*(?:\.\d+)?%?(?:\[[x+]\])?)/).map((x, i) => (i % 2 ? `<span class="c-number">${esc(x)}</span>` : esc(x))).join('');
+  const tipText = (s) => P.calc.textLines(s).map((x) => (x[0] === '•' ? `<div class="tip-l dot">${tipNum(x.slice(1).trim())}</div>` : `<div class="tip-l">${tipNum(x)}</div>`)).join('');
+  // mô tả của 1 nguồn: bonus của bộ Charm → mọi mốc của bộ, còn lại → chữ của nguồn
+  const tipSrc = (name, text) => {
+    const set = Object.entries(P.data().charmSets || {}).find(([, x]) => name === x.name || String(name).startsWith(x.name + ' ('));
+    return set ? `<div class="gtip-set">${P.talisman.setBonuses(set[0])}</div>` : tipText(text);
+  };
   const tipGray = (s) => `<span class="d4-color-lightgray">${s}</span>`;
   function dmgSection(res) {
     const bk = P.calc.skillBreakdown(P.variant());
@@ -489,7 +495,7 @@
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: anyOn(x), title: 'Bật / tắt nguồn này', onchange: flip(x) }),
             h('span.dm-name', once(x.nameN)), !anyOn(x) ? h('span.dm-note', whyOff(x.members)) : !x.auto && x.cond && !crit ? h('span.dm-note', 'chỉ ' + condText(x.cond).replace(/^chỉ /, '')) : crit ? h('span.dm-note', 'chỉ đòn Crit') : null)),
         cols.map((c) => { const on = onIn(c, x.members[0]); return cell(on ? 'x' + pct(x.value) : '—', on && (critOn || !crit)); }));
-      P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}` +
+      P.tip(tr, tip(x.nameN, '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">${esc(P.calc.BUCKETS[x.bucket].label)}: nhân riêng${x.n > 1 ? ` (${x.n} nguồn nhân dồn)` : ''}</span>${tipSrc(x.nameN, x.text)}` +
         (cols.some((c) => !onIn(c, x.members[0])) && anyOn(x) ? '<br><span class="d4-color-lightgray">Không áp cho cột để trống (—)</span>' : ''), x.members, 'x'));
       return withGo(tr, P.goto.of(x.members));
     };
@@ -509,7 +515,7 @@
         const s = src.find((y) => y.key === x.key);
         const tr = h('tr.dm-row.dm-stk.dm-sub' + (x.on && !cut ? '' : '.off'), h('td', h('label', h('input.dm-chk', { type: 'checkbox', checked: x.on, disabled: cut, title: 'Bật / tắt nguồn này', onchange: () => flipStackSrc(x) }), h('span.dm-name', s.label))),
           used.map((u) => cell(u && x.on && !cut ? '+' + x.n : '—', u && x.on && !cut)));
-        P.tip(tr, tip(x.name, `+${x.n} stack ${k}`, tipText(x.text), [], ''));
+        P.tip(tr, tip(x.name, `+${x.n} stack ${k}`, tipSrc(x.name || x.label, x.text), [], ''));
         return withGo(tr, P.goto.of([s]));
       })];
     }).filter(Boolean);
@@ -524,7 +530,7 @@
           : h('label', h('input.dm-chk', { type: 'checkbox', checked: on, title: 'Bật / tắt nguồn này', onchange: () => { flipGroup([x], !on, autoOf); P.changed('stats'); } }),
             h('span.dm-name', x.label), x.target ? h('span.dm-note', 'chỉ ' + x.target) : null)),
         cols.map((c) => cell(on && forCol(c) ? (plus ? '+' : 'x') + pct(x.value) : '—', on && forCol(c))));
-      P.tip(tr, tip(x.label, plus ? '+' + pct(x.value) : '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">Potency của Imbuement: ${plus ? 'temper cộng chung' : 'nhân riêng'}, chỉ vào phần sát thương do Imbuement gây ra</span><br>${esc(String(x.text || '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'))}`, [g], plus ? '+' : 'x'));
+      P.tip(tr, tip(x.label, plus ? '+' + pct(x.value) : '×' + num(1 + x.value, 2), `<span class="d4-color-lightgray">Potency của Imbuement: ${plus ? 'temper cộng chung' : 'nhân riêng'}, chỉ vào phần sát thương do Imbuement gây ra</span>${tipSrc(x.label, x.text)}`, [g], plus ? '+' : 'x'));
       return withGo(tr, P.goto.of([x]));
     }).filter(Boolean);
     const potOf = (c) => c.pot || 1;
@@ -557,7 +563,7 @@
       const nw = x.add.find((a) => a.isNew && a.label), made = nw && bk.dots.find((q) => q.label === nw.label);
       const tr = h('tr.dm-row.dm-extra', h('td', h('span.dm-fixed', h('span.dm-name', x.name), h('span.dm-note', der ? `thêm ${num(der, 1)}% sát thương trực tiếp thành sát thương theo thời gian` : made ? 'tạo ra đòn này: ' + howMade(made) : 'đổi % của đòn này'))),
         val.map((y) => cell(y ? (made ? '' : y > 0 ? '+' : '−') + num(Math.abs(y), 1) + '%' : '—', !!y)));
-      P.tip(tr, tip(x.name, '', `<span class="d4-color-lightgray">Phần % vũ khí của đòn có được nhờ món này; đã tính vào sát thương cuối</span><br>${esc(x.text)}`, [], ''));
+      P.tip(tr, tip(x.name, '', `<span class="d4-color-lightgray">Phần % vũ khí của đòn có được nhờ món này; đã tính vào sát thương cuối</span>${tipSrc(x.name, x.text)}`, [], ''));
       return withGo(tr, P.goto.byName(x.name));
     }).filter(Boolean);
     const empty = () => h('tr.dm-row.zero', h('td', '—'), cols.map(() => h('td.dm-c.no', '')));
@@ -627,7 +633,7 @@
         const g = many && bucket.includes(IND_B[0]) ? indGroup(s) : null, hd = g && g !== grp ? [grpHead(grp = g, list.filter((y) => y.on && indGroup(y) === g && (critOn || y.bucket !== 'crit_ind_list')).reduce((m, y) => m * (1 + y.value), 1))] : [];
         return hd.concat(line('s:' + s.key, (/^(?:op|stk):/.test(s.key) ? '<span class="sk-indent"></span>' : '') + (g ? '' : `<span class="${srcCls(s.src)}">${esc(s.src)}</span> `) + esc(g ? once(s.nameN) : s.nameN), unit === '%' ? (g ? (s.on ? 'x' + pct(s.value) : '—') : '+' + pct(s.value)) : bucket === 'skill_rank' ? (s.key === 'rank:tree' ? '' : '+') + s.value : num(s.value, 1), null, {
           dim: !s.on || (!critOn && s.bucket === 'crit_ind_list'), cond: typeof s.unmet === 'string' ? s.unmet : s.cond ? condText(s.cond) : '', condOn: s.auto, go: s.key === 'rank:tree' ? P.goto.skill(res.sk.id) : P.goto.of(s.members),
-          tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? '<br>' + tipText(s.text) : '')
+          tip: dmTip(s.nameN, mult ? '×' + num(1 + s.value, 2) : pre + fmt(s.value), tipGray(esc(b.label || '') + (mult ? `: nhân riêng${s.n > 1 ? ` (${s.n} nguồn nhân dồn)` : ''}` : pre === 'x' ? ': cộng trong rổ rồi nhân' : '')) + (s.text ? tipSrc(s.nameN, s.text) : '')
             + (typeof s.unmet === 'string' ? '<br>' + tipGray(esc(s.unmet)) : ''), s.members, pre, fmt),
           check: s.manual || s.unmet ? null : h('input.sk-check', { type: 'checkbox', checked: used(s.members), disabled: !!s.locked, title: 'Bật / tắt nguồn này', onchange: flip }),
         }));
@@ -649,7 +655,7 @@
         dim: cut, go: P.goto.of([main]), check: chk(!cut, () => flipStack(k, cut), 'Bật / tắt ' + k),
         tip: dmTip(k, `${info.max} stack`, 'Số stack tối đa của build. Dòng nhân theo số stack này: ' + esc([...new Set(deps.filter((x) => cut || x.on).map((x) => x.label))].join(', ')), [], '') }),
       ...info.more.map((x) => { const m = src.find((y) => y.key === x.key), on = x.on && !cut; return line(pre + x.key, indent + esc(m.label), on ? '+' + x.n : '—', null, {
-        dim: !on, go: P.goto.of([m]), check: chk(x.on, () => flipStackSrc(x), 'Bật / tắt nguồn này', cut), tip: dmTip(x.name, `+${x.n} stack ${k}`, tipText(x.text), [], '') }); }),
+        dim: !on, go: P.goto.of([m]), check: chk(x.on, () => flipStackSrc(x), 'Bật / tắt nguồn này', cut), tip: dmTip(x.name, `+${x.n} stack ${k}`, tipSrc(x.name || x.label, x.text), [], '') }); }),
     ]));
     const multOf = (res, b) => res.src.filter((s) => s.bucket === b && s.on).reduce((m, s) => m * (1 + s.value), 1);
     const sumOf = (res, b, f) => res.src.filter((s) => s.bucket === b && s.on && (!f || f(s))).reduce((m, s) => m + s.value, 0);
@@ -717,12 +723,12 @@
       const critNote = b.poolsHit.crit.on ? 'luôn Crit' : P.calc.dotBuild(v) ? 'không Crit · build DoT' : 'không Crit';
       const wpnGo = P.goto.slots(res.weapons.map((w) => w.slot)), skGo = P.goto.skill(id), modGo = (x) => P.goto.byName(sk.s.name + ' — ' + x.label);
       const wpnTip = () => dmTip('Weapon Damage', num(b.weapon), res.weapons.map((w) => `${esc(P.slotLabel(w.slot))}: ${esc(P.typeName(w.type))} [${num(w.min)} - ${num(w.max)}]`).join('<br>'), [], '')();
-      const modText = (x) => { const m = (sk.s.mods || []).find((y) => y.name === x.label); return m ? brText(P.calc.rankText(m.desc, m.rk, b.rank)) : ''; };
+      const modText = (x) => { const m = (sk.s.mods || []).find((y) => y.name === x.label); return m ? P.calc.rankText(m.desc, m.rk, b.rank) : ''; };
       const modTip = (x, val) => dmTip(sk.s.name + ' — ' + x.label, val, tipText(modText(x)), [], '');
       // đòn phụ: món / skill tạo ra nó, không có thì là chính skill
       const made = P.calc.partSources(v, cl ? cl.of : id), dotGo = (x) => { const m = made.find((p) => p.add.some((a) => a.isNew && a.label === x.label)), t = P.goto.byName(m ? m.name : x.label); return t.length ? t : P.goto.skill(cl ? cl.of : id); };
       const dotTip = (x) => { const m = made.find((p) => p.add.some((a) => a.isNew && a.label === x.label)), s = m ? null : Object.values(P.data().skills).find((y) => y.name === x.label && !y.isPassive) || P.data().skills[cl ? cl.of : id];
-        return dmTip(x.label, num(x.final), tipGray(esc(m ? 'Từ ' + m.name : 'Từ skill ' + s.name)) + '<br>' + tipText(m ? m.text : brText(P.calc.rankText(s.desc, s.rk, Math.max(1, P.calc.rankFor(s, v, P.data(), res.rankBonus).total)))), [], ''); };
+        return dmTip(x.label, num(x.final), tipGray(esc(m ? 'Từ ' + m.name : 'Từ skill ' + s.name)) + (m ? tipSrc(m.name, m.text) : tipText(P.calc.rankText(s.desc, s.rk, Math.max(1, P.calc.rankFor(s, v, P.data(), res.rankBonus).total)))), [], ''); };
       const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'];
       // main stat → hệ số sát thương (FORMULA §3): 1 + tổng main stat × hệ số của class; tooltip ghi hệ số mọi class
       const mainTot = inp.main_stat, clsName = (c) => P.CLASS[c].name, mainRate = (c) => String(+(P.CLASS[c].mainStatRate * 100).toFixed(4)), mainPer = (c) => String(+(0.01 / P.CLASS[c].mainStatRate).toFixed(2));
@@ -732,7 +738,7 @@
       const hitKids = [
         line('type', 'Type', esc(res.dtype)),
         line('wd', 'Weapon Damage', `${num(b.weapon)} <span class="d4-color-lightgray">[${num(inp.weapon_min)} - ${num(inp.weapon_max)}]</span>`, null, { go: wpnGo, tip: wpnTip }),
-        line('coef', 'Skill', `${cl ? `${num(cl.hitPct, 1)}% × ${num(cl.pct, 1)}% = ` : ''}${num(b.hitPct, 1)}% <span class="d4-color-lightgray">· Rank ${b.rank}${b.asK !== 1 ? ` · ${num(b.hitPctBase, 1)}% × tốc độ đánh ${num(b.asK, 2)}` : ''}</span>`, cl ? null : srcLines(res, 'skill_rank'), { go: skGo, tip: dmTip(sk.s.name, num(b.hitPct, 1) + '%', `Rank ${b.rank}<br>` + tipText(brText(P.calc.rankText(sk.s.desc, sk.s.rk, b.rank))), cl ? [] : res.src.filter((x) => x.bucket === 'skill_rank' && !x.foreign), '+', (x) => num(x)) }),
+        line('coef', 'Skill', `${cl ? `${num(cl.hitPct, 1)}% × ${num(cl.pct, 1)}% = ` : ''}${num(b.hitPct, 1)}% <span class="d4-color-lightgray">· Rank ${b.rank}${b.asK !== 1 ? ` · ${num(b.hitPctBase, 1)}% × tốc độ đánh ${num(b.asK, 2)}` : ''}</span>`, cl ? null : srcLines(res, 'skill_rank'), { go: skGo, tip: dmTip(sk.s.name, num(b.hitPct, 1) + '%', `Rank ${b.rank}` + tipText(P.calc.rankText(sk.s.desc, sk.s.rk, b.rank)), cl ? [] : res.src.filter((x) => x.bucket === 'skill_rank' && !x.foreign), '+', (x) => num(x)) }),
         line('main', mainName, xv2(b.main) + ` <span class="d4-color-lightgray">(cứ ${mainPer(P.build.cls)} điểm = +1% Skill Damage, ${num(mainTot)} điểm = +${mainUp}%)</span>`, [
           line('maint', 'Tổng ' + esc(mainName), num(mainTot) + ' điểm' + (inp.main_stat_pct ? ` <span class="d4-color-lightgray">(${num(inp.main_stat_flat)} điểm, tăng thêm ${pct(inp.main_stat_pct)})</span>` : ''), null, { tip: mainTip }),
           line('mainr', `Cứ ${mainPer(P.build.cls)} điểm`, `+1% Skill Damage <span class="d4-color-lightgray">(mức của ${esc(clsName(P.build.cls))}; 1 điểm = ${mainRate(P.build.cls)}%)</span>`, null, { tip: mainTip }),
@@ -749,7 +755,7 @@
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
           : [x.flat ? line('ow' + i, 'Thorns', num(x.flat), (x.flatFrom || []).map(([n, y], j) => line('ow' + i + ':' + j, esc(n), '+' + num(y), null, { go: P.goto.byName(n.replace(/ \(.*$/, '')) }))) : line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main)),
             line('ob' + i, 'Base damage', num(x.base) + ` <span class="d4-color-lightgray">(${x.flat ? 'Thorns' : 'Weapon'} × Skill % × ${esc(mainName)})</span>`, null, { tip: dmTip('Base damage', num(x.base), `${num(x.weapon || b.weapon)} × ${num(x.raw, 1)}% × ${num(b.main, 2)}<br>` + tipGray('Sát thương trước khi nhân các rổ bên dưới'), [], '') })];
-        (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k), null, { go: P.goto.of(q.src || []), tip: dmTip(q.label, '×' + num(q.k, 2), tipGray('Potency của Imbuement: chỉ vào phần sát thương do Imbuement gây ra') + (q.src && q.src.length === 1 && q.src[0].text ? '<br>' + tipText(q.src[0].text) : ''), q.src || [], q.src && q.src[0].bucket === 'imbue_potency_add' ? '+' : 'x') })));
+        (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k), null, { go: P.goto.of(q.src || []), tip: dmTip(q.label, '×' + num(q.k, 2), tipGray('Potency của Imbuement: chỉ vào phần sát thương do Imbuement gây ra') + (q.src && q.src.length === 1 && q.src[0].text ? tipSrc(q.src[0].label, q.src[0].text) : ''), q.src || [], q.src && q.src[0].bucket === 'imbue_potency_add' ? '+' : 'x') })));
         return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [typeLine, ...kids, ...poolKids('o' + i, x.pools, !!x.burst && !x.noCrit)], { cls: 'd4-color-green', cond: x.noCrit ? 'Thorns không Crit' : x.burst ? critNote : 'không Crit', condOn: true, go: dotGo(x), tip: dotTip(x) });
       });
       const rc = cl ? null : P.calc.resourceCost(sk.s, inp.skill_rank, res);
@@ -761,7 +767,7 @@
       // Cooldown sau Upgrade + CDR
       const cd = P.calc.cooldown(sk.s, b.rank, res, v), sec = (x) => String(+x.toFixed(2)) + 's';
       const atGo = (x) => (x.at ? P.goto.of([{ key: x.at, label: x.label }]) : []);
-      const cdTip = (x) => dmTip(x.label, '-' + pct(x.value), tipGray('Cooldown Reduction') + (x.text ? '<br>' + tipText(x.text) : ''), [], '');
+      const cdTip = (x) => dmTip(x.label, '-' + pct(x.value), tipGray('Cooldown Reduction') + (x.text ? tipSrc(x.label, x.text) : ''), [], '');
       const cdKids = cd && [line('cdb', 'Base', sec(cd.base)),
         ...cd.flat.map((x, i) => line('cdf' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value), null, { go: modGo(x), tip: modTip(x, '-' + sec(x.value)) })),
         cd.all.length ? line('cda', 'Cooldown Reduction', '-' + pct(cd.all.reduce((a, x) => a + x.value, 0)), cd.all.map((x, i) => line('cda' + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) }))) : null,
