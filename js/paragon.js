@@ -735,7 +735,7 @@
         if (!top) return null;
         const lack = top.need - c.total, add = Math.ceil(lack / (1 + c.inc) - 1e-9);
         return h('div.pg-need.' + (lack > 0 ? 'no' : 'ok'), { title: lack > 0 && c.inc ? `Thêm ${add} ${c.name} từ đồ / node (đang tăng ${+(c.inc * 100).toFixed(1)}%). Bấm để tới node này` : 'Mức cần cao nhất trong các Rare node đã cộng. Bấm để tới node này', onmouseenter: () => light([top.cell]), onmouseleave: off, onclick: () => goNode(...top.cell) },
-          lack > 0 ? `cần ${nf(top.need)}, thiếu ${Math.ceil(lack - 1e-9)}` : `Rare node cần ${nf(top.need)}`);
+          lack > 0 ? `Rare node cần ${nf(top.need)}, thiếu ${Math.ceil(lack - 1e-9)}` : `Rare node cần ${nf(top.need)}`);
       };
       const coreBox = h('div.pg-core', cores.map((c) => h('div.pg-core-i',
         h('div.pg-core-h', { title: 'Tổng của nhân vật, cùng số với card Stats. Node Rare so ngưỡng với số này', ...go(c.cells) }, c.name), needRow(c), h('b', nf(c.total)))));
