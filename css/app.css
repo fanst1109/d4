@@ -1087,9 +1087,14 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .d4t-ParagonSummary .d4t-caret { font-size: 11px; transition: transform .25s ease-out; }
 .d4t-ParagonSummary.d4t-collapsed .d4t-caret { transform: rotate(180deg); }
 .pg-core { display: grid; margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px solid var(--line); }
-.pg-core-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 1px 4px; line-height: 1.35; }
-.pg-core-h { color: var(--grey-1); cursor: pointer; } .pg-core-h:hover { color: #fff; } .pg-core-i > b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
-.pg-core .pg-need { grid-row: 2; grid-column: 1 / -1; font-size: 11px; cursor: pointer; } .pg-core .ok { color: #6d8a70; } .pg-core .no { color: #d2806c; } .pg-core .pg-need:hover { color: #fff; }
+.pg-core-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 2px 4px; line-height: 1.35; }
+.pg-core-h { color: var(--grey-1); } .pg-core-i > b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* dòng Rare node: ô vuông xoay vàng (node Rare) + nhãn, số cần thẳng cột với tổng; đủ = xanh, thiếu = đỏ */
+.pg-core .pg-need { grid-row: 2; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 1px -4px 0; padding: 1px 4px 1px 6px; border-radius: 4px; color: var(--grey-3); font-size: 12px; cursor: pointer; }
+.pg-core .pg-need:hover { background: #232326; color: var(--grey-1); }
+.pg-dia { flex: none; width: 6px; height: 6px; margin: 0 2px; transform: rotate(45deg); background: #c9b44a; }
+.pg-need > b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; } .pg-need > em { margin-left: auto; font-style: normal; } .pg-need > em + b { margin-left: 0; }
+.pg-core .ok > b { color: #7fb685; } .pg-core .no > b, .pg-core .no > em { color: #e0806a; }
 .d4t-ParagonSummary .d4t-body { padding: 2px 0 0; max-height: 475px; overflow: hidden auto; scrollbar-width: thin; }
 .d4t-ParagonSummary.d4t-collapsed .d4t-body { display: none; }
 .d4t-ParagonSummary .d4t-line { padding: 0 4px; border-radius: 4px; color: var(--grey-1); cursor: pointer; line-height: 1.45; overflow-wrap: anywhere; }
