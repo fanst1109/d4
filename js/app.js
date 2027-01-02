@@ -28,6 +28,8 @@
     skills: ['skills', 'gear', 'side', 'calc', 'dmg', 'dr'],
     paragon: ['paragon', 'side', 'calc', 'dmg', 'dr'],
     'paragon-select': ['paragon'],
+    'paragon-view': ['paragon'],
+    'skills-view': ['skills'],
     mercenary: ['merc', 'side', 'calc', 'dmg', 'dr'],
     note: ['note'],
     stats: ['side', 'calc', 'dmg', 'dr'],
@@ -100,7 +102,7 @@
   function setTab(id) {
     if (id === tab) return;
     tab = id;
-    if (id !== 'paragon') P.paragon.setFull(false);
+    P.setFull(null);
     try { localStorage.setItem(TAB_KEY, id); } catch (e) { /* */ }
     P.hideTip();
     P.closeSheet();
@@ -384,7 +386,7 @@
 
   // % sát thương thay đổi sau mỗi lần sửa (mọi nguồn) — so với lần trước
   const trackDmg = (what) => {
-    if (what === 'paragon-select' || what === 'note' || !P.dmgNow || !P.data()) return;
+    if (/^(paragon|skills)-/.test(what) || what === 'note' || !P.dmgNow || !P.data()) return;
     const last = P._lastDmg, now = P.dmgNow();
     if (last) P.showDmgChange(what, last, now);
     P._lastDmg = now;

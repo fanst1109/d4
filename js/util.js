@@ -210,6 +210,27 @@ window.P = window.P || {};
   };
   P.hideTip = () => { clearTimeout(tapTimer); if (tipEl) tipEl.classList.remove('show'); };
 
+  // Xem 1 tab cây (skills / paragon) toàn màn hình: body có class tab-full + full-<tab> (css phủ kín cửa sổ), vẽ lại tab đó.
+  // Esc, nút thoát hoặc đổi tab thì thoát và về đúng chỗ đang cuộn. Dialog / menu / bảng cảm ứng đang mở thì Esc đóng cái đó trước
+  let fullTab = null, pageY = 0, escBusy = false;
+  const overlay = () => !!P.$('.modal-wrap, .go-menu, .sheet');
+  P.fullTab = () => fullTab;
+  P.setFull = function setFull(id) {
+    if (id === fullTab) return;
+    const was = fullTab;
+    if (id) pageY = window.scrollY;
+    fullTab = id;
+    P.hideTip();
+    document.body.classList.toggle('tab-full', !!id);
+    ['skills', 'paragon'].forEach((x) => document.body.classList.toggle('full-' + x, x === id));
+    P.changed((id || was) + '-view');
+    if (!id) window.scrollTo(0, pageY);
+  };
+  // nút ở thanh trên cùng của tab
+  P.fullButton = (id) => P.h('button.btn.sm.full-btn', { onclick: () => P.setFull(fullTab === id ? null : id) }, fullTab === id ? '✕ Thoát toàn màn hình (Esc)' : '⤢ Toàn màn hình');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { escBusy = overlay(); setTimeout(() => { escBusy = false; }, 0); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fullTab && !e.defaultPrevented && !escBusy && !overlay()) P.setFull(null); });
+
   // Modal dùng chung
   P.modal = function modal(title, body, opts = {}) {
     P.hideTip();

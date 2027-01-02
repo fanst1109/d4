@@ -295,11 +295,22 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     await g.evaluate(() => { P.$('.pb-glyph').click(); P.$('.d4t-node.d4t-socket.go-flash').click(); }); // đổi glyph: bấm ô glyph trên board
     await g.locator('.modal-wrap').waitFor();
     await g.keyboard.press('Escape');
-    const keep = await g.evaluate(() => [document.body.classList.contains('pg-full'), !!P.$('.modal-wrap')]); // Esc đầu chỉ đóng dialog
+    const keep = await g.evaluate(() => [document.body.classList.contains('full-paragon'), !!P.$('.modal-wrap')]); // Esc đầu chỉ đóng dialog
     await g.keyboard.press('Escape');
     const back = await box(), y1 = await g.evaluate(() => new Promise((r) => setTimeout(() => r(scrollY), 300)));
-    await g.locator('.pg-full-btn').click();
-    const leave = await g.evaluate(() => { const a = document.body.classList.contains('pg-full'); P.setTab('gear'); return [a, document.body.classList.contains('pg-full')]; });
+    await g.locator('#sec-paragon .full-btn').click();
+    const leave = await g.evaluate(() => { const a = P.fullTab() === 'paragon'; P.setTab('skills'); return [a, !!P.fullTab()]; });
+    // Skills: ⤢ = toàn màn hình, ⌖ = thấy cả cây (không nhảy về Basic); khung Paragon cao bằng khung Skills, dòng board gọn
+    await g.waitForTimeout(200);
+    const st = () => g.evaluate(() => { const w = P.$('#sec-skills .st-wrap').getBoundingClientRect(), n = P.$$('#sec-skills .d4t-node-root').map((e) => e.getBoundingClientRect()); return { w: Math.round(w.width), h: Math.round(w.height), all: n.every((r) => r.top >= w.top && r.bottom <= w.bottom && r.left >= w.left && r.right <= w.right), full: P.fullTab() }; });
+    const sk = [await st()];
+    await g.locator('#sec-skills .zoom-ctl .btn').nth(2).click(); sk.push(await st());
+    await g.locator('#sec-skills .zoom-ctl .btn').nth(3).click(); sk.push(await st());
+    await g.screenshot({ path: OUT + '/12-skills-full.png' });
+    await g.keyboard.press('Escape'); sk.push(await st());
+    const rowH = await g.evaluate(() => { P.setTab('paragon'); return Math.max(...P.$$('.pb-row').map((e) => e.offsetHeight)); });
+    check('Skills: nút vừa khung thấy cả cây, nút toàn màn hình phủ kín cửa sổ, Esc thoát; khung Paragon cao bằng khung Skills, dòng board gọn',
+      !sk[0].all && sk[1].all && sk[2].full === 'skills' && sk[2].w === 1500 && sk[2].h > 800 && !sk[3].full && sk[3].all && sk[3].h === sk[0].h && small[3] === sk[0].h && rowH <= 26, JSON.stringify([sk, small, rowH]));
     check('Paragon: nút toàn màn hình phủ kín cửa sổ, Esc đóng dialog trước rồi mới thoát và về đúng chỗ đang cuộn, rời tab cũng thoát',
       y0 === 260 && y1 === 260 && big[0] === 1500 && big[1] === 900 && big[2] > small[2] * 1.4 && JSON.stringify([keep, leave]) === '[[true,false],[true,false]]' && JSON.stringify(back) === JSON.stringify(small), JSON.stringify([small, big, keep, back, leave, y0, y1]));
     check('Paragon Total Stats: 4 chỉ số chính bằng card Stats (gốc + đồ + Paragon), ghi mức Rare node cần cao nhất và thiếu bao nhiêu, bấm tới đúng node',

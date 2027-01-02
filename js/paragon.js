@@ -525,28 +525,12 @@
   let fitView = null;
   let selectedBoard = 0;
   let sumClosed = false;            // thu gọn bảng Total Stats
-  // xem toàn màn hình: khối #sec-paragon phủ kín cửa sổ, Esc / rời tab thì thoát
-  let isFull = false, pageY = 0;    // pageY: chỗ đang cuộn lúc mở, thoát thì về đúng đó
-  function setFull(on) {
-    if (on === isFull) return;
-    isFull = on;
-    if (on) pageY = window.scrollY;
-    P.hideTip();
-    document.body.classList.toggle('pg-full', on);
-    view = null;
-    if (on) document.addEventListener('keydown', escFull); else document.removeEventListener('keydown', escFull);
-    if (P.$('#sec-paragon .pg-layout')) P.changed('paragon-select');
-    if (!on) window.scrollTo(0, pageY);
-  }
-  // dialog / menu / bảng cảm ứng đang mở thì Esc đóng cái đó trước (bắt trước khi nó tự đóng)
-  const escFull = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !P.$('.modal-wrap, .go-menu, .sheet') && !escBusy) setFull(false); };
-  let escBusy = false;
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { escBusy = !!P.$('.modal-wrap, .go-menu, .sheet'); setTimeout(() => { escBusy = false; }, 0); } }, true);
+  let wasFull = null;               // đổi khung (toàn màn hình) → căn lại
 
   let focusCells = null, goNode = null; // goNode(board, ô): phóng tới đúng 1 node và nháy sáng
   // đưa các ô [[board, ô]] vào giữa khung (js/goto.js) → element của các ô
   const focus = (cells) => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(focusCells ? focusCells(cells) : []))));
-  P.paragon = { spent, focus, setFull, view: () => view && Object.assign({}, view) };
+  P.paragon = { spent, focus, view: () => view && Object.assign({}, view) };
 
   P.renderParagon = function renderParagon(root) {
     const pd = pdata();
@@ -555,6 +539,8 @@
       return;
     }
     ensureStart();
+    const isFull = P.fullTab() === 'paragon';
+    if (wasFull !== isFull) { wasFull = isFull; view = null; }
     const boards = pv().boards;
     const grid = buildGrid();
     if (selectedBoard >= boards.length) selectedBoard = 0;
@@ -800,7 +786,7 @@
         h('span', 'Points: ', h('span.num-box.orange', spent())),
         h('span', 'Remaining: ', h('span.num-box' + (spent() >= max ? '.red' : ''), max - spent())),
         h('span.grow'),
-        h('button.btn.sm.pg-full-btn', { onclick: () => setFull(!isFull) }, isFull ? '✕ Thoát toàn màn hình (Esc)' : '⤢ Toàn màn hình'),
+        P.fullButton('paragon'),
         h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ paragon?')) { pv().boards = []; view = null; P.changed('paragon'); } } }, 'Reset')),
       h('div.pg-layout',
         h('div.tree-wrap.pg-wrap', scroll,
@@ -808,7 +794,7 @@
             h('button.btn', { title: 'Phóng to', onclick: () => zoomAt(1.3, ...center()) }, '+'),
             h('button.btn', { title: 'Thu nhỏ', onclick: () => zoomAt(1 / 1.3, ...center()) }, '−'),
             h('button.btn', { title: 'Vừa khung: thấy hết các board', onclick: fit }, '⌖'),
-            h('button.btn', { title: isFull ? 'Thoát toàn màn hình (Esc)' : 'Xem toàn màn hình', onclick: () => setFull(!isFull) }, '⤢')),
+            h('button.btn', { title: isFull ? 'Thoát toàn màn hình (Esc)' : 'Xem toàn màn hình', onclick: () => P.setFull(isFull ? null : 'paragon') }, '⤢')),
           h('button.pg-used', { type: 'button', title: 'Tới danh sách board', onclick: () => P.$('.pg-boards', root).scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 'Boards Used', h('span.pg-used-n', boards.length))),
         side));
     if (view && !refit) apply(); else requestAnimationFrame(fit);

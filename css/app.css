@@ -670,16 +670,17 @@ select.input { cursor: pointer; }
 .st-rank { fill: #e8e2d6; font-size: 60px; font-weight: 800; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0b0a09; stroke-width: 12px; }
 .st-bgimg { pointer-events: none; }
 
-.pg-layout { --pgh: clamp(620px, calc(100vh - 40px), 920px); display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: stretch; }
+.pg-layout { --pgh: 680px; display: grid; grid-template-columns: minmax(0, 1fr) 270px; align-items: stretch; }
 .pg-layout > .tree-wrap { height: var(--pgh); }
 .pg-layout > .tree-wrap { border-right: 1px solid var(--line); }
 .pg-side { display: flex; flex-direction: column; gap: 0; max-height: var(--pgh); overflow: auto; }
-/* Paragon toàn màn hình (js/paragon.js setFull): trên thanh Profile của điện thoại, dưới dialog / tooltip / toast */
-body.pg-full { overflow: hidden; }
-body.pg-full #sec-paragon { position: fixed; inset: 0; z-index: 42; display: flex; flex-direction: column; background: var(--card); }
-body.pg-full #sec-paragon .pg-layout { --pgh: 100%; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
-body.pg-full .d4t-ParagonSummary .d4t-body { max-height: none; }
-.pg-side .panel { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+/* Skills / Paragon toàn màn hình (js/util.js setFull): trên thanh Profile của điện thoại, dưới dialog / tooltip / toast */
+body.tab-full { overflow: hidden; }
+body.full-skills #sec-skills .st-wrap { flex: 1; height: auto; min-height: 0; }
+body.full-skills #sec-skills, body.full-paragon #sec-paragon { position: fixed; inset: 0; z-index: 42; display: flex; flex-direction: column; background: var(--card); }
+body.full-paragon #sec-paragon .pg-layout { --pgh: 100%; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
+body.full-paragon .d4t-ParagonSummary .d4t-body { max-height: none; }
+.pg-side .panel { padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
 .pb-bg { fill: rgba(0, 0, 0, .35); stroke: #3a1c1c; stroke-width: 2; }
 .pb-bg.sel { stroke: #c0392b; }
 .pb-img { pointer-events: none; opacity: .9; }
@@ -709,7 +710,7 @@ body.pg-full .d4t-ParagonSummary .d4t-body { max-height: none; }
 .st-node.on .st-ic, .st-node.avail .st-ic { opacity: 1; }
 .pn.in-glyph rect { filter: drop-shadow(0 0 3px var(--r-glyph)); }
 .pn:hover rect { stroke: #fff; }
-.pb-row { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.pb-row { display: flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 4px; font-size: 13px; line-height: 1.3; cursor: pointer; border: 1px solid transparent; }
 .pb-row:hover { background: #1c1c1e; }
 .pb-row.sel { border-color: var(--blue); background: #111a26; }
 .pb-row-main { flex: 1; min-width: 0; }
@@ -1079,26 +1080,26 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .gtip ul.pg-stats li.d4-color-green { color: #0f0; }
 .gtip ul.pg-stats li.d4-color-legendary { color: #ff8000 !important; }
 /* cột phải tab Paragon: Total Stats (maxroll .d4t-ParagonSummary), stat từng board, glyph */
-.d4t-ParagonSummary { font-size: 14px; display: flex; flex-direction: column; flex: none; }
+.d4t-ParagonSummary { font-size: 13px; display: flex; flex-direction: column; flex: none; }
 .d4t-ParagonSummary .d4t-header { display: flex; align-items: center; justify-content: center; gap: 6px; height: 24px; font-weight: 700; cursor: pointer; }
 .d4t-ParagonSummary .d4t-caret { font-size: 11px; transition: transform .25s ease-out; }
 .d4t-ParagonSummary.d4t-collapsed .d4t-caret { transform: rotate(180deg); }
-.pg-core { display: grid; gap: 6px; margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.pg-core-i { padding: 0 6px; }
-.pg-core-h { display: flex; justify-content: space-between; align-items: baseline; color: #fff; font-weight: 600; cursor: pointer; } .pg-core-h b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pg-core { display: grid; gap: 2px; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.pg-core-i { padding: 0 4px; line-height: 1.3; }
+.pg-core-h { display: flex; justify-content: space-between; align-items: baseline; color: #fff; font-weight: 600; cursor: pointer; } .pg-core-h b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .pg-core .pg-need { font-size: 12px; line-height: 1.35; cursor: pointer; } .pg-core .ok { color: #6fdc6f; } .pg-core .no { color: #ff6b6b; font-weight: 600; }
-.d4t-ParagonSummary .d4t-body { padding: 6px 0 0; max-height: 440px; overflow-y: auto; scrollbar-width: thin; }
+.d4t-ParagonSummary .d4t-body { padding: 2px 0 0; max-height: 400px; overflow-y: auto; scrollbar-width: thin; }
 .d4t-ParagonSummary.d4t-collapsed .d4t-body { display: none; }
-.d4t-ParagonSummary .d4t-line { padding: 2px 6px; border-radius: 4px; color: #c8c8cc; cursor: pointer; line-height: 1.35; }
+.d4t-ParagonSummary .d4t-line { padding: 0 4px; border-radius: 4px; color: #c8c8cc; cursor: pointer; line-height: 1.45; }
 .d4t-ParagonSummary .d4t-line:hover { background: #26262a; }
 .d4t-ParagonSummary .d4t-value { color: #7c7cfb; font-weight: 600; }
 .pg-pts { display: flex; align-items: center; justify-content: space-between; }
 .pg-pts h4 { margin: 0; }
 .pb-name2 { flex: 1; min-width: 0; color: #fff; }
-.pb-glyph { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 55%; padding: 2px 4px; border: 0; background: none; color: #ff8000; font: inherit; font-size: 14px; cursor: pointer; }
+.pb-glyph { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 55%; padding: 1px 2px; border: 0; background: none; color: #ff8000; font: inherit; cursor: pointer; }
 .pb-glyph:hover { color: #ffb060; } .pb-glyph.none { color: var(--grey-3); }
-.pb-gic { width: 24px; height: 24px; background: center / contain no-repeat; }
-.pg-glyph { font-size: 14px; color: #c8c8cc; }
+.pb-gic { width: 18px; height: 18px; background: center / contain no-repeat; }
+.pg-glyph { font-size: 13px; color: #c8c8cc; }
 .pg-glyph h4 { color: #ff8000; }
 .pg-glyph ul { list-style: disc; margin: 2px 0 8px; padding-left: 18px; }
 .pg-glyph .c-number { color: var(--orange); }
@@ -1363,8 +1364,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
   .sec-sub { gap: 8px 10px; padding: 8px 12px; font-size: 13px; }
 
   .st-wrap, .pg-layout > .tree-wrap { height: 480px; }
-  body.pg-full #sec-paragon .pg-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
-  body.pg-full .pg-layout > .tree-wrap { height: 100%; } body.pg-full .pg-side { max-height: 100%; }
+  body.full-paragon #sec-paragon .pg-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  body.full-paragon .pg-layout > .tree-wrap { height: 100%; } body.full-paragon .pg-side { max-height: 100%; }
   .zoom-ctl { right: 8px; gap: 8px; }
   .zoom-ctl .btn { width: 36px; height: 36px; }
   .pb-glyph { min-height: 36px; }

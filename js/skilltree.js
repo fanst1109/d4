@@ -307,6 +307,7 @@
   const SX = 0.1299629623, OX = 1277.46, SY = 0.2437424455, OY = 2558.42;
   const px = (x) => x * SX + OX, py = (y) => y * SY + OY;
   let view = null; // { x, y, s } — giữ qua các lần render
+  let frame = null; // [rộng, cao] của khung lúc vẽ lần trước: đổi khung (toàn màn hình) thì giữ nguyên chỗ đang xem ở giữa
 
   // rank cộng thêm từ gear / talisman cho 1 skill ("+N to X Skills")
   function addedRanks() {
@@ -502,13 +503,17 @@
         h('span', { title: `min(${P.rules.maxLevel}, level) − 1 + ${RENOWN_SKILL_POINTS} điểm Renown` }, 'Points: ', h('span.num-box.orange.sk-total', max)),
         h('span', 'Remaining: ', h('span.num-box.sk-remain' + (spent() > max ? '.red' : ''), max - spent())),
         h('span.grow'),
+        P.fullButton('skills'),
         h('button.btn.ghost.sm', { onclick: () => { if (confirm('Xoá toàn bộ điểm skill tree?')) { P.variant().skills.tree = {}; P.variant().skills.talents = {}; P.changed('skills'); } } }, 'Reset')),
       h('div.tree-wrap.st-wrap', scroll,
         h('div.zoom-ctl',
           h('button.btn', { title: 'Phóng to', onclick: () => zoomAt(1.3, ...center()) }, '+'),
           h('button.btn', { title: 'Thu nhỏ', onclick: () => zoomAt(1 / 1.3, ...center()) }, '−'),
-          h('button.btn', { title: 'Về đầu cây', onclick: () => fit(false) }, '⌖'),
-          h('button.btn', { title: 'Xem toàn bộ cây', onclick: () => fit(true) }, '⤢'))));
+          h('button.btn', { title: 'Vừa khung: thấy cả cây', onclick: () => fit(true) }, '⌖'),
+          h('button.btn', { title: P.fullTab() === 'skills' ? 'Thoát toàn màn hình (Esc)' : 'Xem toàn màn hình', onclick: () => P.setFull(P.fullTab() === 'skills' ? null : 'skills') }, '⤢'))));
+    const now = [scroll.clientWidth, scroll.clientHeight];
+    if (view && frame && now[0] && frame[0]) { view.x += (now[0] - frame[0]) / 2; view.y += (now[1] - frame[1]) / 2; }
+    if (now[0]) frame = now;
     if (view) apply(); else requestAnimationFrame(() => fit(false));
     // đưa 1 node vào giữa khung (js/goto.js) → element của node
     focusNode = (i) => {
