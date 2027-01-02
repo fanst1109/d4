@@ -15,6 +15,18 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
 
   const desk = async () => {
     const g = await open({ viewport: { width: 1500, height: 1000 } });
+    // ---- Nguồn lấy Unique / Mythic (maxroll Boss Loot Table) ----
+    const src = await g.evaluate(async () => {
+      await Promise.all(D4CLASSES.map((c) => D4READY(c)));
+      const all = {}; D4CLASSES.forEach((c) => Object.values(D4DATA[c].uniques).forEach((u) => { all[u.name] = u; }));
+      const of = (n) => (P.itemSource(all[n]) || []).join(' | ');
+      const real = Object.values(all).filter((u) => !/Crucible|PH|ph_/.test(u.name));
+      const d = document.createElement('div'); d.innerHTML = P.itemTooltip('Helm', { kind: 'unique', unique: all['Harlequin Crest'].id, affixes: [], tempers: [], transfig: [], gems: [], quality: 25 });
+      return { boss: of('Condemnation'), rnd: of('Fists of Fate'), any: of('Harlequin Crest'), s15: of('In-Geom'), miss: real.filter((u) => !P.itemSource(u)).map((u) => u.name),
+        unknown: P.rules.SOURCES.flatMap((s) => s.items.split(' | ')).filter((n) => !all[n]), tip: (d.querySelector('.gtip-src') || {}).textContent };
+    });
+    check('Unique / Mythic ghi nguồn lấy như maxroll: boss + chìa khoá, rơi ngẫu nhiên, Iconic từ mọi boss',
+      src.boss === 'Duriel, King of Maggots (1 Greater Lair Key)' && /Horadric Cube/.test(src.rnd) && /^mọi Lair Boss.*bản Unique: The Butcher/.test(src.any) && /chưa xác nhận/.test(src.s15) && !src.unknown.length && src.miss.length <= 20 && /^Nguồn: mọi Lair Boss/.test(src.tip), JSON.stringify(src));
     // ---- Skill tree ----
     await g.evaluate(() => { const b = P.newBuild('rogue'); P.setTab('skills'); P.setBuild(b); });
     await g.waitForTimeout(300);

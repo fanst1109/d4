@@ -27,6 +27,8 @@ Code không gắn với số season. Những thứ đổi theo game nằm ở 4 
    }));
    ```
 
+   Nơi lấy Unique / Mythic (`SOURCES`): chạy `node tools/fetch-sources.js`, dán khối in ra vào file này.
+
    Chưa tạo file thì version mới dùng tạm bộ luật gần nhất phía dưới.
 5. **Soát công thức**: `node tools/check-version.js 3.4.x.y 3.3.0.74415`. Sửa hết phần LỖI, rồi xem lần lượt các mục "Mới" và "Đổi mô tả". Hiệu ứng của class chỉ đổi con số thì không phải làm gì (số đọc từ mô tả).
 6. **Hỏi user** mọi cơ chế mới không có trong `data/formula/` (không tự đoán), rồi ghi vào FORMULA.

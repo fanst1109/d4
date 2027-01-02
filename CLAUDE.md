@@ -21,7 +21,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
    - Mục có `TODO:` thì hỏi user, không tự đoán.
    - Thấy FORMULA lệch với game / maxroll thì báo user, không tự sửa.
 4. **Validate bằng Playwright và có ảnh.**
-   - Chạy `D4_URL=<url local> npm test` (tests/validate.js). Ảnh lưu ở `.cache/screenshots/`.
+   - Chạy `D4_URL=<url local> npm test` (tests/validate.js). Ảnh lưu ở `.cache/screenshots/`. Cho nhanh: chạy song song 3 phần `D4_PART=main`, `D4_PART=ui-update`, `D4_PART=cloud` (không đặt = chạy hết), cả 3 phải PASS.
    - Chức năng mới phải có check trong test. Báo kết quả kèm ảnh.
 5. **Không lộ thông tin công ty / máy.**
    - Không ghi đường dẫn local, URL local cụ thể, email hay tên công ty vào file được commit.
@@ -54,7 +54,7 @@ Build planner Diablo 4 (Rogue, patch 3.3.0). HTML/JS thuần, không build, depl
   - `note.js`: section Ghi chú trên Calculations, mặc định đóng; chữ lưu ở `variant.note` (đi theo build). Chỉ ghi combo, skill nào gây trạng thái gì, stack nào cần cho món nào; không ghi số sát thương.
   - `compare.js`: tab Compare Build, so 2 build chọn trong Danh sách build (cùng class) hoặc từ file JSON; đọc số bằng chính các hàm của trang, chạy trên bản sao (`within`).
   - `util.js`: helper chung; phần cảm ứng (`P.isTouch`, `P.sheet` = bảng node dưới đáy, `P.pinch` = zoom 2 ngón). Bố cục điện thoại ở cuối `css/app.css`.
-  - `rules/<major.minor>.js`: mọi thứ đổi theo version game và dùng chung mọi class (hằng số, rune, aspect / unique viết tay, `NOTES` = món không tính vào damage kèm lý do). Bản mới ghi `base` và chỉ ghi chỗ khác. Không viết hằng số theo version vào `calc.js`.
+  - `rules/<major.minor>.js`: mọi thứ đổi theo version game và dùng chung mọi class (hằng số, rune, aspect / unique viết tay, `NOTES` = món không tính vào damage kèm lý do, `SOURCES` = nơi lấy Unique / Mythic, lấy lại bằng `node tools/fetch-sources.js`). Bản mới ghi `base` và chỉ ghi chỗ khác. Không viết hằng số theo version vào `calc.js`.
   - `calc.js`: bộ máy tính chung theo FORMULA.md.
   - `stats.js`: card Stats ở sidebar như maxroll (hover hiện nguồn); section Calculations dưới card Equipment (toàn bộ phần tính damage của từng skill, bật tắt nguồn); section Damage Modifiers ngay dưới Calculations (bảng Multiplier → Additive → Multiplicative với cột Hit / từng phần Overtime, checkbox từng nguồn; chỉ hiện thông số, không hiện damage); `P.dmgNow` / `P.dmgDiff` / `P.whatIfTip` / chip % sát thương sau mỗi lần sửa, báo theo từng rổ (Weapon, Skill point, Dex, Multiplier, Additive, Multiplicative, Vulnerable, Potency…) của skill đang tính.
 - `css/app.css` là CSS chung. `css/skilltree.css` là CSS cây skill chép từ maxroll.

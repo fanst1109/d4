@@ -6,6 +6,8 @@
 const { chromium } = require('playwright-core');
 const URL = process.argv[2] || process.env.D4_URL || 'http://localhost:3000/';
 const OUT = process.argv[3] || require('path').join(__dirname, '..', '.cache', 'screenshots');
+// D4_PART=main | ui-update | cloud: chỉ chạy 1 phần (3 phần độc lập, chạy song song cho nhanh); không đặt = chạy hết
+const PART = process.env.D4_PART || '';
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? ' — ' + info : '')); };
 
@@ -13,6 +15,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   require('fs').mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true });
   const srv = require('./cloud').fake(browser); // mọi trang trong test dùng danh sách build giả, không ghi vào server thật
+  if (PART && PART !== 'main') {
+    await require('./' + PART)({ browser, URL, OUT, check, srv });
+    await browser.close();
+    const bad = results.filter((r) => !r.ok).length;
+    console.log(`\n${results.length - bad}/${results.length} PASS`);
+    process.exit(bad ? 1 : 0);
+  }
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const errors = [], failed = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -2797,8 +2806,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
 
   // ---- update: cộng / trả điểm upgrade tự động, popup skill theo nhóm, tab Compare, điện thoại ----
-  await require('./ui-update')({ browser, URL, OUT, check, srv });
-  await require('./cloud')({ browser, URL, OUT, check, srv });
+  if (!PART) {
+    await require('./ui-update')({ browser, URL, OUT, check, srv });
+    await require('./cloud')({ browser, URL, OUT, check, srv });
+  }
 
   const url = await page.evaluate(() => P.store.shareUrl());
   const before = await page.evaluate(() => JSON.stringify(P.build));
