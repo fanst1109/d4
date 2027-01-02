@@ -429,6 +429,7 @@
       return out;
     },
 
+    luck: { 'Focal Point': (t, c) => c.env.worn.some((w) => w.type === 'Glaive') && { value: +(t.match(/Glaive: \+?([\d.]+)%/) || [])[1] * (c.env.bar.some((id) => c.env.tags(id).includes('Focus')) ? 2 : 1) } }, // Lucky Hit Chance (calc.js luckyHit)
     sources(e) {
       const out = [], add = (key, label, text, bucket, value, cond, dyn) => out.push({ key, src: 'Buff', label, text, bucket, value, cond: cond || null, ...(dyn ? { dyn } : null) });
       const r = resolve(e);

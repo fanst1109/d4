@@ -392,6 +392,7 @@
       const b = Object.values(e.data.charmSets).find((c) => c.name === name).bonuses.find((x) => x.n === 2);
       return [{ label: name + ' (2)', pct: N(P.plain(b.text), /deal ([\d.]+)%/), sec: 12, type: 'Cold' }];
     },
+    luck: { 'Precision Magic': (t) => ({ value: +(t.match(/increased by \+?([\d.]+)%/) || [])[1] }) }, // Lucky Hit Chance (calc.js luckyHit)
     sources(e) {
       const out = [], add = (key, label, text, value, cond) => out.push({ key, src: 'Buff', label, text, bucket: 'misc_mult_list', value, cond });
       if (e.id === SHARDS) add('buff:shards', 'Ice Shards (Frozen)', e.text(SHARDS), N(e.text(SHARDS), /deals ([\d.]+)%\[x\] increased/) / 100, 'skill:Ice Shards&cc');

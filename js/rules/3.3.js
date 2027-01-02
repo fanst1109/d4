@@ -9,6 +9,11 @@ window.P.defineRules('3.3', (P) => {
   const STAGGER_SECONDS = 5, STAGGER_TIMES = 2;
   return {
     season: 16,
+    // Nguồn tăng Lucky Hit Chance ngoài dòng chỉ số: tên → (mô tả, c) => { value (%), mult ([x]) } | null. Mục tiêu mặc định là Elite. Passive riêng ở js/classes
+    LUCK: {
+      'Aspect of Fortune': (t) => ({ value: +(t.match(/([\d.]+)%\[x\] Lucky Hit Chance/) || [])[1], mult: true }),
+      'Aphotic Aspect': (t, c) => c.type('Shadow') && { value: +(t.match(/([\d.]+)%\[x\] increased Lucky Hit Chance/) || [])[1], mult: true },
+    },
     maxLevel: 70,
     renownSkillPoints: 14,
     maxParagon: 346, // user chốt 2027-01-01

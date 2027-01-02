@@ -226,6 +226,9 @@
     if (rc && Math.abs(rc.value - rc.base) > 1e-9) {
       desc = desc.replace(/(Cost:<\/span>\s*<span class="c-resource">)[\d.]+/, (all, a) => a + `<span class="sk-cost" title="Gốc ${fmtNum(rc.base)} × (1 + ${fmtNum(rc.inc * 100)}%) × (1 − ${fmtNum(rc.red * 100)}%)">${fmtNum(Math.round(rc.value * 10) / 10)}</span>`);
     }
+    // Lucky Hit Chance: ngay dưới Cost / Cooldown, viết như game ghi sẵn ở Zenith, Holy Light Aura
+    const lh = P.calc.luckyHit(s, rank, res);
+    if (lh) desc = desc.replace(/<span class="c-label">Lucky Hit Chance:\s*<\/span>.*?<br>/, '').replace(/^(?:\s*<span class="c-label">[^<]*(?:Cost|Cooldown|Charges|Generate \w+):<\/span>.*?<br>)*/, (a) => a + `<span class="c-label">Lucky Hit Chance:</span> <span class="c-resource sk-luck">${fmtNum(lh.value)}%</span><br>`);
     // số damage gốc (Weapon × N% × Main Stat) sau mỗi "N% damage"
     if (!s.isPassive) desc = dmgNumbers(desc, P.calc.skillBreakdown(v, id));
     const tags = (s.tags || []).map((t) => `<div class="sk-tag">${P.esc(t)}</div>`).join('');

@@ -350,6 +350,7 @@
       return out;
     },
     cooldownOf: (id, keys) => ((id === CHARGE && keys.includes('UpgradeA')) || ([SPEAR, RALLY].includes(id) && keys.includes('UpgradeC')) ? 0 : null), // tốn Faith / Life thay Cooldown
+    luck: { 'Leave Luck to Heaven': (t) => ({ value: +(t.match(/([\d.]+)% Lucky Hit Chance/) || [])[1] }) }, // Lucky Hit Chance (calc.js luckyHit)
     sources(e) {
       const out = [], buff = (id, bucket, text, value, cond, o) => { if (e.onBar(id)) out.push({ key: `buff:${id}:${bucket}`, src: 'Buff', label: e.data.skills[id].name, text, bucket, value, cond: cond || null, ...o }); };
       const fa = e.text(FANATIC), df = e.text(DEFIANCE), ae = e.text(AEGIS), n = 4 + (e.mod(FANATIC, 'Upgrade2') ? 1 : 0), pf = potency(e, FANATIC);

@@ -439,6 +439,7 @@
       return from;
     },
     // nguồn riêng: Berserking, Weapon Expertise, buff của skill trên bar
+    luck: { 'Luckbringer Aspect': (t, c) => Object.keys(c.v.skills.tree || {}).some((i) => c.v.skills.tree[i] && (c.env.data.skills[c.env.data.skillTree.nodes[i].power] || {}).name === 'Walking Arsenal') && { value: +(t.match(/([\d.]+)%/) || [])[1] } }, // Lucky Hit Chance (calc.js luckyHit)
     sources(e) {
       const out = [], add = (key, src, label, text, bucket, value, cond, dyn) => out.push({ key, src, label, text, bucket, value, cond: cond || null, ...(dyn ? { dyn } : null) });
       // Berserking 25%[x] + Σ "Berserking's damage bonus is increased by" = 1 hệ số

@@ -859,8 +859,15 @@
         cd.charges > 1 ? line('cdc', 'Charges', String(cd.charges), cd.charge.map((x, i) => line('cdc' + i, esc(sk.s.name + ' — ' + x.label), '+' + x.value, null, { go: modGo(x), tip: modTip(x, '+' + x.value) }))) : null,
         ...cd.onCast.map((x, i) => line('cdn' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value) + ' <span class="d4-color-lightgray">mỗi lần tung</span>', null, { go: modGo(x), tip: modTip(x, '-' + sec(x.value)) }))].filter(Boolean);
       const cdLine = cd ? line('cd', cd.charges > 1 ? 'Charge Cooldown' : 'Cooldown', sec(cd.value) + ` <span class="d4-color-lightgray">${[cd.charges > 1 ? cd.charges + ' Charges' : '', cd.now !== cd.value ? 'thực tế ' + sec(cd.now) : ''].filter(Boolean).map((x) => '· ' + x).join(' ')}</span>`, cdKids) : null;
+      const lh = P.calc.luckyHit(sk.s, b.rank, res, v);
+      const lhN = (x) => String(+x.toFixed(2)) + '%';
+      const lhTip = (x, val) => dmTip(x.label, val, tipGray('Lucky Hit Chance') + (x.text ? tipSrc(x.label, x.text) : ''), [], '');
+      const lhGo = (x) => (x.at ? atGo(x) : P.goto.byName(x.label));
+      const lhLine = lh ? line('lh', 'Lucky Hit Chance', lhN(lh.value), [line('lhb', 'Base' + (lh.from ? ' · ' + esc(lh.from) : ''), lhN(lh.base)),
+        lh.add.length ? line('lha', 'Lucky Hit Chance Bonus', '+' + pct(lh.inc), lh.add.map((x, i) => line('lha' + i, esc(x.label), '+' + pct(x.value), null, { go: lhGo(x), tip: lhTip(x, '+' + pct(x.value)) }))) : null,
+        ...lh.mult.map((x, i) => line('lhm' + i, esc(x.label), pct(x.value) + '[x]', null, { go: lhGo(x), tip: lhTip(x, pct(x.value) + '[x]') }))].filter(Boolean)) : null;
       const gray = (t) => ` <span class="d4-color-lightgray">${t}</span>`;
-      const perSec = (n) => num(60 / n, 2) + ' lần / giây';
+      const perSec = (n) => num(n / 60, 2) + ' giây / hit · ' + num(60 / n, 2) + ' lần / giây';
       // nhóm đã đầy 100% thì cộng thêm vô ích → ghi đúng loại còn tác dụng
       const bpNeed = !bp || bp.b1 < 1 ? 'Attack Speed' : bp.b2 < 1 ? 'Cast Speed (Attack Speed đã đầy 100%)' : '(cả 2 nhóm đã đầy)';
       const bpLine = !bp ? null : bp.channel ? line('bp', 'Attack Speed Breakpoint', 'không có' + gray('(skill giữ để tung)'))
@@ -878,6 +885,7 @@
         h('div.sk-tree',
           costLine,
           cdLine,
+          lhLine,
           bpLine,
           b.hitPct || !b.dots.length ? line('dmg', 'Hit', num(b.hitFinal), hitKids, { cls: 'd4-color-green', cond: critNote, condOn: true }) : null,
           dotLines,

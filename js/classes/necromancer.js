@@ -455,6 +455,7 @@
       return Math.max(0, c);
     },
     maxEssence, minions, minionSpeed,
+    luck: { 'Precision Decay': (t) => ({ value: +(t.match(/increased by \+?([\d.]+)%/) || [])[1] }) }, // Lucky Hit Chance (calc.js luckyHit)
     sources(e) {
       const out = [], d = e.text(SURGE), v = N(d, /up to ([\d.]+)%\[x\]/) / 100;
       if (e.sk && e.sk.id === SURGE && !e.mod(SURGE, 'Mod3') && v) out.push({ key: 'buff:surge', at: 'buff:' + SURGE, src: 'Buff', label: 'Blood Surge (hút máu 10 quái)', text: d, bucket: 'misc_mult_list', value: v, cond: 'skill:Blood Surge&main' });

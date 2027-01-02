@@ -28,8 +28,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Trang load, có data', await page.evaluate(() => !!P.data()), await page.evaluate(() => P.data() && P.data().meta.gameVersion));
   const secTabs = await page.locator('.sec-tab').allTextContents();
   const secs = await page.locator('.sec-title').allTextContents();
-  check('Tab Equipment | Skills | Paragon | Mercenary | Compare Build cùng hàng, Stats ở sidebar, section riêng là Calculations, Damage Modifiers rồi Damage Reduction Modifiers, không còn Variant',
-    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary,Compare Build' && secs.join(',') === 'Calculations,Damage Modifiers,Damage Reduction Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
+  check('Tab Equipment | Skills | Paragon | Mercenary | Compare Build cùng hàng, Stats ở sidebar, section riêng là Ghi chú, Calculations, Damage Modifiers rồi Damage Reduction Modifiers, không còn Variant',
+    secTabs.join(',') === 'Equipment,Skills,Paragon,Mercenary,Compare Build' && secs.join(',') === 'Ghi chú,Calculations,Damage Modifiers,Damage Reduction Modifiers' && (await page.locator('.stats-card').count()) === 1 && (await page.locator('.variant-pill, .sec-variants').count()) === 0, secTabs.join(', ') + ' / ' + secs.join(', '));
   const myth = await page.evaluate(() => { const u = Object.values(P.data().uniques).find((x) => x.name === 'Crown of Lucion'); return P.plain(u.desc); });
   check('Power unique ở bậc Mythic ×1.3 (Crown of Lucion 9.8%[x] như maxroll)', /9\.8%\[x\]/.test(myth), myth.slice(0, 90));
   const thorns = await page.evaluate(() => Object.values(P.data().affixes).filter((a) => a.kind === 'affix' && /Thorns/.test(a.text)).map((a) => P.plain(a.text)));
@@ -692,7 +692,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     };
   });
   check('Damage Modifiers: section riêng dưới Calculations (không trong Stats), tách Additive / Gear / Multiplicative, khớp calc',
-    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-calc,sec-dmg,sec-dr' && !dm.inStats && dm.toc && dm.groups === 'Additive,Multiplier,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
+    dm.last === 'Damage Modifiers' && dm.order === 'sec-build,sec-note,sec-calc,sec-dmg,sec-dr' && !dm.inStats && dm.toc && dm.groups === 'Additive,Multiplier,Multiplicative' && !dm.mixed.length && dm.add && dm.gear && dm.ind && dm.rows >= 3, JSON.stringify(dm));
   await page.locator('#sec-dmg').screenshot({ path: OUT + '/6-dmg-mods.png' });
   const resRow = await page.evaluate(() => [...document.querySelectorAll('.stats-card li')].filter((l) => / Resistance$/.test(l.firstChild.textContent)).map((l) => l.textContent));
   check('Resistances có 6 hệ (gồm All Resist của trang sức)', resRow.length === 6, resRow.join(' | '));
@@ -732,8 +732,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     inputs: [...document.querySelectorAll('#sec-calc .prm-name')].map((x) => x.textContent).filter((t) => /base_skill_pct|skill_rank/.test(t)).length,
     rank: (document.querySelector('#sec-calc .ch-rank') || {}).title,
     rankSrc: P.calc.run(P.variant()).src.filter((x) => x.bucket === 'skill_rank').map((x) => ({ l: x.label, m: !!x.manual, c: x.cond || null })) }));
-  check('Calculations: cây Energy Cost / Attack Speed Breakpoint / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
-    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Attack Speed Breakpoint' && tree.lines[2] === 'Hit' && tree.lines.includes('Sát thương cuối') && !tree.lines.some((x) => /Critical Damage/.test(x)) && tree.lines.includes('Critical Chance') &&
+  check('Calculations: cây Energy Cost / Lucky Hit Chance / Attack Speed Breakpoint / Hit / [Overtime] / Sát thương cuối / Crit (đã bỏ Expected DPS), số Hit = Damage Modifiers, rank theo bảng Skills (bỏ ô nhập base_skill_pct / skill_rank)',
+    !tree.dps && tree.slots >= 1 && !tree.ehp && tree.lines[0] === 'Energy Cost' && tree.lines[1] === 'Lucky Hit Chance' && tree.lines[2] === 'Attack Speed Breakpoint' && tree.lines[3] === 'Hit' && tree.lines.includes('Sát thương cuối') && !tree.lines.some((x) => /Critical Damage/.test(x)) && tree.lines.includes('Critical Chance') &&
     tree.hit === tree.want && tree.inputs === 0 && /^Rank \d+ = \d+ điểm skill tree/.test(tree.rank || '') &&
     tree.rankSrc.length >= 1 && tree.rankSrc.every((x) => x.m && !x.c), JSON.stringify(tree));
   // mở Main Stat → tắt 1 nguồn → damage đổi
@@ -2112,6 +2112,35 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Damage Modifiers: ghi chú dài không bẻ tên nguồn, bảng không tràn ngang; bảng Damage Reduction cũng rộng hết card', wrapName.lines === 1 && wrapName.over <= 0 && wrapName.gap.every((x) => x === 0), JSON.stringify(wrapName));
   await page.evaluate(() => P.changed('stats'));
 
+  // Lucky Hit Chance: gốc theo nhánh × (1 + Σ cộng) × Π[x]; 1 dòng trong tooltip ngay dưới Cost / Cooldown, 1 dòng trong Calculations; skill không gây damage thì không có
+  const lhc = await page.evaluate(() => {
+    const d = P.data(), v = P.variant(), saved = JSON.stringify([v.gear, v.skills, v.calc, v.talisman, v.paragon]), T = d.skillTree.nodes, R = 'Rogue_RainofArrows', DK = 'Rogue_DanceOfKnives';
+    const nd = (p, m) => T.findIndex((n) => n.power === p && (m ? n.kind === 'mod' && n.mod === m : true));
+    v.gear = {}; v.paragon = { boards: [] }; v.talisman = { seal: null, charms: [null, null, null, null, null, null] }; v.calc = {};
+    const go = (id, ms, raw) => { v.skills = { tree: Object.fromEntries([[nd(id), 1], ...ms.map((m) => [nd(id, m), 1])]), bar: [id, null, null, null, null, null] }; const c = P.calc.luckyHit(d.skills[id], 1, { raw: (raw || []).map((text) => ({ label: 'q', text })) }, v); return c && +c.value.toFixed(3); };
+    const r = [go(R, []), go(R, ['Side4']), go(DK, ['Side2']), go('Rogue_Barrage', [], ['+10% Lucky Hit Chance', 'Cruel Fate:+15% Lucky Hit Chance']), go('Rogue_ShadowStep', [], ['+50% Lucky Hit Chance']), go('Rogue_DarkShroud', [])];
+    const asp = Object.keys(d.aspects).find((k) => d.aspects[k].name === 'Aspect of Fortune');
+    v.gear = { Ring1: { kind: 'legendary', aspect: asp, affixes: [], tempers: [], gems: [], masterwork: [] } }; r.push(go('Rogue_Barrage', []));
+    v.gear = {}; go('Rogue_Barrage', []); P.changed('all');
+    const tip = P.plain(P.skillTip('Rogue_Barrage')).replace(/\s+/g, ' '), line = (document.querySelector('.sk-line[data-id="lh"] > .sk-head') || {}).textContent, none = /Lucky Hit Chance:/.test(P.plain(P.skillTip('Rogue_DarkShroud')));
+    [v.gear, v.skills, v.calc, v.talisman, v.paragon] = JSON.parse(saved); P.changed('all');
+    return { r, tip, line, none };
+  });
+  check('Lucky Hit Chance của skill: Rain of Arrows 12% → 18% theo nhánh, Dance of Knives 42%, Barrage 40% × 1.25, tối đa 100%, Aspect of Fortune ×1.2; hiện dưới Cost trong tooltip và trong Calculations, skill không gây damage thì không có',
+    JSON.stringify(lhc.r) === JSON.stringify([12, 18, 42, 50, 100, null, 48]) && /Energy Cost: [\d.]+ ?Lucky Hit Chance: 40%/.test(lhc.tip) && /^Lucky Hit Chance40%/.test(lhc.line) && !lhc.none, JSON.stringify(lhc).slice(0, 600));
+
+  // Ghi chú: trên Calculations, mặc định đóng, bấm thì mở, sửa được, không chèn HTML, giữ qua Export / mở lại
+  const note = await page.evaluate(() => {
+    const S = () => document.querySelector('#sec-note'), shut = () => S().querySelector('.sec-body').hidden, v = P.variant(), old = v.note, r = { shut: shut(), next: S().nextElementSibling.id };
+    S().querySelector('.sec-fold').click(); r.open = !shut();
+    S().querySelector('.note-bar .btn').click(); S().querySelector('textarea').value = '## Combo\n1. **Armored Hide** <img src=x>\n| Stack | Cần |\n| Resolve | 8 |'; S().querySelector('.note-bar .primary').click();
+    r.html = [S().querySelector('h4').textContent, S().querySelectorAll('ol li b').length, S().querySelectorAll('tbody td').length, S().querySelectorAll('img').length].join();
+    r.keep = P.normalizeBuild(JSON.parse(JSON.stringify(P.build))).variants[0].note.includes('| Resolve | 8 |'); r.still = !shut();
+    if (old == null) delete v.note; else v.note = old;
+    P.changed('note'); S().querySelector('.sec-fold').click(); r.end = shut(); return r;
+  });
+  check('Ghi chú: trên Calculations, mặc định đóng, mở / sửa được, không chèn HTML, lưu theo build', note.shut && note.next === 'sec-calc' && note.open && note.html === 'Combo,1,2,0' && note.keep && note.still && note.end, JSON.stringify(note));
+
   const drMax = await page.evaluate(() => [
     'Gain 5.9% Damage Reduction for each Nearby Bleeding enemy up to 29.5% maximum.',
     'You gain +20% Damage Reduction and +10% increased Movement Speed. <br>These bonuses are doubled while below 50% Maximum Life.',
@@ -2309,6 +2338,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const bpHere = await page.locator('.sk-line[data-id^="bpr"]', { hasText: 'đang ở đây' }).allTextContents();
   check('Attack Speed Breakpoint: đúng bảng maxroll (Puncture, Flurry, Barrage, Penetrating Shot), chỗ chưa đo ghi ước tính, mốc luôn tăng dần',
     JSON.stringify(bpt.t) === JSON.stringify([[58.8, false], [72.5, false], [187.1, false], [186.6, false], [128, false]]) && bpt.gap && bpt.gap[1] === true && bpt.mono && bpt.dance === true, JSON.stringify([bpt.t, bpt.gap, bpt.mono]));
+  const bpSec = [bpTxt, ...bpHere].map((t) => { const f = t.match(/(\d+(?:\.\d+)?) khung/), x = t.match(/([\d.]+) giây \/ hit/); return !!f && !!x && Math.abs(f[1] / 60 - x[1]) < 0.006; });
+  check('Attack Speed Breakpoint: ghi số giây mỗi hit = khung / 60', bpSec.length > 1 && bpSec.every(Boolean), [bpTxt, ...bpHere].join(' | '));
   const bpAll = await page.evaluate(() => {
     const B = P.BREAKPOINTS, rows = (c, id, a) => P.calc.breakpointRows(B[c][id], a), need = (c, id, a, n) => { const r = rows(c, id, a).find((x) => x.frames === n); return r && [r.need, r.est]; }, bad = [];
     Object.entries(B).forEach(([c, l]) => Object.entries(l).filter(([, x]) => !x.channel).forEach(([id, x]) => [0.9, 1, 1.1, 1.15, 1.2].forEach((a) => { const q = P.calc.breakpointRows(x, a); if (!q.length || q.some((r, i) => i && (r.need <= q[i - 1].need || r.frames >= q[i - 1].frames))) bad.push(id + '@' + a); })));

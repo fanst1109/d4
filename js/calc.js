@@ -1187,6 +1187,40 @@
     return { ...o, start, value, all, tag, own, now: Math.max(0, value - add(o.onCast)) };
   }
 
+  // Lucky Hit Chance của skill như maxroll U5(): gốc (data: luck, theo nhánh đã học) × (1 + Σ bonus cộng) × Π(1 + bonus [x]), tối đa 100%.
+  // Bonus = mọi dòng "+X% Lucky Hit Chance" (đồ, charm, seal, Paragon) + passive / aspect / cơ chế class trong bảng LUCK (js/rules, js/classes)
+  function luckyHit(s, rank, res, v) {
+    v = v || P.variant();
+    const data = P.data();
+    if (!s.luck || !dealsDamage(v, data, s.id)) return null; // skill không gây damage: data ghi 100 mặc định, không có nghĩa
+    const env = classEnv(v, data), mods = [...env.mods(s.id).values()];
+    if (freeSides(data, P.talisman ? P.talisman.setState(v.talisman, v.gear) : null).has(s.id)) (s.mods || []).filter((m) => /^Side/.test(m.key) && !mods.includes(m)).forEach((m) => mods.push(m));
+    const own = mods.filter((m) => m.luck).pop(), base = own ? own.luck : s.luck, add = [], mult = [];
+    ((res && res.raw) || []).forEach((r) => {
+      const m = r.text.match(/^(?:[^:]+:\s*)?\+?([\d.]+)% Lucky Hit Chance$/);
+      if (m) add.push({ label: r.label, at: r.at, text: r.text, value: parseFloat(m[1]) / 100 });
+    });
+    const table = { ...R.LUCK, ...clsDef().luck };
+    if (Object.keys(table).length) {
+      let run1 = null;
+      const c = {
+        env, v, skill: s, run: () => (run1 = run1 || run(v, { skill: s.id })),
+        type: (t) => { const r = c.run(), has = [r.dtype, r.imbue && r.imbue.elem].filter(Boolean); return t === 'Non-Physical' ? has.some((x) => x !== 'Physical') : has.some((x) => x.includes(t)); },
+        on: (name) => c.run().src.some((x) => x.on && x.label.startsWith(name)), // phần damage / Attack Speed của cùng hiệu ứng đang được tính
+      };
+      const nodes = (data.skillTree || { nodes: [] }).nodes, tree = v.skills.tree || {};
+      const learned = [...new Set(nodes.filter((n, i) => tree[i] && n.power && (data.skills[n.power] || {}).isPassive).map((n) => n.power))];
+      [...learned.map((id) => ({ name: data.skills[id].name, text: env.text(id) })), ...[...env.powers, ...env.mechs].map((p) => ({ name: p.name, text: plainBr(p.desc) })),
+        ...Object.values(data.charmSets || {}).flatMap((cs) => cs.bonuses.filter((b) => env.setCount(cs.name, b.n)).map((b) => ({ name: cs.name, text: plainBr(b.text) })))]
+        .forEach((p) => {
+          const x = table[p.name] && /Lucky Hit Chance/.test(p.text) && table[p.name](p.text, c);
+          if (x && x.value > 0) (x.mult ? mult : add).push({ label: p.name, text: p.text, value: x.value / 100 });
+        });
+    }
+    const inc = add.reduce((a, x) => a + x.value, 0), k = mult.reduce((a, x) => a * (1 + x.value), 1);
+    return { base, from: own ? own.name : null, add, mult, inc, k, value: Math.min(100, base * (1 + inc) * k) };
+  }
+
   // §6.4c resource cost: base (mô tả skill "Energy Cost: N") × (1 + Σ tăng cost, đã × max stack) × (1 − Σ Resource Cost Reduction)
   function resourceCost(s, rank, res) {
     const m = P.plain(rankText(s.desc, s.rk, rank)).match(/(\w+) Cost:\s*([\d.]+)( per second)?/);
@@ -2014,7 +2048,7 @@
     CRIT_KEY, VULN_KEY, critOn: (v) => critOn(v), dotBuild, BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    textLines, formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    textLines, formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, luckyHit, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     GIVES_FEROCITY, stackInfo, stackMax, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

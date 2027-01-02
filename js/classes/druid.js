@@ -441,6 +441,7 @@
       return from;
     },
     // nguồn riêng: Berserking, bonus dạng, buff của skill trên bar
+    luck: { 'Scythe Talons': (t) => ({ value: +(t.match(/([\d.]+)%\[x\] increased Lucky/) || [])[1], mult: true }) }, // Lucky Hit Chance (calc.js luckyHit)
     sources(e) {
       const out = [], add = (key, label, text, bucket, value, cond) => { if (value) out.push({ key, src: 'Buff', label, text, bucket, value, cond: cond || null }); };
       const fury = has(e, 'Fury of the Wilds') ? N(power(e, 'Fury of the Wilds'), /bonus is increased by \+?([\d.]+)%/) / 100 : 0;

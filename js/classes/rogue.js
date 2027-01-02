@@ -52,7 +52,14 @@
 
   P.CLASS.rogue = {
     name: 'Rogue',
-    ready: true, // đã có data/<version>/rogue.js
+    ready: true,
+    // Lucky Hit Chance (calc.js luckyHit)
+    luck: {
+      "Alchemist's Fortune": (t, c) => c.type('Non-Physical') && { value: +(t.match(/([\d.]+)% increased Lucky/) || [])[1] },
+      'Alchemical Advantage': (t, c) => c.on('Alchemical Advantage') && { value: +(t.match(/up to \+?([\d.]+)%/) || [])[1] },
+      'Aspect of Alchemical Advantage': (t, c) => c.on('Aspect of Alchemical Advantage') && { value: +(t.match(/up to \+?([\d.]+)%/) || [])[1] },
+      'Spellbound Steel': (t, c) => c.env.bar.some((id) => /Imbue/.test(id)) && { value: +(t.match(/([\d.]+)% Lucky Hit Chance/) || [])[1] },
+    }, // đã có data/<version>/rogue.js
     mainStat: 'dex',
     mainStatRate: 0.00125, // FORMULA §3
     baseStats: { str: 80, dex: 110, int: 90, wil: 80 },

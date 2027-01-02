@@ -2122,6 +2122,7 @@ type Mod struct {
 	Icon  *uint32  `json:"icon,omitempty"`  // icon riêng (maxroll mods[].icons[0]); mod có frame đang bật thì icon skill đổi theo
 	Frame *uint32  `json:"frame,omitempty"` // khung riêng của Upgrade A/B/C (maxroll mods[].border)
 	Rk    RankVals `json:"rk,omitempty"`
+	Luck  float64  `json:"luck,omitempty"` // Lucky Hit Chance (%) của skill khi học nhánh này, chỉ ghi khi khác gốc
 	hash  uint32   // arMods[].szName = maxroll mods[].id
 }
 
@@ -2184,6 +2185,7 @@ type Skill struct {
 	Icon      *uint32  `json:"icon"`
 	Mods      []Mod    `json:"mods"`
 	Rk        RankVals `json:"rk,omitempty"`
+	Luck      float64  `json:"luck,omitempty"` // Lucky Hit Chance gốc (%), từ tCombatEffectChance
 }
 
 type TreeNode struct {
@@ -2641,6 +2643,22 @@ func (b *Builder) tagDisplay(tag string) string {
 	return ""
 }
 
+// luck: Lucky Hit Chance (%) của skill với các nhánh đang bật trong env, làm tròn 2 số
+func (e *PowerEnv) luck() float64 {
+	v := e.b.st.eval(formula(e.p["tCombatEffectChance"]), e)
+	if math.IsNaN(v) || v <= 0 {
+		return 0
+	}
+	return math.Round(math.Min(v, 100)*100) / 100
+}
+
+func modLuck(base float64, me *PowerEnv) float64 {
+	if v := me.luck(); base > 0 && v != base {
+		return v
+	}
+	return 0
+}
+
 func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	p := b.L.Load("base/meta/Power/" + power + ".pow.json")
 	stl := b.L.STL("Power_" + power)
@@ -2651,6 +2669,9 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 	s := &Skill{ID: power, Name: stl["name"], IsPassive: isPassive || num(p["bIsPassive"]) == 1, MaxRank: maxRank, Icon: iconPtr(p["hIconNormal"]), Tags: []string{}, Mods: []Mod{}}
 	s.Desc = b.st.render(stl["desc"], env)
 	s.Rk = b.rankVals(stl["desc"], env)
+	if !s.IsPassive {
+		s.Luck = env.luck()
+	}
 	if snoName(obj(p["tPrimaryTag"])["gbidSkillTag"]) != "" {
 		s.IsPassive = isPassive // Ultimate của Spiritborn: datamine ghi bIsPassive = 1 nhưng là skill thường (nằm trên cây)
 	}
@@ -2703,7 +2724,7 @@ func (b *Builder) buildSkill(power string, maxRank int, isPassive bool) *Skill {
 		if m.key == "" && m.real != "" {
 			me = env.withMods(key, m.real)
 		}
-		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, me), Rk: b.rankVals(ds, me), hash: m.hash})
+		s.Mods = append(s.Mods, Mod{Key: key, Name: nm, Desc: b.st.render(ds, me), Rk: b.rankVals(ds, me), Luck: modLuck(s.Luck, me), hash: m.hash})
 	}
 	return s
 }

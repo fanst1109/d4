@@ -13,6 +13,7 @@
     ...(P.merc.has() ? [{ id: 'merc', title: 'Mercenary', render: (el) => P.renderMercenary(el) }] : []),
     { id: 'compare', title: 'Compare Build', render: (el) => P.renderCompare(el) },
     // section riêng dưới card Equipment / Skills / Paragon (không nằm trong Stats)
+    { id: 'note', title: 'Ghi chú', fold: true, render: (el) => P.renderNote(el) },
     { id: 'calc', title: 'Calculations', render: (el) => P.renderCalc(el) },
     { id: 'dmg', title: 'Damage Modifiers', render: (el) => P.renderDmgMods(el) },
     { id: 'dr', title: 'Damage Reduction Modifiers', render: (el) => P.renderDmgRed(el) },
@@ -28,6 +29,7 @@
     paragon: ['paragon', 'side', 'calc', 'dmg', 'dr'],
     'paragon-select': ['paragon'],
     mercenary: ['merc', 'side', 'calc', 'dmg', 'dr'],
+    note: ['note'],
     stats: ['side', 'calc', 'dmg', 'dr'],
   };
   const bodies = {};   // id section → element body
@@ -129,10 +131,25 @@
     return h('section.card.sec#sec-build', head, wraps);
   }
 
+  const opened = new Set(); // section gập được (fold) đang mở; mở trang lại thì đóng hết
+  const fold = (id, on) => {
+    opened[on ? 'add' : 'delete'](id);
+    const card = P.$('#sec-' + id);
+    card.classList.toggle('open', on);
+    card.querySelector('.sec-fold').setAttribute('aria-expanded', on);
+    bodies[id].hidden = !on;
+    SECTIONS.find((s) => s.id === id).render(bodies[id]);
+    fitSide();
+  };
   function section(sec) {
     const body = h('div.sec-body');
     bodies[sec.id] = body;
+    body.hidden = !!sec.fold && !opened.has(sec.id);
     sec.render(body);
+    if (sec.fold) {
+      const on = !body.hidden;
+      return h('section.card.sec' + (on ? '.open' : '') + '#sec-' + sec.id, h('button.sec-head.sec-fold', { type: 'button', 'aria-expanded': String(on), onclick: () => fold(sec.id, !opened.has(sec.id)) }, h('span.sec-title', sec.title), h('span.sec-arrow', '▾')), body);
+    }
     return h('section.card.sec#sec-' + sec.id, h('div.sec-head', h('div.sec-title', sec.title)), body);
   }
 
@@ -142,7 +159,7 @@
       h('div.side-head', '☰ Contents'),
       h('nav.toc', SECTIONS.map((s, i) => h('a', {
         href: '#sec-' + s.id,
-        onclick: (e) => { e.preventDefault(); if (!TABS.includes(s.id) && tab === 'compare') setTab('gear'); if (TABS.includes(s.id)) setTab(s.id); P.$(TABS.includes(s.id) ? '#sec-build' : '#sec-' + s.id).scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+        onclick: (e) => { e.preventDefault(); if (!TABS.includes(s.id) && tab === 'compare') setTab('gear'); if (TABS.includes(s.id)) setTab(s.id); if (s.fold) fold(s.id, true); P.$(TABS.includes(s.id) ? '#sec-build' : '#sec-' + s.id).scrollIntoView({ behavior: 'smooth', block: 'start' }); },
       }, h('span', String(i + 1).padStart(2, '0')), s.title))));
     // Profile: dock nổi (sticky đáy cột phải) như maxroll ._Dock — luôn thấy nút Lưu dù cuộn tới đâu
     const profile = h('div.card.dock',
@@ -359,12 +376,12 @@
 
   // % sát thương thay đổi sau mỗi lần sửa (mọi nguồn) — so với lần trước
   const trackDmg = (what) => {
-    if (what === 'paragon-select' || !P.dmgNow || !P.data()) return;
+    if (what === 'paragon-select' || what === 'note' || !P.dmgNow || !P.data()) return;
     const last = P._lastDmg, now = P.dmgNow();
     if (last) P.showDmgChange(what, last, now);
     P._lastDmg = now;
   };
-  P.on('build', () => P.closeSheet());
+  P.on('build', () => { P.closeSheet(); opened.clear(); });
   P.on('store', () => afterSave());
   // quay lại tab / cửa sổ: xem server có bản mới không (cách nhau ít nhất 20 giây)
   let asked = Date.now();
