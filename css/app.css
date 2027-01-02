@@ -1099,10 +1099,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .pb-glyph { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 55%; padding: 1px 2px; border: 0; background: none; color: #ff8000; font: inherit; cursor: pointer; }
 .pb-glyph:hover { color: #ffb060; } .pb-glyph.none { color: var(--grey-3); }
 .pb-gic { width: 18px; height: 18px; background: center / contain no-repeat; }
-.pg-glyph { font-size: 13px; color: #c8c8cc; }
-.pg-glyph h4 { color: #ff8000; }
-.pg-glyph ul { list-style: disc; margin: 2px 0 8px; padding-left: 18px; }
-.pg-glyph .c-number { color: var(--orange); }
 
 /* ---- Stats: Damage Modifiers (tách [+] additive / [x] gear / × multiplicative) ---- */
 /* section Damage Modifiers (dưới card Equipment): 3 cột */

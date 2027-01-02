@@ -772,13 +772,7 @@
             h('b.pb-name2', (bi + 1) + '. ' + (def ? def.name : b.id), b.cut ? h('span.pb-cut', ` (${b.cut.length} ô mất nối)`) : null),
             sock < 0 ? null : h('button.pb-glyph' + (g ? '' : '.none'), { type: 'button', title: 'Tới ô glyph trên board', onclick: pick(() => goNode(bi, sock)) },
               g && P.hasIcon(g.icon) ? h('span.pb-gic', { style: { backgroundImage: `url(${P.iconUrl(g.icon)})` } }) : '◈ ', g ? g.name : 'Chưa gắn'));
-        })),
-      boards[selectedBoard] && boards[selectedBoard].glyph && pd.glyphs[boards[selectedBoard].glyph]
-        ? (() => {
-          const gi = P.calc.glyphInfo(boards[selectedBoard], selectedBoard, P.data());
-          return h('div.panel.pg-glyph', h('h4', gi.g.name + ' · Level ' + (gi.g.maxLevel || 150)), h('div', { html: glyphHtml(gi) }));
-        })()
-        : null);
+        })));
 
     const max = pv().max || DEFAULT_MAX;
     root.replaceChildren(

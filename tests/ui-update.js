@@ -280,7 +280,7 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
       // danh sách board gọn: tên + glyph, bấm glyph → tới ô glyph
       const row = P.$$('.pb-row')[2], rowText = row.textContent, want3 = '3. ' + P.data().paragon.boards[v.paragon.boards[2].id].name + P.data().paragon.glyphs[v.paragon.boards[2].glyph].name;
       row.querySelector('.pb-glyph').click();
-      const sock = P.$('.d4t-node.go-flash'), glyph = [sock.matches('.d4t-socket'), mid(sock), rowText === want3, P.$$('.pb-row')[2].matches('.sel'), !P.$('.modal-wrap')];
+      const sock = P.$('.d4t-node.go-flash'), glyph = [sock.matches('.d4t-socket'), mid(sock), rowText === want3, P.$$('.pb-row')[2].matches('.sel'), !P.$('.modal-wrap'), !/For every|Level 150/.test(P.$('.pg-side').textContent)];
       v.gear = {}; v.talisman = { seal: null, charms: [] }; P.changed('all'); // cởi đồ: tụt chỉ số → thiếu
       const c = [got(), want()], text = (P.$('.pg-core .pg-need.no') || {}).textContent || '';
       P.setBuild(b);
