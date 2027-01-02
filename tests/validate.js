@@ -2264,6 +2264,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Cooldown skill: Shadow Clone 60s → −10s → Sentry −20s (30s, 3 Charges), nhân CDR chung + CDR Trap (chỉ khi Sentry), tối thiểu 25%; Dash, Shadow Step, Smoke Grenade, Rain of Arrows; hiện trong tooltip và Calculations',
     JSON.stringify(cds.r) === JSON.stringify([[60, 1, 60], [50, 1, 50], [40, 3, 40], [30, 3, 30], [26.595, 3, 26.595], [45, 1, 45], [12.5, 1, 12.5], [9, 3, 9], [9, 2, 9], null, [40, 1, 40]]) &&
     /Charges: 3 ?Charge Cooldown: 30 seconds/.test(cds.tip) && /^Charge Cooldown30s · 3 Charges/.test(cds.line), JSON.stringify(cds).slice(0, 900));
+  // Nhiều dòng CDR nhân lũy tiến (maxroll operator MultiplyInverse), không cộng dồn
+  const cdStack = await page.evaluate(() => {
+    const s = P.data().skills.Rogue_RainofArrows, v = { gear: {}, skills: { tree: {}, bar: [] }, calc: {}, talisman: { seal: null, charms: [] }, paragon: { boards: [] } };
+    const go = (l) => +P.calc.cooldown(s, 1, { raw: l.map((x) => ({ label: 'q', text: x + '% Cooldown Reduction' })) }, v).value.toFixed(3);
+    return [go([]), go([14, 14]), go([14, 14, 14, 9, 16, 9, 9]), go([50, 50, 50]), +P.calc.stackRed([{ value: 0.14 }, { value: 0.14 }]).toFixed(4)];
+  });
+  check('Cooldown Reduction nhân lũy tiến: 50s với 14% + 14% = 36.98s (không phải 36s), 7 dòng = 20.13s, tối thiểu 25%', JSON.stringify(cdStack) === '[50,36.98,20.131,12.5,0.2604]', JSON.stringify(cdStack));
   // ---- Icon skill đổi theo Upgrade (FORMULA §7.2): Shadow Clone + Sentry → icon của Sentry ở mọi chỗ ----
   const icoOf = async (ms) => {
     await page.evaluate((ms) => {

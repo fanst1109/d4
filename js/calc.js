@@ -990,7 +990,7 @@
         text: (id) => learned(id).text,
         tags: (id) => skillTags(v, data, data.skills[id]),
         makes(s, kind) { return cdef.makes ? cdef.makes(this, s, kind) : false; },
-        cdr: st.raw.reduce((a, r) => { const m = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/); return a + (m ? parseFloat(m[1]) / 100 : 0); }, 0),
+        cdr: stackRed(st.raw.map((r) => { const m = r.text.match(/^\+?([\d.]+)% Cooldown Reduction$/); return { value: m ? parseFloat(m[1]) / 100 : 0 }; })),
       };
       let damaging = null;
       env.gives = givesOf(env);
@@ -1152,8 +1152,10 @@
     o.base *= o.pct;
     return o.base ? o : null;
   }
-  // Cooldown như maxroll kx(): (gốc − Σ giây giảm của Upgrade) × (1 − CDR chung) × (1 − CDR riêng skill) × Π(1 − CDR theo tag), tối thiểu 25% (gốc − giây giảm).
-  // CDR chung = tổng các dòng "X% Cooldown Reduction" (gear, temper, charm, seal…); tag: "+X% Marksman Skill Cooldown Reduction"…
+  // Nhiều nguồn giảm % gộp lũy tiến (maxroll operator MultiplyInverse): 1 − Π(1 − x), vd 14% + 14% = 26.04%, không phải 28%
+  const stackRed = (l) => 1 - l.reduce((a, x) => a * (1 - x.value), 1);
+  // Cooldown như maxroll kx(): (gốc − Σ giây giảm của Upgrade) × Π(1 − từng dòng CDR chung / riêng skill / theo tag), tối thiểu 25% (gốc − giây giảm).
+  // CDR chung = các dòng "X% Cooldown Reduction" (gear, temper, charm, seal…); tag: "+X% Marksman Skill Cooldown Reduction"…
   function cooldown(s, rank, res, v) {
     v = v || P.variant();
     const data = P.data(), setSt = P.talisman ? P.talisman.setState(v.talisman, v.gear) : null;
@@ -1180,9 +1182,7 @@
     });
     const add = (l) => l.reduce((a, x) => a + x.value, 0);
     const start = Math.max(0.25, o.base - add(o.flat));
-    let value = start * (1 - add(all));
-    [...own.map((x) => [x]), ...Object.values(tag)].forEach((l) => { value *= 1 - add(l); });
-    value = Math.max(value, start * 0.25);
+    let value = Math.max(start * (1 - stackRed([...all, ...own, ...Object.values(tag).flat()])), start * 0.25);
     if (/does not benefit from Cooldown Reduction/i.test(P.plain(s.desc))) { value = start; all.length = own.length = 0; Object.keys(tag).forEach((k) => delete tag[k]); } // Apocalypse (Warlock)
     return { ...o, start, value, all, tag, own, now: Math.max(0, value - add(o.onCast)) };
   }
@@ -2048,7 +2048,7 @@
     CRIT_KEY, VULN_KEY, critOn: (v) => critOn(v), dotBuild, BASE_SKILL, dealsDamage: (v, id) => dealsDamage(v, P.data(), id),
     BUCKETS, DAMAGE_TYPES, MAX_QUALITY, BASE_STATS, defaultCtx, CRIT_FACTOR, VULN_FACTOR,
     CORE_MINOR, TORMENT_DEFAULT, tormentOf, tormentPenalty, defenseOf, armorDR, resDR,
-    textLines, formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, luckyHit, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
+    textLines, formula, classifyLine, classifyPower, givesOf, partSources, collect, run, rankText, rankFor, skillIcon, rankSrcLabel, cooldown, cooldownBase, stackRed, luckyHit, resourceCost, resourceParts, maxResource, breakpoint, breakpointRows, skillDamageTokens, skillBreakdown, maxStacks, rawVals,
     itemLines, itemQuality, lineDef, affixList, scaleText, slotGroup, firstNumber, fixAffixTypes,
     GIVES_FEROCITY, stackInfo, stackMax, guarded, granted, twoHanded, itemType, aspectFactor, scaleAspectDesc, extraAspectSlot, aspectIds, horadricText, paragonNode, glyphInfo, glyphFromNode, glyphAmp, inGlyphRange, coreTotals, weaponOf, weaponsOn, classEnv, baseStats, BASE_LIFE, STAT_NAME, MAIN_STAT, PG_GROUP, CLASS_RESOURCE,
   };

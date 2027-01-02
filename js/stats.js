@@ -119,6 +119,10 @@
   const sumV = (xs) => xs.reduce((s, e) => s + e.value, 0);
   function genericRow(name, o, descOf) {
     let value, shown;
+    if (/Cooldown Reduction$/.test(name) && o.inc.length) { // các dòng nhân lũy tiến, không cộng
+      value = P.calc.stackRed(o.inc); shown = pct(value);
+      return statRow(name, shown, () => heroTip(name, shown, ['Từng dòng nhân lũy tiến: 1 − (1 − a) × (1 − b) × …'], [{ title: 'Tổng', total: shown, unit: '%', items: o.inc }]), !value);
+    }
     if (o.pctStat || (!o.flat.length && o.mult.length)) {
       value = (1 + sumV(o.inc)) * o.mult.reduce((s, e) => s * (1 + e.value), 1) - 1;
       shown = pct(value);
@@ -853,9 +857,9 @@
       const cdTip = (x) => dmTip(x.label, '-' + pct(x.value), tipGray('Cooldown Reduction') + (x.text ? tipSrc(x.label, x.text) : ''), [], '');
       const cdKids = cd && [line('cdb', 'Base', sec(cd.base)),
         ...cd.flat.map((x, i) => line('cdf' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value), null, { go: modGo(x), tip: modTip(x, '-' + sec(x.value)) })),
-        cd.all.length ? line('cda', 'Cooldown Reduction', '-' + pct(cd.all.reduce((a, x) => a + x.value, 0)), cd.all.map((x, i) => line('cda' + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) }))) : null,
+        cd.all.length ? line('cda', 'Cooldown Reduction', '-' + pct(P.calc.stackRed(cd.all)), cd.all.map((x, i) => line('cda' + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) }))) : null,
         ...cd.own.map((x, i) => line('cdo' + i, esc(x.label), '-' + pct(x.value), null, { go: P.goto.byName(x.label), tip: cdTip(x) })),
-        ...Object.entries(cd.tag).map(([t, l]) => line('cdt' + t, esc(t) + ' Cooldown Reduction', '-' + pct(l.reduce((a, x) => a + x.value, 0)), l.map((x, i) => line('cdt' + t + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) })))),
+        ...Object.entries(cd.tag).map(([t, l]) => line('cdt' + t, esc(t) + ' Cooldown Reduction', '-' + pct(P.calc.stackRed(l)), l.map((x, i) => line('cdt' + t + i, esc(x.label), '-' + pct(x.value), null, { go: atGo(x), tip: cdTip(x) })))),
         cd.charges > 1 ? line('cdc', 'Charges', String(cd.charges), cd.charge.map((x, i) => line('cdc' + i, esc(sk.s.name + ' — ' + x.label), '+' + x.value, null, { go: modGo(x), tip: modTip(x, '+' + x.value) }))) : null,
         ...cd.onCast.map((x, i) => line('cdn' + i, esc(sk.s.name + ' — ' + x.label), '-' + sec(x.value) + ' <span class="d4-color-lightgray">mỗi lần tung</span>', null, { go: modGo(x), tip: modTip(x, '-' + sec(x.value)) }))].filter(Boolean);
       const cdLine = cd ? line('cd', cd.charges > 1 ? 'Charge Cooldown' : 'Cooldown', sec(cd.value) + ` <span class="d4-color-lightgray">${[cd.charges > 1 ? cd.charges + ' Charges' : '', cd.now !== cd.value ? 'thực tế ' + sec(cd.now) : ''].filter(Boolean).map((x) => '· ' + x).join(' ')}</span>`, cdKids) : null;

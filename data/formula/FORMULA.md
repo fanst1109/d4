@@ -25,6 +25,7 @@
 |---|---|
 | Aspect: vũ khí 2-Hand +100%, Amulet +50% | §6.2a |
 | Hiệu ứng cộng dồn: luôn tính đủ stack | §6.4c |
+| Cooldown Reduction: nhiều nguồn nhân lũy tiến, không cộng | §6.4c |
 | Damage Reduction: luôn lấy mức tối đa, không lấy trung bình | §5 |
 | Maximum resource (Melted Heart of Selig = +100%) | §6.4d |
 | Thứ tự các dòng Multiplicative | §7.1 |
@@ -396,6 +397,8 @@ Chung cho MỌI aspect, MỌI class:
 - "[x] increased Critical Strike Damage" chỉ nhân đòn Crit. "less damage to you", "more Chill", "more Fury" không phải damage gây ra.
 - "Lucky Hit / tỉ lệ P% deal N%[x]": tính trung bình P × N.
 - Mọi chỉ số khác trong cùng câu cũng × N, vd Crown of Lucion: Resource Cost +30% × 6 = +180%.
+- Cooldown của skill: cooldown = (gốc − Σ số giây giảm của Upgrade) × Π(1 − từng dòng Cooldown Reduction), tối thiểu 25%.
+  Mọi dòng (chung, riêng skill, theo tag) đều nhân lũy tiến, vd 14% + 14% = 1 − 0.86 × 0.86 = 26.04% (không phải 28%).
 - Resource cost của skill: cost = base_cost × (1 + Σ resource_cost_increase) × (1 − Σ resource_cost_reduction)
   (resource_cost_reduction: các dòng "X% Resource Cost Reduction" cộng chung).
 ```
