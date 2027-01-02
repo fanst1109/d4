@@ -267,10 +267,11 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     const x = await g.evaluate((b) => {
       P.setBuild(b); P.setTab('paragon');
       const num = (t) => +t.replace(/[^\d.]/g, ''), side = (n) => num(P.$$('.stats-card li').find((e) => e.firstChild.textContent === n).lastChild.textContent);
-      const core = P.$$('.pg-core-h').map((e) => [e.children[0].textContent, num(e.children[1].textContent)]), bad = core.filter(([n, v]) => Math.abs(v - side(n)) > 1);
+      const slim = P.$('.pg-core').offsetHeight <= 84 && !P.$('.pg-pts') && +P.$('.pg-max').value === 346; // mỗi chỉ số 1 dòng, ô điểm tối đa nằm ở thanh trên
+      const core = P.$$('.pg-core-i').map((e) => [e.firstChild.textContent, num(e.lastChild.textContent)]), bad = core.filter(([n, v]) => Math.abs(v - side(n)) > 1);
       // mức cần cao nhất của node Rare đã cộng, tính lại bằng chính điều kiện của node
       const want = () => { const v = P.variant(), d = P.data(), c = P.calc.coreTotals(P.calc.run(v).raw, 'rogue'), m = {}; v.paragon.boards.forEach((q, bi) => (q.alloc || []).forEach((i) => { const p = P.calc.paragonNode(q, bi, i, d, c), o = p && p.bonus; if (o && !(m[o.attr] && m[o.attr].need >= o.need)) m[o.attr] = { need: o.need, met: o.met }; })); return ['Strength', 'Intelligence', 'Willpower', 'Dexterity'].filter((k) => m[k]).map((k) => m[k].need + (m[k].met ? 'ok' : 'no')).join(); };
-      const got = () => P.$$('.pg-core .pg-need').map((e) => num(e.textContent.match(/cao nhất ([\d,]+)/)[1]) + (e.matches('.no') ? 'no' : 'ok')).join();
+      const got = () => P.$$('.pg-core .pg-need').map((e) => num(e.textContent.match(/cần ([\d,]+)/)[1]) + (e.matches('.no') ? 'no' : 'ok')).join();
       const a = [got(), want()], v = P.variant();
       // bấm → đúng node cần nhiều nhất, nằm giữa khung
       P.$('.pg-core .pg-need').click();
@@ -284,7 +285,7 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
       v.gear = {}; v.talisman = { seal: null, charms: [] }; P.changed('all'); // cởi đồ: tụt chỉ số → thiếu
       const c = [got(), want()], text = (P.$('.pg-core .pg-need.no') || {}).textContent || '';
       P.setBuild(b);
-      return { bad, n: core.length, a, c, text, node, glyph };
+      return { bad, slim, n: core.length, a, c, text, node, glyph };
     }, sample);
     const box = () => g.evaluate(() => { const r = P.$('#sec-paragon').getBoundingClientRect(), w = P.$('#sec-paragon .pg-wrap').getBoundingClientRect(); return [r.width, r.height, w.width, w.height].map(Math.round); });
     const small = await box(), y0 = await g.evaluate(() => { scrollTo(0, 260); return scrollY; });
@@ -314,7 +315,7 @@ module.exports = async ({ browser, URL, OUT, check, srv }) => {
     check('Paragon: nút toàn màn hình phủ kín cửa sổ, Esc đóng dialog trước rồi mới thoát và về đúng chỗ đang cuộn, rời tab cũng thoát',
       y0 === 260 && y1 === 260 && big[0] === 1500 && big[1] === 900 && big[2] > small[2] * 1.4 && JSON.stringify([keep, leave]) === '[[true,false],[true,false]]' && JSON.stringify(back) === JSON.stringify(small), JSON.stringify([small, big, keep, back, leave, y0, y1]));
     check('Paragon Total Stats: 4 chỉ số chính bằng card Stats (gốc + đồ + Paragon), ghi mức Rare node cần cao nhất và thiếu bao nhiêu, bấm tới đúng node',
-      x.n === 4 && !x.bad.length && x.a[0] === x.a[1] && x.c[0] === x.c[1] && /no/.test(x.c[0]) && x.node.every(Boolean) && /^Rare node cần cao nhất [\d,]+: thiếu \d+/.test(x.text), JSON.stringify(x));
+      x.n === 4 && !x.bad.length && x.a[0] === x.a[1] && x.c[0] === x.c[1] && /no/.test(x.c[0]) && x.node.every(Boolean) && /^cần [\d,]+, thiếu \d+$/.test(x.text) && x.slim, JSON.stringify(x));
     check('Paragon: danh sách board chỉ ghi tên + glyph, bấm glyph thì tới ô glyph trên board, bấm ô đó để đổi', x.glyph.every(Boolean) && keep[0], JSON.stringify(x.glyph));
     await g.context().close();
   };

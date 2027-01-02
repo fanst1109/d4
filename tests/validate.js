@@ -507,7 +507,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.locator('.sec-tab', { hasText: 'Paragon' }).click();
   await wait(200);
   // ---- Paragon: bấm thẳng vào socket chưa nối → tự cộng đường ngắn nhất + mở bảng glyph ----
-  check('Paragon tối đa 346 điểm', (await page.locator('#sec-paragon .points input').inputValue()) === '346');
+  check('Paragon tối đa 346 điểm', (await page.locator('#sec-paragon .pg-max').inputValue()) === '346');
   check('Glyph / node paragon không còn "?"', await page.evaluate(() => !JSON.stringify(P.data().paragon).includes('c-unk')));
   await page.evaluate(() => {
     const d = P.data().paragon, def = d.boards[P.variant().paragon.boards[0].id];
@@ -1495,7 +1495,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     v.paragon.boards[0].glyph = Object.values(pd.glyphs).find((g) => g.name === 'Bane').id; P.changed('paragon');
     const strNode = [...document.querySelectorAll('#sec-paragon .d4t-node')].map((n) => { n.dispatchEvent(new MouseEvent('mouseenter', { clientX: 300, clientY: 200 })); return [...document.querySelectorAll('.tooltip.show .pg-stats li')].map((x) => x.textContent).join(' / '); }).filter((x) => /^\+[57] Strength \/ /.test(x) && !/Willpower/.test(x)); P.hideTip();
     v.paragon.boards[0].glyph = canny; P.changed('paragon');
-    const tip = tipOf(), sum = [...document.querySelectorAll('.d4t-ParagonSummary .pg-core-h, .d4t-ParagonSummary .d4t-line')].map((e) => e.textContent);
+    const tip = tipOf(), sum = [...document.querySelectorAll('.d4t-ParagonSummary .pg-core-i, .d4t-ParagonSummary .d4t-line')].map((e) => e.textContent);
     at([sock]); P.changed('paragon');
     const tip0 = tipOf();
     const names = [...document.querySelectorAll('#sec-dmg .dm-src')].map((e) => e.textContent).filter((x) => /Canny/.test(x));
@@ -1509,7 +1509,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('Glyph như maxroll: thiếu stat → Additional Bonus không tính (kể cả bật tay) và ghi rõ thiếu gì, đủ thì tính; 59 Int → +142.2%; nhãn Start 64/59/25/105; tooltip socket + Total Stats; nút Damage type',
     gly.few.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|false\|cần 25 Intelligence/.test(x)) && gly.all.some((x) => /^1\|Canny \(Additional Bonus\)\|15\|true/.test(x)) && gly.all.some((x) => /^per\|.*\|142\.2\|true/.test(x)) &&
     gly.label === 'Str: 64 Int: 59 Will: 25 Dex: 105' && /\+142\.2% Non-Physical Damage ?15\.4%\[x\] Non-Physical Damage.*Socketed Glyph:.*Additional Bonus:.*\+59 \/ \+25 Intelligence \(purchased in range\).*Legendary Bonus:/.test(gly.tip) && /\+0 \/ \+25 Intelligence/.test(gly.tip0) &&
-    gly.sum.some((x) => /Non-Physical Damage/.test(x)) && gly.sum.some((x) => /^Dexterity[\d,]+$/.test(x)) && !gly.names.some((x) => /×2/.test(x)) && gly.dt === 'Cold Cold', JSON.stringify(gly).slice(0, 1500));
+    gly.sum.some((x) => /Non-Physical Damage/.test(x)) && gly.sum.some((x) => /^Dexterity(Rare node cần [\d,]+|cần [\d,]+, thiếu \d+)?[\d,]+$/.test(x)) && !gly.names.some((x) => /×2/.test(x)) && gly.dt === 'Cold Cold', JSON.stringify(gly).slice(0, 1500));
 
   // ---- Aspect of Imitated Imbuement: Shadow Clone (Sentry) bắt chước Imbuement ----
   const mim = await page.evaluate(() => {

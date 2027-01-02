@@ -734,12 +734,11 @@
         const top = c.needs.filter((x) => x.on).pop();
         if (!top) return null;
         const lack = top.need - c.total, add = Math.ceil(lack / (1 + c.inc) - 1e-9);
-        return h('div.pg-need.' + (lack > 0 ? 'no' : 'ok'), { title: 'Tới node này', onmouseenter: () => light([top.cell]), onmouseleave: off, onclick: () => goNode(...top.cell) },
-          `Rare node cần cao nhất ${nf(top.need)}` + (lack > 0 ? `: thiếu ${Math.ceil(lack - 1e-9)}` + (c.inc ? ` (thêm ${add} ${c.name} từ đồ / node)` : '') : ''));
+        return h('div.pg-need.' + (lack > 0 ? 'no' : 'ok'), { title: lack > 0 && c.inc ? `Thêm ${add} ${c.name} từ đồ / node (đang tăng ${+(c.inc * 100).toFixed(1)}%). Bấm để tới node này` : 'Mức cần cao nhất trong các Rare node đã cộng. Bấm để tới node này', onmouseenter: () => light([top.cell]), onmouseleave: off, onclick: () => goNode(...top.cell) },
+          lack > 0 ? `cần ${nf(top.need)}, thiếu ${Math.ceil(lack - 1e-9)}` : `Rare node cần ${nf(top.need)}`);
       };
       const coreBox = h('div.pg-core', cores.map((c) => h('div.pg-core-i',
-        h('div.pg-core-h', { title: 'Tổng của nhân vật, cùng số với card Stats. Node Rare so ngưỡng với số này', ...go(c.cells) }, h('span', c.name), h('b', nf(c.total))),
-        needRow(c))));
+        h('div.pg-core-h', { title: 'Tổng của nhân vật, cùng số với card Stats. Node Rare so ngưỡng với số này', ...go(c.cells) }, c.name), needRow(c), h('b', nf(c.total)))));
       return h('div.panel.d4t-ParagonSummary' + (sumClosed ? '.d4t-collapsed' : ''),
         h('div.d4t-header', { onclick: (e) => { sumClosed = !sumClosed; e.currentTarget.parentElement.classList.toggle('d4t-collapsed', sumClosed); } }, 'Total Stats', h('span.d4t-caret', '▾')),
         h('div.d4t-body', coreBox, lines.length ? lines.map((o) => h('div.d4t-line', {
@@ -756,9 +755,6 @@
           h('button.btn', { onclick: () => { if (turn(pending, 1)) P.changed('paragon'); } }, '⟳'),
           h('button.btn.primary', { onclick: confirmPending }, '✓ Gắn'),
           h('button.btn.ghost', { onclick: cancelPending }, 'Huỷ'))) : null,
-      h('div.panel.pg-pts',
-        h('h4', { title: 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới. Chuột phải: tắt 1 ô, ô phía sau mất nối thì tô đỏ và không tính. Shift + chuột phải: trả lại điểm cả các ô đó.' }, 'Điểm paragon'),
-        h('div.points', `${spent()} / `, h('input.input.sm.num', { type: 'number', min: 0, value: pv().max || DEFAULT_MAX, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } }))),
       summary(),
       h('div.panel.pg-boards',
         h('h4', 'Board'),
@@ -777,7 +773,8 @@
     const max = pv().max || DEFAULT_MAX;
     root.replaceChildren(
       h('div.sec-sub',
-        h('span', 'Points: ', h('span.num-box.orange', spent())),
+        h('span', { title: 'Click ô kề ô đã cộng để cộng điểm (ô xa: tự cộng đường ngắn nhất). Cộng tới gate ở mép board rồi click gate để gắn board mới. Chuột phải: tắt 1 ô, ô phía sau mất nối thì tô đỏ và không tính. Shift + chuột phải: trả lại điểm cả các ô đó.' }, 'Points: ', h('span.num-box.orange', spent()), ' / ',
+          h('input.input.sm.num.pg-max', { type: 'number', min: 0, title: 'Số điểm tối đa', value: max, onchange: (e) => { pv().max = parseInt(e.target.value, 10) || DEFAULT_MAX; P.changed('paragon'); } })),
         h('span', 'Remaining: ', h('span.num-box' + (spent() >= max ? '.red' : ''), max - spent())),
         h('span.grow'),
         P.fullButton('paragon'),
