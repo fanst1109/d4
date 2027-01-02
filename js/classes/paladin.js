@@ -68,16 +68,15 @@
     return 1 + p * (e.mod(id, POTENT[id]) ? 1.15 : 1);
   }
   // P5. Block Chance (tối đa 100%)
-  function block(e) {
-    let b = rawPct(e, /^\+?([\d.]+)% Block Chance$/) / 100;
-    if (K.cond('shield', e)) b += N(plain(((e.data.affixes || {}).INHERENT_Block || {}).text), /([\d.]+)% Block Chance/) / 100; // gốc của Shield
-    if (e.onBar(CLASH) && !e.mod(CLASH, 'UpgradeB')) b += N(e.text(CLASH), /Block Chance by \+?([\d.]+)%/) / 100 * (e.mod(CLASH, 'Upgrade4') ? 1.25 : 1);
-    if (e.onBar(AEGIS)) b += N(e.text(AEGIS), /gaining \+?([\d.]+)% Block Chance/) / 100;
-    if (e.onBar(BSHIELD)) b += N(e.mod(BSHIELD, 'Upgrade3'), /Block Chance by \+?([\d.]+)%/) / 100;
-    b += aspectN(e, 'Aspect of Spiked Armor', /([\d.]+)% increased Block Chance/) + aspectN(e, "Bulwark's Aspect", /([\d.]+)% Block Chance/);
-    if (state(e).hasResolve) b += aspectN(e, 'Aspect of Interdiction', /([\d.]+)% Block Chance/) * resolve(e);
-    return Math.min(1, b);
+  function blockOf(e) {
+    const bar = (id, t, re) => (e.onBar(id) ? N(t, re) / 100 : 0);
+    return P.kit.block(e, { resolve: state(e).hasResolve ? resolve(e) : 0,
+      chance: [['Shield (gốc)', K.cond('shield', e) ? N(plain(((e.data.affixes || {}).INHERENT_Block || {}).text), /([\d.]+)% Block Chance/) / 100 : 0],
+        ["Clash — Crusader's March (lúc bật)", e.mod(CLASH, 'UpgradeB') ? 0 : bar(CLASH, e.text(CLASH), /Block Chance by \+?([\d.]+)%/) * (e.mod(CLASH, 'Upgrade4') ? 1.25 : 1)],
+        ['Aegis (lúc bật)', bar(AEGIS, e.text(AEGIS), /gaining \+?([\d.]+)% Block Chance/)], ['Blessed Shield (lúc bật)', bar(BSHIELD, e.mod(BSHIELD, 'Upgrade3'), /Block Chance by \+?([\d.]+)%/)]],
+      dr: [['Aegis — Block Damage Reduction (lúc bật)', bar(AEGIS, e.mod(AEGIS, 'Upgrade2'), /Block Damage Reduction by ([\d.]+)%/)]] });
   }
+  const block = (e) => blockOf(e).chance;
   // P5b. Thorns của build: phần chung ở kit.thorns + nhánh skill trên bar; Lapa's Scripture tính đủ stack khi Juggernaut Oath tiêu Resolve
   function thorns(e) {
     const on = (id, k, re) => (e.onBar(id) ? P.kit.num(e.mod(id, k), re) : 0);
@@ -340,7 +339,7 @@
     },
     tags: ['Zealot', 'Juggernaut', 'Judicator', 'Disciple', 'Justice', 'Valor', 'Aura', 'Mobility', 'Channeled'],
     COSTS: { [SPEAR]: { UpgradeC: 35 } },
-    FX, PARTS, TYPES, LINES, GLYPH, FREE, COND, COND_LABEL, ownResolve: true,
+    thorns, block: blockOf, FX, PARTS, TYPES, LINES, GLYPH, FREE, COND, COND_LABEL, ownResolve: true,
     // thiếu Shield thì không tung được
     state(e) { if (NEED_SHIELD.includes(e.id) && !K.cond('shield', e)) e.weapons = []; },
     dropTags: DROP,

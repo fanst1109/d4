@@ -83,6 +83,8 @@ Convergence               min(100%, 7.5% × Σ phần tăng damage của 6 hệ)
 Viscous Shield            tính Barrier = 100% Maximum Life
 Aspect of Unyielding Hits Weapon Damage += min(2000, 30% × Armor của đồ)
 Aspect of Fleet Wings     35%[x] × Movement Speed (100% gốc + dòng đồ, trần 200%)
+Block Chance = dòng đồ / paragon / seal + Spiked Armor + Bulwark + Reactive Armor + Interdiction 3% × Resolve + Wumba's Embrace (3) 30%
+             + lúc bật: Armored Hide (theo rank) + Rock Splitter Side1 15% + Payback Side4 20%    (tối đa 100%)
 Aspect of Redirected Force Critical Strike Damage = 60%[x] × Block Chance × 2
 "lasts N% longer" (độc)   tính là N%[x] cho phần Poisoning
 ```

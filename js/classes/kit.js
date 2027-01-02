@@ -35,6 +35,21 @@
     (own.mult || []).forEach(([n, x]) => { if (x) { from.push([`${n} (${Math.round(x * 100)}%[x])`, total * x]); total *= 1 + x; } });
     return { total, from };
   };
+  // Block của build (mọi class): chance = Σ "% Block Chance" (tối đa 100%), dr = Σ "% Blocked Damage Reduction". own = phần riêng của class { chance, dr: [[nguồn, giá trị]], resolve: số stack }
+  kit.block = (e, own = {}) => { // → { chance, sum, from, dr, drFrom: [[nguồn, giá trị]] }
+    const from = new Map(), drFrom = new Map(), add = (m, n, x) => { if (x) m.set(n, (m.get(n) || 0) + x); }, asp = (n, re) => (e.aspect(n) ? num(e.aspect(n).desc, re) / 100 : 0);
+    e.raw.forEach((x) => { add(from, x.label, num(x.text, /^\s*\+?([\d.]+)% Block Chance\s*$/) / 100); add(drFrom, x.label, num(x.text, /^\s*\+?([\d.]+)% Blocked Damage Reduction\s*$/) / 100); });
+    add(from, 'Aspect of Spiked Armor', asp('Aspect of Spiked Armor', /([\d.]+)% increased Block Chance/));
+    add(from, "Bulwark's Aspect", asp("Bulwark's Aspect", /([\d.]+)% Block Chance/));
+    add(from, 'Aspect of Reactive Armor', asp('Aspect of Reactive Armor', /([\d.]+)% Block Chance/));
+    if (own.resolve) add(from, `Aspect of Interdiction (× ${own.resolve} Resolve)`, asp('Aspect of Interdiction', /([\d.]+)% Block Chance/) * own.resolve);
+    add(drFrom, "Bulwark's Aspect", asp("Bulwark's Aspect", /([\d.]+)% Block Damage Reduction/));
+    add(drFrom, 'Aspect of Layered Wards', asp('Aspect of Layered Wards', /Reduction is increased by ([\d.]+)%/));
+    (own.chance || []).forEach(([n, x]) => add(from, n, x));
+    (own.dr || []).forEach(([n, x]) => add(drFrom, n, x));
+    const sum = (m) => [...m.values()].reduce((a, x) => a + x, 0);
+    return { chance: Math.min(1, sum(from)), sum: sum(from), from: [...from], dr: sum(drFrom), drFrom: [...drFrom] };
+  };
   // các đòn tính theo % Thorns (list = các kit.direct): không Crit, trừ khi canCrit (Shield of Retribution); gắn số Thorns vào; build không có Thorns → bỏ
   kit.thornsHits = (list, th, canCrit) => { const l = list.filter((x) => x && x.pct > 0), t = l.length ? th() : null; return t && t.total ? l.map((x) => ({ ...x, part: 'Thorns', ...(canCrit ? null : { noCrit: true }), flat: t.total, flatFrom: t.from })) : []; };
 

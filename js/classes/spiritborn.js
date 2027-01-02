@@ -52,8 +52,15 @@
   // SB6. Chỉ số khác của build
   const maxVigor = (e) => e.maxResource;
   const resourceExtra = (e) => [['Ring of the Midday Hunt', e.wears('Ring of the Midday Hunt') ? 0.5 : 0, true]];
-  const blockChance = (e) => Math.min(1, rawSum(e, /^\+?([\d.]+)% Block Chance$/) / 100 + (e.setCount("Wumba's Embrace", 3) ? 0.3 : 0) + (e.wears('Aspect of Reactive Armor') ? 0.1 : 0)
-    + (e.aspect('Aspect of Interdiction') ? N(P.plain(e.aspect('Aspect of Interdiction').desc), /([\d.]+)% Block/) / 100 * resolve(e) : 0));
+  // Block Chance: dòng đồ / Paragon / seal + aspect + bộ Wumba + skill trên bar (tính lúc hiệu ứng đang bật, như Paladin)
+  const block = (e) => {
+    const k = (id, key, re) => (e.onBar(id) ? N(e.mod(id, key), re) / 100 : 0);
+    return P.kit.block(e, { resolve: resolve(e),
+      chance: [["Wumba's Embrace (3)", e.setCount("Wumba's Embrace", 3) ? 0.3 : 0], ['Armored Hide (lúc bật)', e.onBar(HIDE) ? N(e.text(HIDE), /gaining \+?([\d.]+)% Block Chance/) / 100 : 0],
+        ['Rock Splitter — Block and Vigor (lúc bật)', k(ROCK, 'Side1', /Block Chance by \+?([\d.]+)%/)], ['Payback (lúc bật)', k(PAYBACK, 'Side4', /grants \+?([\d.]+)% Block Chance/)]],
+      dr: [['Armored Hide — Blocked Damage Reduction (lúc bật)', k(HIDE, 'Side1', /gain \+?([\d.]+)% Blocked/)]] });
+  };
+  const blockChance = (e) => block(e).chance;
   const moveSpeed = (e) => 1 + Math.min(1, rawSum(e, /^\+?([\d.]+)% Movement Speed$/) / 100);
   const baseArmor = (e) => Object.entries(e.v.gear || {}).reduce((a, [slot, g]) => a + (P.calc.baseStats(slot, g, e.data).armor || 0), 0);
   const circlePotency = (e) => 1 + ((e.v.paragon || {}).boards || []).reduce((a, b, i) => { const g = P.calc.glyphInfo(b, i, e.data); return a + (g && g.active && g.per && g.g.name === 'Ritual' ? g.per.value / 100 : 0); }, 0);
@@ -76,19 +83,24 @@
       mult: [from(TOXIC, 'Side2', /Thorns by ([\d.]+)%/, 100), ["Wumba's Embrace (2)", wumba ? 0.6 : 0]] });
   }
   // Primary Gorilla: đánh bằng skill Gorilla gây thêm 150% Thorns. Wumba's Embrace (5) cho miễn phí, +250% potency
-  const gorillaHall = (e) => 150 * (e.setCount("Wumba's Embrace", 5) ? 3.5 : e.mech(HALL[2][1]) ? potency(e) : 0);
+  const gorillaHall = (e) => { // → [% Thorns, cách ra số đó]
+    const src = '150% (Spirit Hall Primary Gorilla)';
+    if (e.setCount("Wumba's Embrace", 5)) return [150 * 3.5, src + " × 3.5 (Wumba's Embrace (5): +250% potency)"];
+    const k = e.mech(HALL[2][1]) ? potency(e) : 0;
+    return [150 * k, k > 1 ? `${src} × ${k} (Loyalty's Mantle)` : src];
+  };
   // Các đòn Thorns của 1 lần tung skill (không gồm phần tự nổ khi bị đánh / Block / né)
   function thornsParts(e, t, hits) { // hits: skill có đòn đánh
-    const list = [], hit = (label, pct, count) => pct && list.push(direct(label, pct, { count }));
+    const list = [], hit = (label, pct, count, how) => pct && list.push(direct(label, pct, { count, how }));
     if (e.id === ROCK) hit('Thorns · đòn thứ 3', num(t('UpgradeA'), /deals ([\d.]+)% of your Thorns/));
     if (e.id === HAND) hit('Thorns', num(t('UpgradeB'), /and ([\d.]+)% of your Thorns/));
     if (e.id === SCOURGE && t('UpgradeC')) hit('Thorns (The Beast Within)', num(t('UpgradeC'), /dealing ([\d.]+)% against/), 1 + Math.floor(num(t('UpgradeC'), /for ([\d.]+) seconds?\.?\s*$/) / num(t('UpgradeC'), /every ([\d.]+) seconds?/) + 1e-6));
     if (e.id === HIDE && t('UpgradeB')) { hit('Thorns · lúc bật', num(t('UpgradeB'), /Activating Armored Hide deals ([\d.]+)%/)); hit('Thorns · Evade xuyên qua quái', num(t('UpgradeB'), /you deal ([\d.]+)% of your Thorns/)); }
     if (e.id === PAYBACK && e.aspect('Aspect of Bristling Vengeance')) hit('Thorns (Bristling Vengeance)', num(e.aspect('Aspect of Bristling Vengeance').desc, /deals ([\d.]+)% of your Thorns/));
     if (e.id === PROTECTOR && t('Side4')) hit('Thorns (mỗi 1.5 giây)', num(t('Side4'), /deals ([\d.]+)%/), Math.floor((num(e.text(PROTECTOR), /for ([\d.]+) seconds/) + num(t('UpgradeA'), /additional ([\d.]+) seconds/)) / 1.5 + 1e-6));
-    if ((hits || list.length) && e.tags(e.id).includes('Gorilla')) hit('Thorns · Spirit Hall Gorilla', gorillaHall(e));
+    if ((hits || list.length) && e.tags(e.id).includes('Gorilla')) { const [pct, how] = gorillaHall(e); hit('Thorns · Spirit Hall Gorilla', pct, undefined, how); }
     const maxt = e.unique("Balazan's Maxtlatl");
-    if (maxt) { const k = num(maxt.desc, /for ([\d.]+)% of your Thorns/); hit("Thorns · Balazan's Maxtlatl", k); list.push(dot("Thorns · Balazan's Maxtlatl (độc, đủ stack)", k * num(maxt.desc, /deals ([\d.]+)% of this damage/) / 100 * 4, 3, 'Poison')); }
+    if (maxt) { const k = num(maxt.desc, /for ([\d.]+)% of your Thorns/); hit("Thorns · Balazan's Maxtlatl", k); list.push(dot("Thorns · Balazan's Maxtlatl (độc, đủ stack)", k * num(maxt.desc, /deals ([\d.]+)% of this damage/) / 100 * 4, 3, 'Poison', { how: `${k}% × ${num(maxt.desc, /deals ([\d.]+)% of this damage/)}% × 4 stack` })); }
     return P.kit.thornsHits(list, () => thorns(e)).map((x) => ({ type: 'Physical', ...x }));
   }
 
@@ -377,7 +389,7 @@
     slotLabel: { Weapon1: 'Weapon' },
     weaponSlots: ['Weapon1'],
     weaponRows: [['Base Weapon Damage', ['Weapon1']]],
-    thorns, FX, PARTS, TYPES, KIND, ownResolve: true, ferocityFrom, mechPotency: potency,
+    thorns, block, FX, PARTS, TYPES, KIND, ownResolve: true, ferocityFrom, mechPotency: potency,
     FREE: [TOXIC, VORTEX, SOAR, RAVAGER].map((id) => [CROZIER, id, ['Side1', 'Side2', 'Side3', 'Side4']]),
     COND: {
       fero: (e) => fero(e) > 0,

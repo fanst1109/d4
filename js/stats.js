@@ -52,7 +52,7 @@
     }
     return [name];
   }
-  const DEF_RE = /Resistance|Armor|Maximum Life|Life|Damage Reduction|Dodge|Barrier|Healing|Potion|Fortify|Thorns|Block/;
+  const DEF_RE = /Resistance|Armor|Maximum Life|Life|Damage Reduction|Dodge|Barrier|Healing|Potion|Fortify|Block/;
   const OFF_RE = /Damage|Critical|Attack Speed|Vulnerable|Overpower|Lucky Hit|Weapon/;
 
   // Stat → { flat: [], inc: [], mult: [] } (mỗi phần tử { src, label, value })
@@ -100,6 +100,13 @@
     return `<div class="gtip hero-tip"><span class="d4-color-label">${esc(title)}: <span class="d4-color-number">${value}</span></span>` +
       (desc ? `<ul class="hero-desc">${desc.map((d) => `<li>${d}</li>`).join('')}</ul>` : '') +
       (gs.length ? `<div class="gtip-sep"></div><ul class="hero-src">${gs.join('')}</ul>` : '') + '</div>';
+  }
+
+  // câu mô tả của đồ / bộ Charm đang mang có nhắc tới Block (trừ câu chỉ cộng Block Chance) → [[nguồn, câu]]
+  function blockUses(e) {
+    const sets = P.talisman ? P.talisman.sources(e.v).filter((t) => t.kind === 'power' && /^tal:set:/.test(t.key) && !t.off).map((t) => [t.label, t.html]) : [];
+    return [...e.powers.map((p) => [p.name, p.desc]), ...sets].flatMap(([n, html]) => P.calc.textLines(html)
+      .filter((t) => /\bBlock(?:ing|s)? (?:an? |them|heals|grants|ha|increas|doubles|restores)|\bof your (?:shield's )?Block Chance/i.test(t)).map((t) => [n, t.replace(/^•\s*/, '').replace(/&#39;/g, "'")]));
   }
 
   function statRow(name, value, tip, zero) {
@@ -227,6 +234,16 @@
     rest((n) => /^Damage (with|vs) /.test(n) || (/Damage$/.test(n) && !/Thorns|Weapon/.test(n))).forEach(take);
     rest((n) => OFF_RE.test(n) && !DEF_RE.test(n)).forEach((n) => offensive.push(genericRow(n, take(n))));
 
+    // Thorns (maxroll cũng xếp ở Offensive): cùng số với đòn Thorns ở Calculations (đồ, aspect, set, nhánh skill trên bar)
+    const th = ((P.CLASS[cls] || {}).thorns || P.kit.thorns)(res.env);
+    take('Thorns');
+    if (th.total) offensive.push(statRow('Thorns', num(th.total), () => heroTip('Thorns', num(th.total), [
+      'Phản sát thương: quái đánh trúng bạn trực tiếp thì nhận lại sát thương bằng số này. Đòn chỉ gây sát thương theo thời gian thì không bị phản.',
+      `Được nhân thêm phần tăng Skill Damage từ ${esc(P.calc.STAT_NAME[P.calc.MAIN_STAT[cls] || 'dex'])}.`,
+      'Một số skill, aspect, bộ Charm chủ động gây sát thương theo % Thorns. Vd "300% Thorns" = gấp 3 lần số này. Các đòn đó nằm ở Calculations (dòng Đòn phụ · Thorns).',
+      'Phần tự phản khi bị đánh chưa tính vào sát thương của build, vì tuỳ quái đánh nhanh hay chậm.',
+    ], [{ title: 'Sum', total: num(th.total), unit: 'flat', items: th.from.map(([label, value]) => ({ label, value })) }])));
+
     // ---- Defensive ----
     const lifeInc = take('Maximum Life').inc;
     take('Damage Reduction');
@@ -243,10 +260,20 @@
       statRow('Effective Health', num(out.effective_hp), () => heroTip('Effective Health', num(out.effective_hp),
         ['Tổng sát thương phải nhận mới chết', `Maximum Life <span class="d4-color-number">${num(inp.max_life)}</span> / (1 − All Damage Reduction <span class="d4-color-number">${pct(out.total_dr)}</span>)`], [])),
     ];
-    // Thorns: cùng số với đòn Thorns ở Calculations (đồ, aspect, set, nhánh skill trên bar)
-    const th = ((P.CLASS[cls] || {}).thorns || P.kit.thorns)(res.env);
-    take('Thorns');
-    if (th.total) defensive.push(statRow('Thorns', num(th.total), () => heroTip('Thorns', num(th.total), ['Sát thương gốc của các đòn Thorns'], [{ title: 'Sum', total: num(th.total), unit: 'flat', items: th.from.map(([label, value]) => ({ label, value })) }])));
+    // Block: chung số với mọi hiệu ứng theo Block Chance (Redirected Force, Shield Bearer…)
+    ['Block Chance', 'Blocked Damage Reduction'].forEach(take);
+    const bl = ((P.CLASS[cls] || {}).block || P.kit.block)(res.env), ents = (l) => l.map(([label, value]) => ({ label, value })), always = bl.from.filter(([n]) => !/\(lúc bật\)/.test(n)).reduce((a, [, x]) => a + x, 0);
+    if (bl.sum || ['paladin', 'spiritborn'].includes(cls)) defensive.push(statRow('Block Chance', pct(bl.chance), () => heroTip('Block Chance', pct(bl.chance), [
+      `Khi bị đánh trúng trực tiếp, có <span class="d4-color-number">${pct(bl.chance)}</span> cơ hội đỡ được đòn đó (Block).${bl.sum > 1 ? ` Cộng các nguồn được ${pct(bl.sum)}, tối đa 100%.` : ''}`,
+      'Đòn đỡ được bị giảm bớt sát thương, không chặn hết. Giảm bao nhiêu: xem Blocked Damage Reduction.',
+      'Không đỡ được sát thương theo thời gian (độc, cháy, chảy máu).',
+      ...(always < bl.sum ? [`Luôn có sẵn <span class="d4-color-number">${pct(Math.min(1, always))}</span>. Nguồn ghi "lúc bật" chỉ có khi hiệu ứng đang chạy, số trên tính lúc bật đủ.`] : []),
+      'Chưa cộng vào All Damage Reduction và Effective Health, vì đỡ hay không là may rủi.',
+      ...blockUses(res.env).map(([n, t]) => `${esc(n)}: <span class="d4-color-lightgray">${esc(t)}</span>`),
+    ], [{ title: 'Sum', total: pct(bl.sum), unit: '%', items: ents(bl.from) }]), !bl.sum));
+    if (bl.dr) defensive.push(statRow('Blocked Damage Reduction', '+' + pct(bl.dr), () => heroTip('Blocked Damage Reduction', '+' + pct(bl.dr), [
+      'Phần sát thương được giảm khi đỡ được một đòn (Block).', 'Số này là phần build cộng thêm. Mức giảm gốc của game không có trong dữ liệu, xem ở bảng chỉ số trong game.',
+    ], [{ title: 'Sum', total: '+' + pct(bl.dr), unit: '%', items: ents(bl.drFrom) }])));
     rest((n) => DEF_RE.test(n)).forEach((n) => defensive.push(genericRow(n, take(n))));
 
     // ---- Utility: Maximum <resource> + hồi resource (như maxroll UIPrimaryResourceMax), rồi phần còn lại ----
@@ -551,6 +578,7 @@
       return m ? ` (${m.name})` : '';
     };
     const howMade = (q) => {
+      if (q.how) return `${q.how} = ${num(q.raw, 1)}${q.flat ? '% Thorns' : '% vũ khí'}`;
       const from = bk.dots.find((y) => y !== q && y.raw && q.label.startsWith(y.label + ' · ')), n = q.count > 1 && q.each ? q.count : 1, one = q.each || q.raw;
       const eachOf = from && (from.each || from.raw), parts = eachOf ? [`${num(eachOf, 1)}% mỗi ${from.label}`, num(one / eachOf * 100, 1).replace(/\.0$/, '') + '%'] : [num(one, 1) + '%'];
       if (n > 1) parts.push(from ? `${n} ${from.label}${countFrom(n, from.label)}` : `${n} lần`);
@@ -728,7 +756,7 @@
       // đòn phụ: món / skill tạo ra nó, không có thì là chính skill
       const made = P.calc.partSources(v, cl ? cl.of : id), dotGo = (x) => { const m = made.find((p) => p.add.some((a) => a.isNew && a.label === x.label)), t = P.goto.byName(m ? m.name : x.label); return t.length ? t : P.goto.skill(cl ? cl.of : id); };
       const dotTip = (x) => { const m = made.find((p) => p.add.some((a) => a.isNew && a.label === x.label)), s = m ? null : Object.values(P.data().skills).find((y) => y.name === x.label && !y.isPassive) || P.data().skills[cl ? cl.of : id];
-        return dmTip(x.label, num(x.final), tipGray(esc(m ? 'Từ ' + m.name : 'Từ skill ' + s.name)) + (m ? tipSrc(m.name, m.text) : tipText(P.calc.rankText(s.desc, s.rk, Math.max(1, P.calc.rankFor(s, v, P.data(), res.rankBonus).total)))), [], ''); };
+        return dmTip(x.label, num(x.final), tipGray(esc(m ? 'Từ ' + m.name : 'Từ skill ' + s.name)) + (x.how ? `<div class="tip-l">${num(x.raw, 1)}% = ${esc(x.how)}</div>` : '') + (m ? tipSrc(m.name, m.text) : tipText(P.calc.rankText(s.desc, s.rk, Math.max(1, P.calc.rankFor(s, v, P.data(), res.rankBonus).total)))), [], ''); };
       const mainName = P.calc.STAT_NAME[P.calc.MAIN_STAT[P.build.cls] || 'dex'];
       // main stat → hệ số sát thương (FORMULA §3): 1 + tổng main stat × hệ số của class; tooltip ghi hệ số mọi class
       const mainTot = inp.main_stat, clsName = (c) => P.CLASS[c].name, mainRate = (c) => String(+(P.CLASS[c].mainStatRate * 100).toFixed(4)), mainPer = (c) => String(+(0.01 / P.CLASS[c].mainStatRate).toFixed(2));
@@ -753,7 +781,7 @@
         const kids = x.ratio
           ? [line('ob' + i, `Base damage (${P.calc.BASE_SKILL})`, num(x.base || b.hitBase) + ' <span class="d4-color-lightgray">(Weapon × Skill % × ' + esc(mainName) + ')</span>'),
             line('or' + i, esc(x.label), `${num(x.ratio, 0)}% <span class="d4-color-lightgray">Base damage → ${esc(x.kind || '')}${x.sec ? ` trong ${x.sec}s` : ''}</span>`)]
-          : [x.flat ? line('ow' + i, 'Thorns', num(x.flat), (x.flatFrom || []).map(([n, y], j) => line('ow' + i + ':' + j, esc(n), '+' + num(y), null, { go: P.goto.byName(n.replace(/ \(.*$/, '')) }))) : line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main)),
+          : [x.flat ? line('ow' + i, 'Thorns', num(x.flat), (x.flatFrom || []).map(([n, y], j) => line('ow' + i + ':' + j, esc(n), '+' + num(y), null, { go: P.goto.byName(n.replace(/ \(.*$/, '')) }))) : line('ow' + i, 'Weapon Damage', num(x.weapon || b.weapon), null, { go: wpnGo, tip: wpnTip }), line('or' + i, esc(x.label), num(x.raw, 1) + '%' + (x.how ? ` <span class="d4-color-lightgray">= ${esc(x.how)}</span>` : x.each ? ` <span class="d4-color-lightgray">(${num(x.each, 1)}% × ${x.count})</span>` : '') + (x.type && x.sec ? ` <span class="d4-color-lightgray">trong ${num(x.sec, 1).replace(/\.0$/, '')}s</span>` : '') + (x.perSec ? ` <span class="d4-color-lightgray">(${num(x.perSec, 1)}% mỗi giây × ${x.sec} giây)</span>` : '')), line('om' + i, mainName, xv2(b.main)),
             line('ob' + i, 'Base damage', num(x.base) + ` <span class="d4-color-lightgray">(${x.flat ? 'Thorns' : 'Weapon'} × Skill % × ${esc(mainName)})</span>`, null, { tip: dmTip('Base damage', num(x.base), `${num(x.weapon || b.weapon)} × ${num(x.raw, 1)}% × ${num(b.main, 2)}<br>` + tipGray('Sát thương trước khi nhân các rổ bên dưới'), [], '') })];
         (x.potParts || []).forEach((q, j) => kids.push(line(`op${i}:${j}`, 'Potency · ' + esc(q.label), xv2(q.k), null, { go: P.goto.of(q.src || []), tip: dmTip(q.label, '×' + num(q.k, 2), tipGray('Potency của Imbuement: chỉ vào phần sát thương do Imbuement gây ra') + (q.src && q.src.length === 1 && q.src[0].text ? tipSrc(q.src[0].label, q.src[0].text) : ''), q.src || [], q.src && q.src[0].bucket === 'imbue_potency_add' ? '+' : 'x') })));
         return line('ot' + i, kindOf(x) + ' · ' + esc(x.label), num(x.final), [typeLine, ...kids, ...poolKids('o' + i, x.pools, !!x.burst && !x.noCrit)], { cls: 'd4-color-green', cond: x.noCrit ? 'Thorns không Crit' : x.burst ? critNote : 'không Crit', condOn: true, go: dotGo(x), tip: dotTip(x) });

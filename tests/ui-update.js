@@ -173,10 +173,17 @@ module.exports = async ({ browser, URL, OUT, check }) => {
       v.skills.bar = ['Spiritborn_Gorilla_Basic'];
       P.setTab('gear'); P.setBuild(b);
       const sets = scan().filter((x) => /^Wumba's Embrace/.test(x.name) || /Từ Wumba/.test(x.text));
+      // card Stats: Thorns ở Offensive, Block Chance ở Defensive, tooltip nói rõ tác dụng
+      const stat = (re) => { const li = P.$$('.stats-card li').find((x) => re.test(x.textContent)); if (!li) return null; P.hideTip(); li.dispatchEvent(new MouseEvent('mouseenter')); return { text: li.textContent, tip: P.$('.tooltip.show').textContent }; };
+      const order = P.$('.stats-card').textContent, at = (x) => order.indexOf(x);
+      v.skills.bar = ['Spiritborn_Gorilla_Basic', 'Spiritborn_Gorilla_Defensive1']; P.setBuild(b);
+      const st = { thorns: stat(/^Thorns/), block: stat(/^Block Chance/), place: at('Offensive') < at('Thorns') && at('Thorns') < at('Defensive') && at('Defensive') < at('Block Chance'), how: P.$('#sec-dmg .dm-extra').textContent };
       P.setBuild(rogue); const all = scan(); P.hideTip();
-      return { sets, dots: all.concat(sets).filter((x) => x.text.includes('•')).length, multi: all.filter((x) => x.lines > 1).length, n: all.length };
+      return { st, sets, dots: all.concat(sets).filter((x) => x.text.includes('•')).length, multi: all.filter((x) => x.lines > 1).length, n: all.length };
     }, sample);
     check('Tooltip Calculations / Damage Modifiers: bonus của bộ Charm hiện đủ các mốc, mô tả nhiều dòng giữ xuống dòng như game', tips.sets.length > 0 && tips.sets.every((x) => x.tiers === '(2) Set:,(3) Set:,(5) Set:' && x.on > 0) && !tips.dots && tips.multi > 2, JSON.stringify(tips).slice(0, 700));
+
+    check('Stats: Thorns nằm ở Offensive, Block Chance ở Defensive, tooltip giải thích tác dụng; đòn Thorns của Wumba ghi rõ 525% = 150% × 3.5', tips.st.place && /Phản sát thương/.test(tips.st.thorns.tip) && /^Block Chance\d/.test(tips.st.block.text) && /Luôn có sẵn 30\.0%/.test(tips.st.block.tip) && /150%.*× 3\.5.*= 525\.0% Thorns/.test(tips.st.how), JSON.stringify(tips.st).slice(0, 900));
 
     // ---- Compare ----
     const B = JSON.parse(JSON.stringify(sample));
