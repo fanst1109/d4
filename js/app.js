@@ -283,6 +283,28 @@
     return () => SCROLL.forEach((q, i) => { const el = P.$(q); if (el && top[i]) el.scrollTop = top[i]; });
   }
 
+  // Tick 1 ô trong Damage Modifiers / Calculations: nội dung phía trên có thể cao thêm / thấp đi → cuộn bù để dòng vừa tick đứng yên trên màn hình
+  const rowOf = (el) => el.closest('tr, .sk-line') || el;
+  const rowName = (r) => (r.dataset.id || ((P.$('.dm-name', r) || (r.cells || [])[0] || r).textContent));
+  const rowsIn = (body, r) => P.$$(r.matches('tr') ? 'tr' : '.sk-line', body).filter((x) => rowName(x) === rowName(r));
+  let ticked = null;
+  document.addEventListener('change', (e) => {
+    if (e.target.type !== 'checkbox') return;
+    const id = ['dmg', 'calc'].find((k) => bodies[k] && bodies[k].contains(e.target));
+    if (!id) return;
+    const row = rowOf(e.target);
+    ticked = { id, row, nth: rowsIn(bodies[id], row).indexOf(row), top: row.getBoundingClientRect().top };
+    setTimeout(() => { ticked = null; }, 0);
+  }, true);
+  function holdRow() {
+    if (!ticked || ticked.row.isConnected) return;
+    const same = rowsIn(bodies[ticked.id], ticked.row), row = same[ticked.nth] || same[0];
+    if (!row) return;
+    window.scrollBy({ top: row.getBoundingClientRect().top - ticked.top, behavior: 'instant' });
+    const box = P.$('input[type=checkbox]', row);
+    if (box) box.focus({ preventScroll: true }); // bấm phím cách tiếp vẫn đúng dòng
+  }
+
   let rendering = false;
   function renderAll() {
     if (rendering) return;
@@ -324,6 +346,7 @@
     });
     fitNow();
     restore();
+    holdRow();
   }
 
   // Lưu tự động (localStorage + hash), gộp nhiều thay đổi liên tiếp

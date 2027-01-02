@@ -1683,6 +1683,27 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     localStorage.clear(); Object.entries(JSON.parse(ls)).forEach(([k, v]) => localStorage.setItem(k, v)); P.store.currentId = id;
     return r;
   });
+  // tick / bỏ tick từng dòng ở Damage Modifiers và Calculations: dòng đó đứng yên trên màn hình
+  const hold = await page.evaluate(async () => {
+    const r = { n: 0, grew: 0, bad: [] }, frame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    for (const sec of ['#sec-dmg', '#sec-calc']) {
+      const boxes = () => [...document.querySelectorAll(sec + ' input[type=checkbox]')], row = (b) => b.closest('tr, .sk-line');
+      const total = boxes().length;
+      for (let i = 0; i < total; i += Math.max(1, Math.floor(total / 12))) {
+        for (let k = 0; k < 2; k++) { // tắt rồi bật lại
+          const b = boxes()[i]; if (!b || b.disabled) break;
+          if (!k) window.scrollBy({ top: row(b).getBoundingClientRect().top - 300, behavior: 'instant' });
+          await frame();
+          const y = row(b).getBoundingClientRect().top, h = document.documentElement.scrollHeight; b.click(); await frame();
+          const a = document.activeElement, z = a && a.type === 'checkbox' ? row(a).getBoundingClientRect().top : NaN;
+          r.n += 1; if (h !== document.documentElement.scrollHeight) r.grew += 1;
+          if (!(Math.abs(z - y) <= 1)) r.bad.push([sec, i, row(b).textContent.slice(0, 40), y, z]);
+        }
+      }
+    }
+    return r;
+  });
+  check('Tick / bỏ tick ở Damage Modifiers, Calculations: dòng vừa tick không nhảy khỏi chỗ cũ', hold.n > 20 && !hold.bad.length, JSON.stringify(hold).slice(0, 600));
   await page.setViewportSize(svVp); await page.waitForTimeout(100);
   check('Bấm Lưu build / sửa build / vẽ lại: bảng Stats giữ nguyên vị trí cuộn (kể cả ở cuối)', !sv.redrawn && sv.before.some((x) => x > 200) && [sv.after, sv.edit, sv.all].every((x) => JSON.stringify(x) === JSON.stringify(sv.before)), JSON.stringify(sv));
 
