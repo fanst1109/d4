@@ -602,8 +602,11 @@
       if (/^\s*(increased )?Critical Strike Chance/i.test(after)) { outPush({ bucket: 'crit_chance', value: v, cond: selfCond(sentence, false) }); continue; }
       if (/^\s*(increased )?Damage Reduction/i.test(after)) {
         // "4% Damage Reduction per Resolve, up to 40%" / "3% Damage Reduction, up to 13 enemies" / "8% …, up to 5 times": mức tối đa (§6.4c)
-        const top = stacks === 1 && after.match(/,? up to ([\d.]+)(%| (?:enemies|times))/i);
-        if (top) v = top[2] === '%' ? Math.max(v, parseFloat(top[1]) * (k || 1) / 100) : v * top[1]; outPush({ bucket: 'dr_sources_list', value: v, cond: selfCond(sentence, true) }); continue; }
+        // đọc tới hết câu ("up to 29.5%" không bị cắt ở dấu chấm thập phân); "These bonuses are doubled while…" → ×2
+        const rest = t.slice(re.lastIndex), top = stacks === 1 && rest.split(/\.(?:\s|$)/)[0].match(/,? up to ([\d.]+)(%| (?:enemies|times))/i);
+        if (top) v = top[2] === '%' ? Math.max(v, parseFloat(top[1]) * (k || 1) / 100) : v * top[1];
+        if (/^[^%]*%?[^%]*\.\s*These bonuses are doubled\b/i.test(rest)) v *= 2;
+        outPush({ bucket: 'dr_sources_list', value: v, cond: selfCond(sentence, true) }); continue; }
       // "Resource Cost is increased by +30%" (Crown of Lucion) — × max stack (§6.4c)
       if (/Resource Cost (is )?increased by\s*\+?$/i.test(before)) { outPush({ bucket: 'resource_cost_inc', value: v }); continue; }
       // set charm ghi "Imbued Skills deal 60% increased damage" (không có [+] / [x]) → [x] nhân riêng (FORMULA-rogue R2)

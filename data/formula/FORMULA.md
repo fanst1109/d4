@@ -25,6 +25,7 @@
 |---|---|
 | Aspect: vũ khí 2-Hand +100%, Amulet +50% | §6.2a |
 | Hiệu ứng cộng dồn: luôn tính đủ stack | §6.4c |
+| Damage Reduction: luôn lấy mức tối đa, không lấy trung bình | §5 |
 | Maximum resource (Melted Heart of Selig = +100%) | §6.4d |
 | Thứ tự các dòng Multiplicative | §7.1 |
 | Aspect / unique / set tạo ra đòn riêng → nhóm "Đòn thêm" | §7.1b |
@@ -288,6 +289,11 @@ effective_hp = max_life / (1 - total_dr)
 
 # total_dr là phần giảm chung, chưa gồm kháng. Bị đánh bằng hệ X thì nhân thêm kháng hệ X:
 total_dr_X = 1 - (1 - total_dr) * (1 - dr_res_X)
+
+# Mỗi nguồn Damage Reduction luôn lấy mức TỐI ĐA khi đang có hiệu lực, không lấy trung bình theo thời gian:
+#   giảm dần ("decays over its duration", vd Challenging Shout — Bawl 20%): lấy lúc đầu
+#   "up to N%", "up to N enemies / times", "for each…": lấy mức trần (Iron Blood Aspect 29.5%)
+#   "doubled while…": lấy mức gấp đôi (Cheat's Aspect 20% → 40%)
 ```
 
 ---

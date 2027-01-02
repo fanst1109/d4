@@ -2101,6 +2101,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     bb.listed && bb.menu && bb.active === 24 && bb.boards === 10 && bb.ver && bb.mace === 'Bludgeoning' && bb.pole === 'Slashing' && bb.sword === 'Weapon1/Weapon2' && !bb.foreign &&
     bb.bash && bb.rend && bb.shout && bb.iron && bb.grasp, JSON.stringify(bb));
 
+  const drMax = await page.evaluate(() => [
+    'Gain 5.9% Damage Reduction for each Nearby Bleeding enemy up to 29.5% maximum.',
+    'You gain +20% Damage Reduction and +10% increased Movement Speed. <br>These bonuses are doubled while below 50% Maximum Life.',
+    'Each Crowd Controlled enemy Nearby grants 3% Damage Reduction, up to 13 enemies.',
+    'Challenging Shout grants an additional 20% Damage Reduction that decays over its duration.',
+    'Gain 20% Damage Reduction.',
+  ].map((t) => P.calc.classifyPower(t, 'x_mult_list', 1, 'test').filter((x) => x.bucket === 'dr_sources_list').map((x) => +(x.value * 100).toFixed(2)).join()));
+  check('Damage Reduction luôn lấy mức tối đa (trần "up to", "doubled", giảm dần lấy lúc đầu), không lấy trung bình', drMax.join(' ') === '29.5 40 39 20 20', drMax.join(' '));
+
   // ---- Gộp nguồn trùng (22 node "Start: Dexterity", 3 node "Damage to Elites"…) thành 1 dòng ×N ----
   await page.evaluate(() => {
     const v = P.variant(), b = v.paragon.boards[0], bd = P.data().paragon.boards[b.id];
