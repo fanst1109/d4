@@ -1120,7 +1120,7 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table th, .dm-table td { padding: 5px 8px; text-align: left; border-bottom: 0; }
 .dm-table .dm-c { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; min-width: 110px; }
 .dm-table .dm-colh th { color: var(--grey-3); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; vertical-align: bottom; border-bottom: 1px solid #333; }
-.dm-table .dm-colh .dm-csub { text-transform: none; letter-spacing: 0; font-size: 12px; color: #fff; font-weight: 600; max-width: 220px; white-space: normal; margin-left: auto; }
+.dm-table .dm-colh .dm-csub { text-transform: none; letter-spacing: 0; font-size: 12px; color: #fff; font-weight: 600; width: max-content; max-width: 220px; white-space: normal; margin-left: auto; }
 .dm-table .dm-gh th, .dm-table .dm-gh td { padding-top: 8px; padding-bottom: 8px; background: #2a2a30; background-clip: padding-box; border-top: 14px solid transparent; font-weight: 400; }
 .dm-table .dm-gh .dm-badge { display: inline-block; min-width: 26px; padding: 1px 4px; margin-right: 8px; border-radius: 3px; font-size: 11px; font-weight: 700; text-align: center; color: #111; }
 .dm-table .dm-gh.dm-gear .dm-badge { background: #f0a020; }
@@ -1153,6 +1153,9 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-sh td.dm-c { color: #b98f56; font-weight: 600; }
 .dm-table .dm-row:hover td { background: #26262c; }
 .dm-table .dm-row .dm-note { color: #85858c; font-size: 12px; }
+/* ghi chú dài thì ghi chú xuống dòng, tên nguồn không bị bẻ */
+.dm-table .dm-row .dm-name { flex: none; max-width: 400px; }
+.dr-table .dm-row .dm-name { max-width: 540px; }
 .dm-table .dm-c.no { color: #555; }
 .dm-table .dm-row td.dm-c:not(.no) { color: #6fdc6f; }
 .dm-table .dm-src.off .dm-name, .dm-table .dm-stk.off .dm-name, .dm-table .dm-add-row.off .dm-name, .dm-table .dm-gear-row.off .dm-name, .dm-table .dm-base.off .dm-name { color: #666; text-decoration: line-through; }
@@ -1168,7 +1171,6 @@ details.src summary code.sm { font-size: 11px; color: #777; }
 .dm-table .dm-total td { padding-top: 10px; color: #fff; font-weight: 700; }
 .dm-table .dm-total:not(.dm-crit) td { border-top: 14px solid transparent; font-size: 16px; }
 /* Damage Reduction Modifiers */
-.dm-table.dr-table { max-width: 880px; }
 .dm-table .dr-all td.dm-c { color: #6fdc6f; font-size: 20px; }
 .dm-table.dr-table .dm-res td:last-of-type { font-weight: 700; }
 /* nút ↗ mờ, chỉ rõ khi rê chuột vào dòng */
@@ -1349,7 +1351,8 @@ details.src summary code.sm { font-size: 11px; color: #777; }
   .dm-table th, .dm-table td { padding: 5px 4px; }
   .dm-table .dm-row td { padding-top: 5px; padding-bottom: 5px; line-height: 17px; }
   .dm-table .dm-c { min-width: 62px; }
-  .dm-table .dm-colh .dm-csub { max-width: 84px; font-size: 11px; }
+  .dm-table .dm-colh .dm-csub { width: auto; max-width: 84px; font-size: 11px; }
+  .dm-table .dm-row .dm-name, .dr-table .dm-row .dm-name { flex: 0 1 auto; max-width: none; }
   .dm-table .dm-gh .dm-desc, .dm-table .dm-row .dm-note { display: none; }
   .dm-table tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; min-width: 128px; background: #141415; }
   .dm-table tr.dm-sh > :first-child:not([colspan]) { background: #1e1e22; }

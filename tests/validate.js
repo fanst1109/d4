@@ -2101,6 +2101,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     bb.listed && bb.menu && bb.active === 24 && bb.boards === 10 && bb.ver && bb.mace === 'Bludgeoning' && bb.pole === 'Slashing' && bb.sword === 'Weapon1/Weapon2' && !bb.foreign &&
     bb.bash && bb.rend && bb.shout && bb.iron && bb.grasp, JSON.stringify(bb));
 
+  // ghi chú dài không được bẻ tên nguồn ra nhiều dòng, bảng không tràn ngang
+  const wrapName = await page.evaluate(() => {
+    const sec = document.querySelector('#sec-dmg'), row = sec.querySelector('.dm-src'), nm = row.querySelector('.dm-name'), old = row.innerHTML;
+    nm.textContent = 'Aspect of Searing Impact'; nm.insertAdjacentHTML('afterend', '<span class="dm-note">' + 'ghi chú rất dài '.repeat(20) + '</span>');
+    const w = sec.querySelector('.dm-tablewrap'), r = { lines: Math.round(nm.offsetHeight / 20), over: w.scrollWidth - w.clientWidth };
+    r.gap = ['#sec-dmg', '#sec-dr'].map((x) => { const q = document.querySelector(x + ' .dm-tablewrap'); return q.clientWidth - q.querySelector('table').offsetWidth; });
+    row.innerHTML = old; return r;
+  });
+  check('Damage Modifiers: ghi chú dài không bẻ tên nguồn, bảng không tràn ngang; bảng Damage Reduction cũng rộng hết card', wrapName.lines === 1 && wrapName.over <= 0 && wrapName.gap.every((x) => x === 0), JSON.stringify(wrapName));
+  await page.evaluate(() => P.changed('stats'));
+
   const drMax = await page.evaluate(() => [
     'Gain 5.9% Damage Reduction for each Nearby Bleeding enemy up to 29.5% maximum.',
     'You gain +20% Damage Reduction and +10% increased Movement Speed. <br>These bonuses are doubled while below 50% Maximum Life.',

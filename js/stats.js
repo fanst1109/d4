@@ -598,7 +598,7 @@
     }).filter(Boolean);
     const empty = () => h('tr.dm-row.zero', h('td', '—'), cols.map(() => h('td.dm-c.no', '')));
 
-    const table = h('table.dm-table', { style: `max-width:${520 + 120 * cols.length}px` },
+    const table = h('table.dm-table',
       h('thead', h('tr.dm-colh', h('th', 'Nguồn'), cols.map((c) => h('th.dm-c', h('div', c.label), c.sub ? h('div.dm-csub', c.sub) : null)))),
       h('tbody',
         extraRows.length ? [head('[+]', 'dm-ext', 'Đòn thêm', 'aspect / unique / set tạo ra hoặc tăng đòn riêng, tính theo % vũ khí' + (bk.dots.some((q) => q.flat) ? ' hoặc % Thorns' : '')), extraRows] : null,
